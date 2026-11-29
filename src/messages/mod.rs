@@ -56,8 +56,11 @@ type Kit = RoomKit<SqliteStore>;
 
 /// The role a turn reads correspondence in, when it is handed some while
 /// it runs: a session's message, a follow-up to a task, a peer's question.
-/// One place decides it for them all.
-const INJECTED_ROLE: &str = "assistant";
+/// One place decides it for them all. It is the user's, as when the same
+/// correspondence reaches an idle agent: the turn's next request ends with
+/// it, and a provider may refuse a request that ends with the assistant's
+/// own words.
+const INJECTED_ROLE: &str = "user";
 
 /// The turn correspondence is handed to: `agent`'s in `room`, the one
 /// `turn` names or any it runs there.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A session message, a follow-up sent to a task or a peer's question handed to an agent while it works no longer fails the turn on an Anthropic connection: the turn reads it as a user's message, as an idle agent does. It was sent as the assistant's own words, last in the request, which the Messages API refuses (`This model does not support assistant message prefill`).
+
 - What another running instance changes of a connection or an agent (an address, a key, its tools) reaches this instance's agents the next time `/providers`, `/agents`, `/model` or `/effort` opens. The menu showed the new values while the agents went on with the ones they were assembled from, until the next launch. An agent that runs a task, or cannot be assembled on the new values, stays as it was until a later opening.
 
 - A conversation compacts for an agent that takes it over from another: the turns the first agent answered were one turn to the second, so nothing compacted and `/compact` found the conversation too short. A summary names another agent's answers as that agent's, where it read them as the user's.

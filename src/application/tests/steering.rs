@@ -218,6 +218,54 @@ async fn a_message_reaches_a_turn_running_on_the_conversation_s_own_settings() {
     app.close().await.unwrap();
 }
 
+/// Correspondence handed to a running turn is the last message of the
+/// turn's next request, read as a user's: a provider that refuses a request
+/// ending with the assistant's own words takes it.
+#[tokio::test]
+async fn correspondence_handed_to_a_running_turn_ends_its_next_request_as_a_user_s() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let calls = vec![("write", json!({"path":"note.txt", "content":"first"}))];
+    let mock = Mock::start(calls).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, host) = connection(NonZeroUsize::new(256).unwrap());
+    let task = tokio::spawn(app.session().run(host));
+    let Event::Snapshot(_) = event(&client).await else {
+        panic!("Expected snapshot");
+    };
+    submit(&client, 1, "Write the note.");
+    // The turn waits for the approval of its call.
+    let permission = approval(&client).await;
+    let to = crate::messages::RunningTurn {
+        room: &app.view.room,
+        agent: &app.view.agent,
+        turn: None,
+        organization: None,
+    };
+    let mail = "Incoming session correspondence.".to_owned();
+    let reached = crate::messages::inject(&app.kit, to, mail).await.unwrap();
+    assert_eq!(reached, 1, "The running turn took it");
+    let decide = Command::Decide {
+        permission: permission.id,
+        decision: Decision::Allow,
+    };
+    command(&client, 2, "main", decide);
+    until(&client, |e| finished(e, "operation-1")).await;
+    let next = mock.requests.lock().unwrap()[1].clone();
+    let last = next["messages"].as_array().unwrap().last().unwrap().clone();
+    assert!(
+        last["content"]
+            .to_string()
+            .contains("Incoming session correspondence."),
+        "{last}"
+    );
+    assert_eq!(last["role"], "user");
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
 /// A turn the application opens, as the one a background job's end gives an
 /// idle agent, takes what the person writes while it works like any turn.
 #[tokio::test]

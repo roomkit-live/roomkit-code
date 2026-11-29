@@ -31,7 +31,7 @@ class Consultation:
             if "reply" in results:
                 assert "answered" in results["reply"], results["reply"]
                 return {"content": "Reproduction command supplied."}
-            message = next((m["content"] for m in messages if m["role"] == "assistant"
+            message = next((m["content"] for m in messages if m["role"] == "user"
                             and str(m.get("content")).startswith("Peer consultation.")), None)
             if message is None:
                 # Steering reaches the agent at a step boundary after the parent records the question.
