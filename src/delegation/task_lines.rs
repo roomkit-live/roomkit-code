@@ -28,6 +28,11 @@ impl TaskLines {
         let _ = self.kit.set((kit.clone(), terminal.clone()));
     }
 
+    /// The engine the lines are kept in, once installed.
+    pub fn kit(&self) -> Option<RoomKit<SqliteStore>> {
+        self.kit.get().map(|(kit, _)| kit.clone())
+    }
+
     /// Record a task notice in its parent room and show it to attached views.
     pub async fn write(&self, room: &str, id: String, about: (&str, Value), text: &str) {
         let terminal = match self.kit.get() {

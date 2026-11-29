@@ -31,7 +31,9 @@ impl Scheduler {
             .map_err(RoomKitError::Value)?;
         let profile = req.profile.clone();
         let ram = req.min_ram_mib;
-        let ticket = Arc::new(self.queue.enter(&request, req));
+        let recorded = self.recorded_worker(&request).await;
+        let recorded = recorded.map_err(|error| RoomKitError::Runtime(error.to_string()))?;
+        let ticket = Arc::new(self.queue.enter(&request, req, recorded));
         let (worker, lease, link) = self.submit_reserved(&request, ram, &ticket).await?;
         let placement = worker.placement(profile.as_deref());
         ticket.assign(&placement, &worker.name, &link.request().turn_id);

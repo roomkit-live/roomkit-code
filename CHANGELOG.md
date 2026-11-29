@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Executor pool, after the coordinator restarts: what you write in a task's conversation goes to the worker the task was placed on, where it could go to any worker; and a message sent to a task the previous launch left running is delivered as to a task that ended, where it was answered "waiting for its worker" for ever.
+
 - A session message whose sender can no longer be told that it was not delivered no longer stops the messages after it: the notice is dropped. The inbox tried that notice again every five seconds, across restarts, and delivered nothing else.
 
 - An unattended launch no longer fails when the reader of its `--json` events, or of its progress, falls behind: the launch keeps the lines until they are read. It ended with "The conversation stopped before its turn ended" once the reader's pipe and 256 more events were full.

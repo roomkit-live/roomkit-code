@@ -105,6 +105,15 @@ pub(super) async fn destination(
         .filter(|c| reachable(parent, c)))
 }
 
+/// Whether the task of `child`'s room runs under this launch. A task its
+/// room still marks as running, which this launch does not run, ended with
+/// the launch that ran it: its session takes a message as one whose task
+/// ended does.
+fn runs_here(pool: &crate::remote::pool::Scheduler, child: &Room) -> bool {
+    let status = child.metadata.get("task_status").and_then(Value::as_str);
+    matches!(status, Some("pending" | "in_progress")) && pool.runs_task_in(&child.id)
+}
+
 /// Steer only the original delegated turn. Once it has settled, use a fresh,
 /// addressed conversation turn so private follow-ups are never steered.
 pub(super) async fn prepare(
@@ -131,9 +140,9 @@ pub(super) async fn prepare(
         .await?;
         return Ok(None);
     };
-    if messages.pool().is_none()
-        || !super::writable(kit, target, child.organization_id.clone()).await?
-    {
+    let pool = messages.pool();
+    let writable = super::writable(kit, target, child.organization_id.clone()).await?;
+    let Some(pool) = pool.filter(|_| writable) else {
         notice(
             None,
             kit,
@@ -143,16 +152,14 @@ pub(super) async fn prepare(
         )
         .await?;
         return Ok(None);
-    }
-    if matches!(
-        child.metadata.get("task_status").and_then(Value::as_str),
-        Some("pending" | "in_progress")
-    ) {
+    };
+    if runs_here(&pool, &child) {
         return steer_active(messages, kit, event, mail, &child, diagnostics)
             .await
             .map(|()| None);
     }
-    let Some(target) = crate::remote::pool::session_placement(kit, &child, &parent).await? else {
+    let placed = crate::remote::pool::session_placement(kit, &child, &parent.id).await?;
+    let Some(target) = placed else {
         notice(
             None,
             kit,

@@ -97,6 +97,12 @@ impl Tasks {
         self.lines.install(kit, terminal);
     }
 
+    /// The engine the tasks' lines are kept in, where a task's placement
+    /// is read back.
+    pub(crate) fn kit(&self) -> Option<roomkit::RoomKit<roomkit_providers_sqlite::SqliteStore>> {
+        self.lines.kit()
+    }
+
     /// Records the task `ended`, then leaves its line in the conversation
     /// that asked for it.
     pub(crate) async fn finished(&self, ended: Task, reason: Option<&str>) {

@@ -6,6 +6,42 @@ use roomkit_providers_sqlite::SqliteStore;
 use serde_json::{Value, json};
 
 impl Scheduler {
+    /// Whether a task this launch saw start still runs in `room`. A task
+    /// its room marks as running, which none here runs, ended with the
+    /// launch that ran it.
+    pub(crate) fn runs_task_in(&self, room: &RoomId) -> bool {
+        let tasks = self.tasks.upgrade();
+        tasks.is_some_and(|tasks| tasks.running_in(room.as_str()).is_some())
+    }
+
+    /// The worker the task of `request`'s room was placed on, for a turn
+    /// that follows the task's own there. The engine names the previous
+    /// turn's executor only while the launch that ran it lives; without
+    /// the record, a follow-up after a restart would go to any worker, in
+    /// another workspace. A placement in another pool pins nothing: its
+    /// worker's name may be another machine's here.
+    pub(super) async fn recorded_worker(
+        &self,
+        request: &roomkit::turns::TurnRequest,
+    ) -> crate::Result<Option<String>> {
+        let room = &request.context.room;
+        let parent = room.metadata.get("parent_room_id");
+        let parent = parent.and_then(Value::as_str).map(RoomId::new);
+        let (Some(Ok(parent)), Some(tasks)) = (parent, self.tasks.upgrade()) else {
+            return Ok(None);
+        };
+        let Some(kit) = tasks
+            .kit()
+            .filter(|_| !super::queue::delegated_turn(request))
+        else {
+            return Ok(None);
+        };
+        let target = session_placement(&kit, room, &parent).await?;
+        let target = target.filter(|target| self.accepts_target(target));
+        let worker = target.as_ref().and_then(|target| target.get("worker"));
+        Ok(worker.and_then(Value::as_str).map(str::to_owned))
+    }
+
     pub(crate) fn delegated_turn(
         &self,
         parent: &RoomId,
@@ -54,7 +90,7 @@ impl Scheduler {
 pub(crate) async fn session_placement(
     kit: &RoomKit<SqliteStore>,
     child: &Room,
-    parent: &Room,
+    parent: &RoomId,
 ) -> crate::Result<Option<Value>> {
     if let Some(target) = child
         .metadata
@@ -71,9 +107,7 @@ pub(crate) async fn session_placement(
         .store()
         .get_event(&id)
         .await?
-        .filter(|e| {
-            e.room_id == parent.id && e.source.channel_id.as_str() == crate::names::TERMINAL
-        })
+        .filter(|e| e.room_id == *parent && e.source.channel_id.as_str() == crate::names::TERMINAL)
         .and_then(|e| {
             e.metadata
                 .get("task_placement")?

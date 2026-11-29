@@ -64,12 +64,39 @@ impl Entry {
         format!("{} · {placement} · {}", self.task, self.title)
     }
 }
+/// The worker the turn `r` asks for names: the one its post or its task
+/// targets, else the one that ran the previous turn in its room.
+fn pinned(r: &TurnRequest) -> Option<String> {
+    let targeted = super::post_target(r).or_else(|| {
+        let context = r.context.room.metadata.get("task_context");
+        context.and_then(|context| context.get("executor_target"))
+    });
+    let targeted = targeted.and_then(|target| target.get("worker"));
+    let previous = r.previous_turn.as_ref();
+    let previous = previous
+        .and_then(|turn| turn.executor_id.as_ref())
+        .and_then(|id| id.split_once('~'))
+        .map(|(name, _)| name.to_owned());
+    targeted
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .or(previous)
+}
+
 pub(super) struct Ticket {
     queue: Arc<Queue>,
     id: u64,
 }
 impl Queue {
-    pub fn enter(self: &Arc<Self>, r: &TurnRequest, req: Requirements) -> Ticket {
+    /// Queues the turn `r` asks for, for a worker that meets `req`: the one
+    /// its post or its task names, else the previous turn's, else
+    /// `recorded`, the one its task was placed on.
+    pub fn enter(
+        self: &Arc<Self>,
+        r: &TurnRequest,
+        req: Requirements,
+        recorded: Option<String>,
+    ) -> Ticket {
         let metadata = &r.context.room.metadata;
         let field = |k| {
             metadata
@@ -78,22 +105,7 @@ impl Queue {
                 .unwrap_or_default()
                 .to_owned()
         };
-        let pinned = r
-            .previous_turn
-            .as_ref()
-            .and_then(|t| t.executor_id.as_ref())
-            .and_then(|id| id.split_once('~'))
-            .map(|(name, _)| name.into());
-        let pinned = super::post_target(r)
-            .or_else(|| {
-                metadata
-                    .get("task_context")
-                    .and_then(|c| c.get("executor_target"))
-            })
-            .and_then(|target| target.get("worker"))
-            .and_then(|w| w.as_str())
-            .map(str::to_owned)
-            .or(pinned);
+        let pinned = pinned(r).or(recorded);
         let entry = Entry {
             room: r.room_id.to_string(),
             parent: field("parent_room_id"),
