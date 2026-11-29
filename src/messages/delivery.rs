@@ -194,6 +194,8 @@ pub(super) async fn has_local_reply(kit: &Kit, event: &RoomEvent) -> crate::Resu
 
 const UNDELIVERED: &str = "The receiving session could not deliver this message to its agent.";
 
+/// Tells the session that sent `mail` how its delivery stands. A session
+/// that can no longer be told is not an error.
 pub(super) async fn notice(
     net: Option<&super::network::Network>,
     kit: &Kit,
@@ -201,22 +203,20 @@ pub(super) async fn notice(
     mail: &Mail,
     status: &str,
 ) -> crate::Result<()> {
+    use super::reply::{Acknowledgement, Unreachable};
     let subject: String = mail.text.chars().take(100).collect();
-    super::reply::respond(
-        net,
-        kit,
-        event,
-        mail,
-        Kind::Notice(event.id.clone()),
-        &format!("{status}\nMessage: {subject}"),
-    )
-    .await
-    .and_then(|ack| match ack {
-        super::reply::Acknowledgement::Saved => Ok(()),
-        super::reply::Acknowledgement::LocalWritePending => {
+    let text = format!("{status}\nMessage: {subject}");
+    let kind = Kind::Notice(event.id.clone());
+    match super::reply::respond(net, kit, event, mail, kind, &text).await {
+        Ok(Acknowledgement::Saved) => Ok(()),
+        Ok(Acknowledgement::LocalWritePending) => {
             Err("Could not persist the accepted session response".into())
         }
-    })
+        // Nobody waits for it any more, and trying again changes nothing:
+        // the inbox goes on to its next message.
+        Err(error) if error.is::<Unreachable>() => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn result_prompt(mail: &Mail, request: &roomkit::model::EventId, question: &str) -> String {

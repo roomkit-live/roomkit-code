@@ -50,6 +50,19 @@ pub(super) enum Acknowledgement {
     LocalWritePending,
 }
 
+/// A response that reaches nobody, however often it is sent again: the
+/// session that asked no longer exists, or takes no more messages.
+#[derive(Debug)]
+pub(super) struct Unreachable;
+
+impl std::fmt::Display for Unreachable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("The sending session cannot receive this reply")
+    }
+}
+
+impl std::error::Error for Unreachable {}
+
 pub(super) async fn respond(
     net: Option<&super::network::Network>,
     kit: &RoomKit<SqliteStore>,
@@ -71,18 +84,17 @@ pub(super) async fn respond(
             .reply(kit, route, &response)
             .await;
     }
-    let destination = kit
-        .get_room(
-            &original.from,
-            roomkit::GetRoomOptions {
-                organization_id: room.organization_id.clone(),
-            },
-        )
-        .await?;
+    let asked = roomkit::GetRoomOptions {
+        organization_id: room.organization_id.clone(),
+    };
+    let destination = match kit.get_room(&original.from, asked).await {
+        Err(roomkit::RoomKitError::RoomNotFound(_)) => return Err(Unreachable.into()),
+        found => found?,
+    };
     if room.organization_id != destination.organization_id
         || !super::writable(kit, &destination.id, destination.organization_id).await?
     {
-        return Err("The sending session cannot receive this reply".into());
+        return Err(Unreachable.into());
     }
     let id = response_id(&response.kind)?;
     let single = matches!(original.kind, Kind::ToSession { .. });

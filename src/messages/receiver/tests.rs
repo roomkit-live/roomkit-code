@@ -183,3 +183,34 @@ async fn offline_local_mail_passes_a_pending_remote_delivery_across_restarts() -
     kit.close().await?;
     Ok(())
 }
+
+/// A message whose sender can no longer be told how its delivery stands
+/// does not hold the inbox: the notice is dropped, and the messages after
+/// it are delivered.
+#[tokio::test]
+async fn a_notice_nobody_can_receive_does_not_hold_the_inbox() -> crate::Result<()> {
+    use super::super::record::Kind;
+    use roomkit::model::EventId;
+    let dir = tempfile::tempdir()?;
+    let kit = RoomKit::new(RoomKitOptions::with_store(SqliteStore::new(
+        SqliteStoreOptions {
+            path: dir.path().join("history.sqlite3"),
+        },
+    )));
+    // The sender's room holds no terminal: nothing can be written to it.
+    let sender = kit.create_room(Default::default()).await?.id;
+    let receiver = kit.create_room(Default::default()).await?.id;
+    let message = Mail {
+        from: sender,
+        remote: None,
+        text: "Which revision?".into(),
+        kind: Kind::Message,
+    };
+    let id = EventId::new("session-msg-unanswerable")?;
+    message.write(&kit, &receiver, id.clone(), None).await?;
+    let row = kit.store().get_event(&id).await?.ok_or("Missing message")?;
+    let told = super::super::delivery::notice(None, &kit, &row, &message, "Not delivered.").await;
+    assert!(told.is_ok(), "{told:?}");
+    kit.close().await?;
+    Ok(())
+}

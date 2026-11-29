@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A session message whose sender can no longer be told that it was not delivered no longer stops the messages after it: the notice is dropped. The inbox tried that notice again every five seconds, across restarts, and delivered nothing else.
+
 - An unattended launch no longer fails when the reader of its `--json` events, or of its progress, falls behind: the launch keeps the lines until they are read. It ended with "The conversation stopped before its turn ended" once the reader's pipe and 256 more events were full.
 
 - A project note longer than a `memory` read shows ends by saying how many characters are left out and that saving the text back would lose them. The read ended on a bare ellipsis, and an agent that read a long note then saved it back cut it there.
