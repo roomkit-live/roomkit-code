@@ -1,5 +1,8 @@
 //! Route local conversation lookups and backend note operations through one tool.
-use super::{History, view::excerpt};
+use super::{
+    History,
+    view::{excerpt, note_excerpt},
+};
 use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolError, ToolFuture, ToolResult};
 use roomkit_tools_memory::MemoryResult;
@@ -39,6 +42,12 @@ impl Tool for RecallTool {
             return self.history_call(arguments);
         }
         let suggest_history = self.history.is_some() && action == Some("search");
+        // A note read by its ID says what a read leaves out of it.
+        let fit = if action == Some("read") {
+            note_excerpt
+        } else {
+            excerpt
+        };
         if arguments.remove("reference").is_some_and(|v| !v.is_null()) {
             return Box::pin(async {
                 Err(ToolError::refused(
@@ -55,17 +64,7 @@ impl Tool for RecallTool {
             };
             let notes: MemoryResult =
                 serde_json::from_str(raw).map_err(|e| roomkit_ai::ToolError::raised(&e))?;
-            let rows = notes
-                .notes
-                .into_iter()
-                .map(|n| {
-                    let header = format!("{} [{}] {}", n.id, n.revision, n.title);
-                    match n.text {
-                        Some(body) => format!("{header}\n{body}"),
-                        None => header,
-                    }
-                })
-                .collect::<Vec<_>>();
+            let rows = listed(notes);
             let text = if rows.is_empty() && suggest_history {
                 r#"No saved notes matched. To find a past discussion, use memory with {"action":"history","query":"<distinctive topic word>"}."#.into()
             } else if rows.is_empty() {
@@ -73,9 +72,22 @@ impl Tool for RecallTool {
             } else {
                 rows.join("\n")
             };
-            Ok(excerpt(&text, allowance).into())
+            Ok(fit(&text, allowance).into())
         })
     }
+}
+
+/// The notes of a result, each on the line that names it, then its text
+/// when the result holds it.
+fn listed(notes: MemoryResult) -> Vec<String> {
+    let row = |note: roomkit_tools_memory::MemoryNote| {
+        let header = format!("{} [{}] {}", note.id, note.revision, note.title);
+        match note.text {
+            Some(body) => format!("{header}\n{body}"),
+            None => header,
+        }
+    };
+    notes.notes.into_iter().map(row).collect()
 }
 
 #[derive(serde::Deserialize)]

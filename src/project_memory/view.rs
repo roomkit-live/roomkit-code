@@ -64,21 +64,7 @@ impl View {
     }
 
     fn project(&self, mut context: AiContext, titles: &[String]) -> AiContext {
-        let mut results = Vec::new();
-        for (i, message) in context.messages.iter_mut().enumerate() {
-            if let AiMessageContent::Parts(parts) = &mut message.content {
-                for (j, part) in parts.iter_mut().enumerate() {
-                    if let AiContentPart::ToolResult(t) = part
-                        && t.name == "memory"
-                        && !t.is_error
-                    {
-                        let text = t.as_text();
-                        t.result = String::new().into();
-                        results.push((i, j, text));
-                    }
-                }
-            }
-        }
+        let results = take_results(&mut context);
         let mut remaining = self.allowance;
         if let Some(window) = self.window {
             let reserved = context.max_tokens.map_or(self.output, |v| v as usize);
@@ -89,11 +75,15 @@ impl View {
             );
         }
         let mut seen = HashSet::new();
-        for (i, j, text) in results.into_iter().rev() {
+        for (i, j, text, note) in results.into_iter().rev() {
             if remaining == 0 || !seen.insert(text.clone()) {
                 continue;
             }
-            let shown = excerpt(&text, remaining);
+            let shown = if note {
+                note_excerpt(&text, remaining)
+            } else {
+                excerpt(&text, remaining)
+            };
             remaining = remaining.saturating_sub(estimate_tokens(&shown));
             if let AiMessageContent::Parts(parts) = &mut context.messages[i].content
                 && let AiContentPart::ToolResult(t) = &mut parts[j]
@@ -107,6 +97,51 @@ impl View {
         }
         context
     }
+}
+
+/// The memory results of `context`, taken out of it, oldest first: where
+/// each stands, its text, and whether it reads a note, which is then
+/// fitted as one ([`note_excerpt`]).
+fn take_results(context: &mut AiContext) -> Vec<(usize, usize, String, bool)> {
+    let reads = note_reads(context);
+    let mut results = Vec::new();
+    for (i, message) in context.messages.iter_mut().enumerate() {
+        let AiMessageContent::Parts(parts) = &mut message.content else {
+            continue;
+        };
+        for (j, part) in parts.iter_mut().enumerate() {
+            if let AiContentPart::ToolResult(t) = part
+                && t.name == "memory"
+                && !t.is_error
+            {
+                let text = t.as_text();
+                let note = reads.contains(&t.tool_call_id) || cut(&text).is_some();
+                t.result = String::new().into();
+                results.push((i, j, text, note));
+            }
+        }
+    }
+    results
+}
+
+/// The calls of `context` that read a note by its ID.
+fn note_reads(context: &AiContext) -> HashSet<String> {
+    let reads_a_note = |part: &AiContentPart| match part {
+        AiContentPart::ToolCall(call) if call.name == "memory" => {
+            let given = |key: &str| call.arguments.get(key).filter(|value| !value.is_null());
+            let read = given("action").and_then(|action| action.as_str()) == Some("read");
+            (read && given("reference").is_none()).then(|| call.id.clone())
+        }
+        _ => None,
+    };
+    let parts = context
+        .messages
+        .iter()
+        .filter_map(|message| match &message.content {
+            AiMessageContent::Parts(parts) => Some(parts),
+            _ => None,
+        });
+    parts.flatten().filter_map(reads_a_note).collect()
 }
 
 fn has_memory_result(message: &AiMessage) -> bool {
@@ -144,6 +179,42 @@ fn index_message(titles: &[String], budget: usize) -> Option<AiMessage> {
 /// RoomKit estimates one token per four code points, plus one.
 pub(super) fn excerpt(text: &str, budget: usize) -> String {
     clip_chars(text, budget.saturating_mul(4).saturating_sub(1))
+}
+
+/// What a note's excerpt ends with, around the count of the characters it
+/// leaves out.
+const CUT_OPEN: &str = "…\n[This note is cut here: ";
+const CUT_CLOSE: &str = " more characters are not shown. Saving this text back would lose them.]";
+
+/// What `text` shows of a note and how many characters it leaves out, when
+/// it is a note's excerpt.
+fn cut(text: &str) -> Option<(&str, usize)> {
+    let (shown, counted) = text.rsplit_once(CUT_OPEN)?;
+    let left_out = counted.strip_suffix(CUT_CLOSE)?.parse().ok()?;
+    Some((shown, left_out))
+}
+
+/// A note read by its ID, within `budget` tokens. One that does not fit
+/// ends by saying how much it leaves out: a save replaces the note with the
+/// text it is given, and an agent saving back what it read would cut the
+/// note there. An excerpt fitted again counts what both cuts leave out, and
+/// a budget too small to say so shows nothing of the note.
+pub(super) fn note_excerpt(text: &str, budget: usize) -> String {
+    let limit = budget.saturating_mul(4).saturating_sub(1);
+    if text.chars().count() <= limit {
+        return text.into();
+    }
+    let (shown, already) = cut(text).unwrap_or((text, 0));
+    let whole = shown.chars().count() + already;
+    let notice = |left_out: usize| format!("{CUT_OPEN}{left_out}{CUT_CLOSE}");
+    // The count it states is at most as long as the whole's.
+    let room = limit.saturating_sub(notice(whole).chars().count());
+    if room == 0 {
+        return String::new();
+    }
+    let mut kept: String = shown.chars().take(room).collect();
+    kept.push_str(&notice(whole - room));
+    kept
 }
 
 pub(super) fn clip_chars(text: &str, limit: usize) -> String {
