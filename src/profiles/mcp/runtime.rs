@@ -344,6 +344,10 @@ impl Profiles {
         ))
     }
 
+    /// Gives the agents that use the server `id` its connection as it now
+    /// stands: the one `current` shows first, selecting the server's tools
+    /// for it when `activate`, then the others, which hold the previous
+    /// connection whatever became of the shown one.
     async fn refresh_mcp(
         &self,
         kit: &RoomKit<SqliteStore>,
@@ -354,37 +358,35 @@ impl Profiles {
         let mut state = self.state.lock().await;
         let _lease = store::edit_lease(&self.state_dir)?;
         state.reload_agents()?;
-        let Some(mut profile) = state.agent(current.agent.as_str()) else {
+        let shown = current.agent.as_str();
+        let refreshed = self
+            .refresh_shown(kit, &mut state, shown, id, activate)
+            .await;
+        self.reinstall_others(kit, &mut state, shown, |other| other.mcp.contains_key(id))
+            .await;
+        refreshed
+    }
+
+    /// Assembles the agent `shown` again on the server `id`, with the note
+    /// its transcript reads when the result is not the usual one.
+    async fn refresh_shown(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        state: &mut State,
+        shown: &str,
+        id: &str,
+        activate: bool,
+    ) -> Result<Option<String>, String> {
+        let Some(mut profile) = state.agent(shown) else {
             return Ok(activate.then(||format!("MCP server {id} connected. Configure an agent with /agents, then choose its tools in /mcp.")));
         };
-        let mut changed = false;
-        let mut note = None;
-        if activate && !profile.mcp.contains_key(id) {
-            let connections = self.mcp_runtime.connections.lock().await;
-            if let Some(server) = connections
-                .get(id)
-                .and_then(|c| c.server.as_ref())
-                .filter(|s| s.connected())
-            {
-                let tools = super::ui::available(&self.mcp_runtime, id, server);
-                let capacity = 64usize.saturating_sub(profile.mcp.values().map(Vec::len).sum());
-                let names = tools
-                    .iter()
-                    .take(capacity)
-                    .map(|t| t.name.clone())
-                    .collect::<Vec<_>>();
-                if names.len() < tools.len() {
-                    note = Some(format!(
-                        "MCP server {id} connected: {} of {} tools enabled for {} (64 MCP tools maximum per agent). Adjust the selection in /mcp.",
-                        names.len(),
-                        tools.len(),
-                        profile.id
-                    ));
-                }
-                profile.mcp.insert(id.into(), names);
-                changed = true;
-            }
-        }
+        let selects = activate && !profile.mcp.contains_key(id);
+        let note = if selects {
+            self.select_first_tools(&mut profile, id).await
+        } else {
+            None
+        };
+        let changed = selects && profile.mcp.contains_key(id);
         profile.validate()?;
         state.providers.reload()?;
         let provider = state
@@ -398,13 +400,37 @@ impl Profiles {
             state.update_agent(profile.clone())?;
             self.diagnostics.record("mcp_selection",serde_json::json!({"agent":profile.id,"server":id,"tools":profile.mcp.get(id).map_or(0,Vec::len),"automatic":true}),None);
         }
-        self.installed(kit, &mut state, &profile.id, agent, tools)
+        self.installed(kit, state, &profile.id, agent, tools)
             .await?;
-        // The other agents that use this server hold its previous connection.
-        self.reinstall_others(kit, &mut state, &profile.id, |other| {
-            other.mcp.contains_key(id)
-        })
-        .await;
         Ok(note)
+    }
+
+    /// Selects for `profile` the tools of the server `id`, connected for
+    /// the first time, up to what an agent may hold; the note to show when
+    /// not all of them fit. Nothing is selected from a server that is not
+    /// connected.
+    async fn select_first_tools(&self, profile: &mut Agent, id: &str) -> Option<String> {
+        let connections = self.mcp_runtime.connections.lock().await;
+        let server = connections
+            .get(id)
+            .and_then(|c| c.server.as_ref())
+            .filter(|s| s.connected())?;
+        let tools = super::ui::available(&self.mcp_runtime, id, server);
+        let capacity = 64usize.saturating_sub(profile.mcp.values().map(Vec::len).sum());
+        let names = tools
+            .iter()
+            .take(capacity)
+            .map(|t| t.name.clone())
+            .collect::<Vec<_>>();
+        let note = (names.len() < tools.len()).then(|| {
+            format!(
+                "MCP server {id} connected: {} of {} tools enabled for {} (64 MCP tools maximum per agent). Adjust the selection in /mcp.",
+                names.len(),
+                tools.len(),
+                profile.id
+            )
+        });
+        profile.mcp.insert(id.into(), names);
+        note
     }
 }

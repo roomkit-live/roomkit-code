@@ -4,6 +4,8 @@
 
 - A conversation whose settings cannot be read just then keeps them: a failed read was taken for no settings, and the launch's mode and the agent's own model were kept over what the conversation had. `/resume` and `/new` now say that the history could not be read.
 
+- Once an MCP server reconnects, the other agents that use it take its new connection even when the agent shown could not be assembled again; they kept a closed connection until the next launch.
+
 - Command hooks run for the turns the application opens by itself: after a background process ends, in a delegated task and when its result comes back. Such a turn runs `TurnStart`, the tool hooks of its calls and `TurnEnd`, under the engine's `turn_id`. With a `PreToolUse` hook enabled, every call of such a turn was refused, and no other hook saw it.
 
 - The Herdr integration waits longer between the tries of a report that keeps failing and records it once, where a call that succeeded beside it restarted both each second. A downloaded GGUF is written to disk before it is listed as installed. A second launch that finds the project still being opened by another says so.
