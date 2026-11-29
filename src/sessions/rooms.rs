@@ -19,6 +19,10 @@ use roomkit_tui_engine::{CommandResult, SessionConfig};
 use super::{Sessions, names, title};
 use crate::{Result, config::valid_session_name};
 
+/// What a command answers when the project's store does not read: its
+/// session is not missing, and nothing is decided in its place.
+const UNREAD: &str = "This project's history could not be read just now; try again";
+
 /// Sessions `/resume` lists, newest first.
 const LISTED: usize = 200;
 
@@ -75,7 +79,7 @@ impl Sessions {
         // was set. One a retried command finds again is as it was left.
         let mut next = current;
         next.room = room.clone();
-        let kept = super::kept_mode(&self.kit, &room).await;
+        let kept = self.left_in(&room).await?;
         self.policy.open(room.as_str(), kept);
         self.profiles.settle(&self.kit, &mut next).await;
         Ok(self.switched(next, room).await)
@@ -140,6 +144,16 @@ impl Sessions {
         }]))
     }
 
+    /// The mode `room` was left in, if it keeps one. A record that does not
+    /// read is an error: the launch's mode is not kept over it.
+    async fn left_in(
+        &self,
+        room: &RoomId,
+    ) -> std::result::Result<Option<crate::permissions::Mode>, String> {
+        let kept = super::kept_mode(&self.kit, room).await;
+        kept.map_err(|_| UNREAD.to_string())
+    }
+
     /// Open `room`, never creating it, once this process owns it.
     async fn resume_session(
         &self,
@@ -169,11 +183,13 @@ impl Sessions {
                 }
                 // A store that is busy or does not read is not a missing
                 // session: saying so sent people looking for one that exists.
-                _ => "This project's history could not be read just now; try again".to_string(),
+                _ => UNREAD.to_string(),
             })?;
         if found.status != RoomStatus::Active {
             return Err("This session is not active".into());
         }
+        // Read before the view moves.
+        let kept = self.left_in(&room).await?;
         let mut next = current;
         next.room = room.clone();
         // The conversation's agent, not the one the view comes with: its
@@ -185,8 +201,6 @@ impl Sessions {
         self.profiles
             .show(&self.kit, &mut next, &self.channel, agent)
             .await?;
-        // And in the mode it was left in.
-        let kept = super::kept_mode(&self.kit, &room).await;
         self.policy.open(room.as_str(), kept);
         self.services
             .sessions

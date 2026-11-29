@@ -87,7 +87,9 @@ impl Profiles {
     /// Reads what `view`'s conversation keeps for its agent, the first time
     /// this instance shows the agent there. A conversation that keeps
     /// nothing for it yet does from then on. A task's room keeps nothing:
-    /// its agent runs there with its own.
+    /// its agent runs there with its own. A record that cannot be read is
+    /// read again the next time the agent is shown there, and nothing is
+    /// kept over it meanwhile.
     async fn recall(&self, kit: &RoomKit<SqliteStore>, state: &mut State, view: &SessionConfig) {
         let (room, id) = (view.room.as_str(), view.agent.as_str());
         let key = (room.to_owned(), id.to_owned());
@@ -97,7 +99,12 @@ impl Profiles {
         let Some(profile) = state.agent(id) else {
             return;
         };
-        let kept = crate::sessions::kept(kit, &view.room).await;
+        let Ok(kept) = crate::sessions::kept(kit, &view.room).await else {
+            let fields = serde_json::json!({"session": room, "agent": id});
+            self.diagnostics
+                .record("conversation_settings_unread", fields, None);
+            return;
+        };
         let running = match kept.agents.get(id) {
             Some(running) => running.clone(),
             None => {

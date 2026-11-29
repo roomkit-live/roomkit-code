@@ -282,7 +282,7 @@ async fn first_view(
         let kept = if settings.mode_given {
             None
         } else {
-            crate::sessions::kept_mode(kit, &view.room).await
+            crate::sessions::kept_mode(kit, &view.room).await?
         };
         policy.open(view.room.as_str(), kept);
     }

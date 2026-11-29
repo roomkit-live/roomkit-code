@@ -54,13 +54,14 @@ pub(crate) struct Kept {
     pub agents: BTreeMap<String, Running>,
 }
 
-/// What `room` keeps: nothing for a room that keeps none, or whose record
-/// cannot be read.
-pub(crate) async fn kept(kit: &RoomKit<SqliteStore>, room: &RoomId) -> Kept {
-    read(kit, room).await.unwrap_or_default()
-}
-
-async fn read(kit: &RoomKit<SqliteStore>, room: &RoomId) -> crate::Result<Kept> {
+/// What `room` keeps: nothing for a room that keeps none.
+///
+/// # Errors
+///
+/// What the store fails with: a record that cannot be read is not taken
+/// for none, which the launch's mode and the agents' own settings would
+/// then be kept over.
+pub(crate) async fn kept(kit: &RoomKit<SqliteStore>, room: &RoomId) -> crate::Result<Kept> {
     let stored = kit.store().get_private_state(room, STATE_KEY).await?;
     // A record that is not one is as none: the next change writes it anew.
     Ok(stored
@@ -81,7 +82,7 @@ pub(crate) async fn keep(
     change: impl FnOnce(&mut Kept),
 ) -> crate::Result<()> {
     let _changing = CHANGING.lock().await;
-    let before = read(kit, room).await?;
+    let before = kept(kit, room).await?;
     let mut after = before.clone();
     change(&mut after);
     if after == before {
@@ -133,8 +134,16 @@ pub(crate) async fn last_model(
 }
 
 /// The mode `room` was left in, when it keeps one.
-pub(crate) async fn kept_mode(kit: &RoomKit<SqliteStore>, room: &RoomId) -> Option<Mode> {
-    kept(kit, room).await.mode.as_deref().and_then(Mode::named)
+///
+/// # Errors
+///
+/// What the store fails with.
+pub(crate) async fn kept_mode(
+    kit: &RoomKit<SqliteStore>,
+    room: &RoomId,
+) -> crate::Result<Option<Mode>> {
+    let kept = kept(kit, room).await?;
+    Ok(kept.mode.as_deref().and_then(Mode::named))
 }
 
 /// Keeps the mode of every conversation that has one of its own.

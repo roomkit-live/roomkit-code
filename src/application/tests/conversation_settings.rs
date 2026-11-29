@@ -153,7 +153,7 @@ async fn a_model_set_for_the_agent_elsewhere_leaves_a_conversation_as_it_was() {
     assert_eq!(runs_with(&app).0, "fixture-model");
     turn_operation(&app, "after-the-restart").await;
     assert_eq!(asked(&mock)["model"], "fixture-model");
-    let kept = crate::sessions::kept(&app.kit, &one).await;
+    let kept = crate::sessions::kept(&app.kit, &one).await.unwrap();
     assert_eq!(kept.agents["code"].model, "fixture-model");
     app.close().await.unwrap();
 }
@@ -217,4 +217,21 @@ async fn a_conversation_opens_in_the_mode_it_was_left_in() {
     let app = Application::open(&settings, String::new()).await.unwrap();
     assert_eq!(mode_of(&app), "plan");
     app.close().await.unwrap();
+}
+
+/// A record that cannot be read is not a record that keeps nothing: the
+/// read's error reaches its caller, which then keeps nothing over it.
+#[tokio::test]
+async fn settings_that_cannot_be_read_are_not_taken_for_none() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (kit, room) = (app.kit.clone(), app.view.room.clone());
+    assert!(crate::sessions::kept(&kit, &room).await.is_ok());
+    // A closed store reads nothing.
+    app.close().await.unwrap();
+    assert!(crate::sessions::kept(&kit, &room).await.is_err());
+    assert!(crate::sessions::kept_mode(&kit, &room).await.is_err());
 }
