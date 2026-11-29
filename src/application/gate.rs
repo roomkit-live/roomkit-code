@@ -70,11 +70,6 @@ async fn decide(
         return block("This tool call has no conversation to approve it in.");
     }
     policy.adopt(&context.room);
-    // A worker's call is expected as its report is asked for; any other
-    // here, before Plan can refuse it: a refusal is an outcome too.
-    if worker_turn.is_none() {
-        hooks.expect_outcome(&event, &context.room);
-    }
     if policy.plan_blocks(&event) {
         return policy.gate(channel, event).await;
     }

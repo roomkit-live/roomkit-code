@@ -223,7 +223,7 @@ impl Default for Project {
 /// the engine writes itself come from.
 const RESERVED_IDS: [&str; 4] = [
     crate::names::TERMINAL,
-    "local-user",
+    crate::names::PERSON,
     roomkit_core::model::HOST_CHANNEL_ID,
     "system",
 ];

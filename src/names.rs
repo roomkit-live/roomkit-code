@@ -10,6 +10,9 @@
 /// application writes for its views alone comes from.
 pub(crate) const TERMINAL: &str = "terminal";
 
+/// The participant the person at a view writes as, in every conversation.
+pub(crate) const PERSON: &str = "local-user";
+
 /// The agent that stands for the remote worker, or the pool's workers.
 pub(crate) const REMOTE_AGENT: &str = "remote-linux";
 

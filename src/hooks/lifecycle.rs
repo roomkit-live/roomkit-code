@@ -128,23 +128,15 @@ impl SessionLifecycle for Lifecycle {
             let key = key(view, operation);
             let turn = self.0.state().turns.get(&key).cloned();
             if let Some(turn) = turn {
-                turn.ending.store(true, Ordering::Release);
-                self.0.changes.send_replace(());
-                // The post-tool hooks registered so far; see `install`.
-                turn.posts.close();
-                turn.posts.wait().await;
-                if turn.begun.load(Ordering::Acquire) > 0 {
-                    let mut context = turn.context.clone();
-                    context.payload["roomkit"]["outcome"] = json!(match outcome {
-                        TurnOutcome::Completed => "completed",
-                        TurnOutcome::Failed => "failed",
-                        TurnOutcome::Interrupted => "cancelled",
-                        TurnOutcome::Blocked => "blocked",
-                        // An outcome added by a newer adapter is never reported as success.
-                        _ => "failed",
-                    });
-                    self.0.dispatch(HookEvent::TurnEnd, "", &context).await;
-                }
+                let outcome = match outcome {
+                    TurnOutcome::Completed => "completed",
+                    TurnOutcome::Failed => "failed",
+                    TurnOutcome::Interrupted => "cancelled",
+                    TurnOutcome::Blocked => "blocked",
+                    // An outcome added by a newer adapter is never reported as success.
+                    _ => "failed",
+                };
+                self.0.run_turn_end(&turn, outcome).await;
                 let mut state = self.0.state();
                 state.turns.remove(&key);
                 // Avoid reexecuting hooks for a transport retry in this runtime.

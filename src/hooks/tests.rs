@@ -74,7 +74,7 @@ fn turn(hooks: &Hooks, operation: &str, ending: bool) -> Key {
 }
 
 /// Close, failing rather than hanging if closing never returns.
-async fn close(hooks: &Hooks, orphaned: Duration) {
+async fn close(hooks: &Arc<Hooks>, orphaned: Duration) {
     tokio::time::timeout(Duration::from_secs(5), hooks.close_within(orphaned))
         .await
         .expect("Closing never returned");
@@ -110,6 +110,55 @@ async fn closing_waits_for_a_turn_the_engine_is_finishing() {
     assert!(started.elapsed() >= Duration::from_millis(300));
     let records = std::fs::read_to_string(path).unwrap();
     assert!(!records.contains("hooks_close_timeout"), "{records}");
+}
+
+/// A turn the engine opened, for the agent of `room`, answering `answers`.
+fn engine_turn(hooks: &Hooks, answers: &str) -> engine_turns::Seat {
+    let seat = ("room".to_owned(), "agent".to_owned());
+    let context = Context {
+        payload: json!({}),
+        entries: Vec::new(),
+    };
+    hooks.hold_engine_turn(seat.clone(), (answers, Some("turn-held".into())), context);
+    seat
+}
+
+/// A turn the engine opened and reported no end of holds no exit: once the
+/// engine closed, the turn ended.
+#[tokio::test]
+async fn closing_ends_a_turn_the_engine_reported_no_end_of() {
+    let (workspace, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hooks, path) = hooks(state.path(), workspace.path());
+    engine_turn(&hooks, "event");
+    close(&hooks, Duration::from_millis(50)).await;
+    assert!(hooks.state().turns.is_empty());
+    let records = std::fs::read_to_string(path).unwrap_or_default();
+    assert!(!records.contains("hooks_close_timeout"), "{records}");
+}
+
+/// An error names the event its turn answered, and a response the turn it
+/// is reported under: each ends that turn, never another of the same agent
+/// in the room.
+#[tokio::test]
+async fn an_end_ends_only_the_turn_it_names() {
+    let (workspace, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hooks, _) = hooks(state.path(), workspace.path());
+    let seat = engine_turn(&hooks, "later");
+    let earlier = engine_turns::Ended::Answering("earlier");
+    assert!(hooks.engine_turn_ended(&seat, &earlier, "failed").is_none());
+    // Nor does the response of another turn, a view's or a later one.
+    let another = engine_turns::Ended::Responding(Some("turn-other"));
+    assert!(
+        hooks
+            .engine_turn_ended(&seat, &another, "completed")
+            .is_none()
+    );
+    assert_eq!(hooks.state().turns.len(), 1);
+    let named = engine_turns::Ended::Answering("later");
+    let ending = hooks.engine_turn_ended(&seat, &named, "failed");
+    ending.unwrap().await.unwrap();
+    assert!(hooks.state().turns.is_empty());
+    close(&hooks, Duration::from_millis(50)).await;
 }
 
 /// A message written during a turn may get a turn of its own, which

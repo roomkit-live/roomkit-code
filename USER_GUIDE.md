@@ -2077,9 +2077,14 @@ starts to answer such a message runs them too, under its own `turn_id`, with no
 `UserPromptSubmit`: no new words came with it.
 
 A turn the application opens by itself, as when a background process ends, an
-agent is handed a task or a task's result comes back, runs the tool hooks of each
-of its calls, under the engine's `turn_id`. It has no `TurnStart` or `TurnEnd`. A
-delegated task's calls name its own room as `session_id`.
+agent is handed a task or a task's result comes back, runs `TurnStart`, the tool
+hooks of each of its calls and `TurnEnd` as well, under the engine's `turn_id`,
+with no `UserPromptSubmit`. Its `roomkit.outcome` is `completed`, `failed` or
+`cancelled`. A turn the engine reports no end of ends `cancelled`: a stopped
+task's as the task ends, any other when the agent's next such turn starts in
+that conversation, or as the application closes. A delegated task's turn names its
+own room as `session_id`. A task a remote worker runs has the tool hooks only:
+its turn starts and ends on the worker.
 
 A session remains open when switching views or agents; those actions do not fire
 `SessionEnd`. Returning to a session in the same execution does not fire another

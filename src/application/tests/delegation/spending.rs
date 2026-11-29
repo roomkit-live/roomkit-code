@@ -277,6 +277,55 @@ async fn a_stopped_task_leaves_the_total_partial() {
     server.abort();
 }
 
+/// A task that is stopped cuts its agent's turn, of which the engine then
+/// reports neither a response nor an error: the turn still ends for the
+/// hooks, as cancelled, when the task does.
+#[tokio::test]
+async fn a_stopped_task_s_turn_ends_for_the_hooks() {
+    use super::super::hooks::{configure, enable_all, records};
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    configure(project.path(), &["TurnStart", "TurnEnd"], "", false);
+    let (base, requests, server) = reporting_server(true).await;
+    let settings = priced_settings(project.path(), state.path(), &base).await;
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    enable_all(&app);
+    turn(&app).await;
+    let of_the_task = |name: &str| {
+        let events = records(project.path()).into_iter();
+        let mut named = events.filter(|e| e["hook_event_name"] == name);
+        named.find(|e| e["session_id"] != "main")
+    };
+    let asked = || {
+        let requests = requests.lock().unwrap();
+        let of_the_worker = |request: &&Value| request.to_string().contains(WORKER);
+        requests.iter().filter(of_the_worker).count()
+    };
+    tokio::time::timeout(Duration::from_secs(15), async {
+        while asked() < 2 || of_the_task("TurnStart").is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let task = app.profiles.resources.tasks.of("main").remove(0).1;
+    let options = roomkit::CancelTaskOptions::default();
+    assert!(app.kit.cancel_task(&task.id, options).await);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while of_the_task("TurnEnd").is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let ended = of_the_task("TurnEnd").unwrap();
+    assert_eq!(ended["roomkit"]["outcome"], "cancelled");
+    let started = of_the_task("TurnStart").unwrap();
+    assert_eq!(ended["roomkit"]["turn_id"], started["roomkit"]["turn_id"]);
+    app.close().await.unwrap();
+    server.abort();
+}
+
 /// A task a crash left running recorded nothing of its last turn: it reads
 /// interrupted, and what the total lacks is said.
 #[tokio::test]

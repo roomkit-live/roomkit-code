@@ -242,7 +242,8 @@ async fn a_worker_s_calls_run_the_project_s_hooks() {
     use super::hooks::{configure, enable_all, records};
     let project = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
-    configure(project.path(), &["PreToolUse", "PostToolUse"], "", false);
+    let hooked = ["TurnStart", "PreToolUse", "PostToolUse", "TurnEnd"];
+    configure(project.path(), &hooked, "", false);
     let (base, requests, server) = server(task_for("review")).await;
     let settings = settings(project.path(), state.path(), &base);
     with_a_reviewer(&settings).await;
@@ -273,6 +274,36 @@ async fn a_worker_s_calls_run_the_project_s_hooks() {
     assert!(!turn.is_empty());
     let after = of_the_write("PostToolUse").unwrap();
     assert_eq!(after["roomkit"]["turn_id"], turn);
+    // The worker's turn, then the one its result gives the conversation's
+    // agent, start and end for the hooks as the turn the view submitted.
+    let turns = |name: &str| -> Vec<(String, String)> {
+        let events = records(project.path()).into_iter();
+        let named = events.filter(|e| e["hook_event_name"] == name);
+        let told = |e: Value| {
+            let turn = &e["roomkit"]["turn_id"];
+            (
+                e["session_id"].to_string(),
+                turn.as_str().unwrap().to_owned(),
+            )
+        };
+        named.map(told).collect()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while turns("TurnEnd").len() < 3 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let (started, ended) = (turns("TurnStart"), turns("TurnEnd"));
+    let room = before["session_id"].to_string();
+    assert!(started.contains(&(room, turn.to_owned())), "{started:?}");
+    let handed_back =
+        |(room, id): &&(String, String)| room == "\"main\"" && id != "inspect-project";
+    assert_eq!(started.iter().filter(handed_back).count(), 1, "{started:?}");
+    for turn in &started {
+        assert!(ended.contains(turn), "{turn:?} never ended: {ended:?}");
+    }
     app.close().await.unwrap();
     server.abort();
 }

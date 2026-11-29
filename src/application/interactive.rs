@@ -213,7 +213,7 @@ pub(super) async fn priced(
 ) -> Option<SessionConfig> {
     let room = roomkit::model::RoomId::new(conversation).ok()?;
     let agent = ChannelId::new(agent).ok()?;
-    let mut config = SessionConfig::new(room, agent, "local-user");
+    let mut config = SessionConfig::new(room, agent, crate::names::PERSON);
     app.profiles.configure_view(&mut config).await;
     Some(config)
 }

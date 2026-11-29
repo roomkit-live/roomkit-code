@@ -87,7 +87,7 @@ async fn priced(
     organization: Option<String>,
     complete: bool,
 ) -> Option<(Option<ConversationCost>, SessionConfig)> {
-    let mut config = SessionConfig::new(room.clone(), agent.clone(), "local-user");
+    let mut config = SessionConfig::new(room.clone(), agent.clone(), crate::names::PERSON);
     config.organization = organization;
     profiles.configure_view(&mut config).await;
     let cost = roomkit_tui_engine::conversation_cost(kit, &config)

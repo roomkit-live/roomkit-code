@@ -1,11 +1,11 @@
 //! Host-owned command hooks. No scripts are exposed as model tools.
 mod catalogue;
 mod dispatch;
+mod engine_turns;
 mod lifecycle;
 mod payload;
 mod remote;
 mod ui;
-mod unsubmitted;
 
 use catalogue::{Catalogue, Entry};
 use lifecycle::Lifecycle;
@@ -121,8 +121,8 @@ struct State {
     completed: BTreeSet<Key>,
     recent: VecDeque<Receipt>,
     worker_reports: BTreeMap<String, remote::Pending>,
-    /// The calls of turns no view submitted, waiting for their outcome.
-    unsubmitted: BTreeMap<unsubmitted::Call, unsubmitted::Kept>,
+    /// The turn the engine opened for each seat, among `turns`.
+    engine_turns: BTreeMap<engine_turns::Seat, engine_turns::Held>,
     panel: Option<ui::Panel>,
 }
 
@@ -168,7 +168,7 @@ impl Hooks {
                 completed: BTreeSet::new(),
                 recent: VecDeque::new(),
                 worker_reports: BTreeMap::new(),
-                unsubmitted: BTreeMap::new(),
+                engine_turns: BTreeMap::new(),
                 panel: None,
             }),
             background: TaskTracker::new(),
@@ -266,19 +266,14 @@ impl Hooks {
                 // runs with that agent's next turn there once it has begun,
                 // even before the first turn's TurnEnd. The engine offers no
                 // way to wait for its observers of a turn, and its event
-                // names no turn. A call of a turn no view submitted is
-                // found by its own ID instead.
+                // names no turn.
                 let hooks = hooks.clone();
-                let task = match hooks.tool_turn(&event) {
-                    Some(turn) => {
-                        hooks.answered_by_a_view(&event);
-                        let tracker = turn.posts.clone();
-                        Some(tracker.spawn(async move {
-                            hooks.post_tool(&event, turn.context.clone()).await;
-                        }))
-                    }
-                    None => hooks.after_unsubmitted_tool(event),
-                };
+                let task = hooks.tool_turn(&event).map(|turn| {
+                    let tracker = turn.posts.clone();
+                    tracker.spawn(async move {
+                        hooks.post_tool(&event, turn.context.clone()).await;
+                    })
+                });
                 async move {
                     if let Some(task) = task {
                         let _ = task.await;
@@ -287,7 +282,7 @@ impl Hooks {
             },
             options,
         )?;
-        Ok(())
+        self.hear_engine_turns(kit)
     }
 
     /// The turn a tool call belongs to: the agent's latest begun turn in the
@@ -307,9 +302,9 @@ impl Hooks {
             .map(|(_, turn)| turn.clone())
     }
 
-    /// The PreToolUse hooks of a call in `room`: under the turn a view
-    /// submitted when the call is one's, else under the engine's own. No
-    /// call passes without them.
+    /// The PreToolUse hooks of a call in `room`, under the turn the hooks
+    /// hold for it: one a view submitted or one the engine opened. No call
+    /// passes without them.
     pub async fn before_tool(&self, event: &ToolCallEvent, room: &Room) -> Decision {
         match self.tool_turn(event) {
             Some(turn) => self.pre_tool(event, turn.context.clone()).await,
@@ -335,17 +330,33 @@ impl Hooks {
         self.dispatch(kind, &event.name, &context).await;
     }
 
-    pub async fn close(&self) {
+    /// Ends `turn` with `outcome` for the hooks: its TurnEnd hooks run once
+    /// the post-tool hooks registered so far ended (see `install`), when it
+    /// began. Its caller then stops holding it.
+    async fn run_turn_end(&self, turn: &Turn, outcome: &str) {
+        turn.ending.store(true, Ordering::Release);
+        self.changes.send_replace(());
+        turn.posts.close();
+        turn.posts.wait().await;
+        if turn.begun.load(Ordering::Acquire) > 0 {
+            let mut context = turn.context.clone();
+            context.payload["roomkit"]["outcome"] = json!(outcome);
+            self.dispatch(HookEvent::TurnEnd, "", &context).await;
+        }
+    }
+
+    pub async fn close(self: &Arc<Self>) {
         self.close_within(crate::timeouts::SETTLE).await;
     }
 
     /// `close`, giving up after `orphaned` on turns the engine never began
     /// to finish.
-    async fn close_within(&self, orphaned: Duration) {
+    async fn close_within(self: &Arc<Self>, orphaned: Duration) {
         if self.closing.swap(true, Ordering::AcqRel) {
             return;
         }
         self.stopping.cancel();
+        self.end_engine_turns();
         let left = self.settle(orphaned).await;
         // Session hooks stop with `stopping`; HOOKS bounds them anyway.
         self.background.close();

@@ -394,6 +394,167 @@ async fn a_call_plan_refuses_in_a_turn_the_application_opened_has_its_outcome_ho
     app.close().await.unwrap();
 }
 
+/// Such a turn starts and ends for the hooks as a turn a view submitted
+/// does: `TurnStart` before its first request, `TurnEnd` once the hooks of
+/// its calls ran, all under the engine's turn.
+#[tokio::test]
+async fn a_turn_the_application_opened_has_its_start_and_its_end() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let hooked = ["TurnStart", "PreToolUse", "PostToolUse", "TurnEnd"];
+    configure(project.path(), &hooked, "", false);
+    let calls = vec![("write", json!({"path":"note.txt", "content":"first"}))];
+    let mock = Mock::start(calls).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    enable_all(&app);
+    app.policy.set("main", "yolo").unwrap();
+    let (client, host) = connection(NonZeroUsize::new(256).unwrap());
+    let task = tokio::spawn(app.session().run(host));
+    let Event::Snapshot(_) = event(&client).await else {
+        panic!("Expected snapshot");
+    };
+    let owner = serde_json::to_string(&(app.view.room.as_str(), app.view.agent.as_str())).unwrap();
+    let input = roomkit_tools_process::ProcessStartInput::new("true");
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let processes = &app.profiles.resources.processes;
+    processes.start(Some(&owner), input, &cancel).await.unwrap();
+    let named = |events: &[Value]| -> Vec<String> {
+        let names = events.iter().map(|e| e["hook_event_name"].as_str());
+        names.map(|name| name.unwrap().to_owned()).collect()
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !named(&records(project.path())).contains(&"TurnEnd".to_owned()) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let events = records(project.path());
+    assert_eq!(named(&events), hooked, "{events:?}");
+    let turn = events[0]["roomkit"]["turn_id"].as_str().unwrap();
+    assert!(!turn.is_empty());
+    for event in &events {
+        assert_eq!(event["session_id"], "main");
+        assert_eq!(event["roomkit"]["turn_id"], turn, "{event:?}");
+    }
+    assert_eq!(events[3]["roomkit"]["outcome"], "completed");
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
+/// A background job of the view's agent ends: the application opens a turn
+/// for it.
+async fn a_job_ends(app: &Application) {
+    let owner = serde_json::to_string(&(app.view.room.as_str(), app.view.agent.as_str())).unwrap();
+    let input = roomkit_tools_process::ProcessStartInput::new("true");
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let processes = &app.profiles.resources.processes;
+    processes.start(Some(&owner), input, &cancel).await.unwrap();
+}
+
+/// A hook that records its events, the first `event` it runs for lasting a
+/// second, after which it records `<event>Done`.
+fn slow_first(event: &str) -> String {
+    format!(
+        "import time\nif e['hook_event_name'] == '{event}' and not Path('slept').exists():\n    Path('slept').write_text('x')\n    time.sleep(1.0)\n    with open('hook-events.jsonl', 'a') as f:\n        f.write(json.dumps({{'hook_event_name': '{event}Done', 'roomkit': e['roomkit']}}) + '\\n')"
+    )
+}
+
+/// Waits until the hooks recorded `count` events named `name`, and returns
+/// every event recorded by then.
+async fn recorded(root: &std::path::Path, name: &str, count: usize) -> Vec<Value> {
+    let seen = || {
+        let events = records(root);
+        let named = events.iter().filter(|e| e["hook_event_name"] == name);
+        (named.count() >= count).then_some(events)
+    };
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            if let Some(events) = seen() {
+                return events;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+/// A person's message sent while such a turn is still starting does not
+/// end it for the hooks: it goes on to its answer, and ends with it.
+#[tokio::test]
+async fn a_message_sent_while_such_a_turn_starts_leaves_it_its_end() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let hooked = ["TurnStart", "TurnEnd"];
+    configure(project.path(), &hooked, &slow_first("TurnStart"), false);
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    enable_all(&app);
+    let (client, host) = connection(NonZeroUsize::new(256).unwrap());
+    let task = tokio::spawn(app.session().run(host));
+    event(&client).await;
+    a_job_ends(&app).await;
+    // Its TurnStart hook runs: the turn has not asked the model yet.
+    let started = recorded(project.path(), "TurnStart", 1).await;
+    let opened = started[0]["roomkit"]["turn_id"].clone();
+    submit(&client, 1, "A question.");
+    until(&client, |e| finished(e, "operation-1")).await;
+    let events = recorded(project.path(), "TurnEnd", 2).await;
+    let ends = events.iter().filter(|e| e["hook_event_name"] == "TurnEnd");
+    let of_the_opened: Vec<_> = ends
+        .filter(|e| e["roomkit"]["turn_id"] == opened)
+        .map(|e| e["roomkit"]["outcome"].clone())
+        .collect();
+    assert_eq!(of_the_opened, ["completed"], "{events:?}");
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
+/// Two such turns in a row: the second starts for the hooks once the hooks
+/// of the first one's end have run, as a view's turns follow each other.
+#[tokio::test]
+async fn the_next_such_turn_starts_once_the_one_before_it_ended() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let hooked = ["TurnStart", "TurnEnd"];
+    configure(project.path(), &hooked, &slow_first("TurnEnd"), false);
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    enable_all(&app);
+    let (client, host) = connection(NonZeroUsize::new(256).unwrap());
+    let task = tokio::spawn(app.session().run(host));
+    event(&client).await;
+    a_job_ends(&app).await;
+    recorded(project.path(), "TurnEnd", 1).await;
+    // The first turn's TurnEnd hook still runs as the second job ends.
+    a_job_ends(&app).await;
+    let events = recorded(project.path(), "TurnEnd", 2).await;
+    let named: Vec<&str> = events
+        .iter()
+        .filter_map(|e| e["hook_event_name"].as_str())
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "TurnStart",
+            "TurnEnd",
+            "TurnEndDone",
+            "TurnStart",
+            "TurnEnd"
+        ],
+        "{events:?}"
+    );
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_message_the_turn_no_longer_reads_gets_a_turn_with_its_hooks() {
     let project = tempfile::tempdir().unwrap();

@@ -252,7 +252,7 @@ async fn first_view(
         settings.session.is_none(),
     )
     .await?;
-    let mut view = SessionConfig::new(room, agent_id, "local-user");
+    let mut view = SessionConfig::new(room, agent_id, crate::names::PERSON);
     let name = crate::sessions::name(kit, &view.room).await;
     view.title = crate::sessions::title(&settings.workspace, &view.room, name.as_deref());
     view.commands = crate::sessions::commands();
