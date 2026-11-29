@@ -239,23 +239,63 @@ impl Profiles {
             let Some(agent) = state.agent(&id).filter(|agent| affected(agent)) else {
                 continue;
             };
-            let result = match state.providers.value.profiles.get(&agent.provider) {
-                Some(provider) => self.assemble(&agent, provider).await,
-                None => Err("The agent references an unknown connection".into()),
-            };
-            let result = match result {
-                Ok((runtime, inventory)) => state.put(kit, &id, runtime, inventory),
-                Err(error) => Err(error),
-            };
-            match result {
-                Ok(()) => self.refit(state, &id).await,
-                Err(_) => {
-                    state.disable(&id);
-                    let fields = serde_json::json!({"agent": id});
-                    self.diagnostics
-                        .record("agent_reinstall_failed", fields, None);
-                }
+            if self.reassembled(kit, state, &agent).await.is_err() {
+                state.disable(&id);
+                let fields = serde_json::json!({"agent": id});
+                self.diagnostics
+                    .record("agent_reinstall_failed", fields, None);
             }
+        }
+    }
+
+    /// Assembles `agent` again on what the files say, and fits it to the
+    /// conversations it runs in.
+    async fn reassembled(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        state: &mut State,
+        agent: &Agent,
+    ) -> Result<(), String> {
+        let connections = &state.providers.value.profiles;
+        let connection = connections.get(&agent.provider);
+        let connection = connection.ok_or("The agent references an unknown connection")?;
+        let (runtime, inventory) = self.assemble(agent, connection).await?;
+        state.put(kit, &agent.id, runtime, inventory)?;
+        self.refit(state, &agent.id).await;
+        Ok(())
+    }
+
+    /// Rereads the connections and the agents, then assembles again the
+    /// agents the reread, or an earlier one, found changed by another
+    /// instance: a menu showing their new connection or tools would else
+    /// stand beside agents still running on the old ones.
+    pub(super) async fn reread(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        state: &mut State,
+    ) -> Result<(), String> {
+        state.reload_providers()?;
+        state.reload_agents()?;
+        for id in std::mem::take(&mut state.outdated) {
+            self.catch_up(kit, state, id).await;
+        }
+        Ok(())
+    }
+
+    /// Assembles the agent `id` again on what another instance wrote. Opening
+    /// a menu takes no agent away: one that runs a task, whose turn a new
+    /// assembly would let go of, or that cannot be assembled on what the
+    /// files now say, stays as it was assembled and is tried at the next
+    /// reread, the reason recorded.
+    async fn catch_up(&self, kit: &RoomKit<SqliteStore>, state: &mut State, id: String) {
+        let Some(agent) = state.agent(&id).filter(|_| !state.is_remote(&id)) else {
+            return;
+        };
+        let busy = self.resources.tasks.agent_running(&id);
+        if busy || self.reassembled(kit, state, &agent).await.is_err() {
+            let fields = serde_json::json!({"agent": id, "running_a_task": busy});
+            self.diagnostics.record("agent_left_outdated", fields, None);
+            state.outdated.insert(id);
         }
     }
 

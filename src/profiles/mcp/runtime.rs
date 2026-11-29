@@ -388,7 +388,7 @@ impl Profiles {
         };
         let changed = selects && profile.mcp.contains_key(id);
         profile.validate()?;
-        state.providers.reload()?;
+        state.reload_providers()?;
         let provider = state
             .providers
             .value

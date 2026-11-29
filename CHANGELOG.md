@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- What another running instance changes of a connection or an agent (an address, a key, its tools) reaches this instance's agents the next time `/providers`, `/agents`, `/model` or `/effort` opens. The menu showed the new values while the agents went on with the ones they were assembled from, until the next launch. An agent that runs a task, or cannot be assembled on the new values, stays as it was until a later opening.
+
 - A conversation compacts for an agent that takes it over from another: the turns the first agent answered were one turn to the second, so nothing compacted and `/compact` found the conversation too short. A summary names another agent's answers as that agent's, where it read them as the user's.
 
 - Skills: a skill is refused for another assistant's invocation field however its frontmatter spells it (after a byte order mark, with a space before the colon, in quotes), where such a skill was loaded without its restriction; a manifest named `skill.md` is read; and more skills than one manifest takes (65,536 characters) are all discovered, the bound applying to what an agent selects.

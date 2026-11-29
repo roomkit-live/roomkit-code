@@ -10,7 +10,7 @@ impl Profiles {
         self.accounts.google_token_source(account)?;
         self.accounts.close().await;
         let mut state = self.state.lock().await;
-        state.providers.reload()?;
+        state.reload_providers()?;
         state.pending_delete = None;
         let saved = state
             .providers

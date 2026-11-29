@@ -12,8 +12,7 @@ impl Profiles {
         let mut state = self.state.lock().await;
         state.pending = None;
         state.pending_delete = None;
-        state.providers.reload()?;
-        state.reload_agents()?;
+        self.reread(kit, &mut state).await?;
         let profile = active(&state, current)?;
         if !state.uses_llama_cpp(&profile) {
             return if argument.is_empty() {
@@ -59,7 +58,7 @@ impl Profiles {
         drop(state);
         let levels = local.effort_levels(argument == "detect").await?;
         let mut state = self.state.lock().await;
-        state.providers.reload()?;
+        state.reload_providers()?;
         state.reload_agents()?;
         let profile = check_target(&state, current, target)?;
         if state.pending.is_some() {
@@ -106,7 +105,7 @@ impl Profiles {
         text: &str,
     ) -> Result<CommandResult, String> {
         state.reload_agents()?;
-        state.providers.reload()?;
+        state.reload_providers()?;
         let profile = check_target(state, &current, target)?;
         let budget = match text.trim() {
             "" => None,

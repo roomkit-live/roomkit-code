@@ -190,8 +190,7 @@ impl Profiles {
         state.pending = None;
         // Refresh shared connections only when opening a menu/form,
         // never just before saving an older form's revision.
-        state.providers.reload()?;
-        state.reload_agents()?;
+        self.reread(kit, &mut state).await?;
         if state.providers.value.schema != 1 {
             return Err("Unsupported profile file version".into());
         }
@@ -348,7 +347,7 @@ impl Profiles {
                 .await?;
             }
             Target::GoogleProject { account } => {
-                state.providers.reload()?;
+                state.reload_providers()?;
                 let profile =
                     self.google_connection(&state, account, value(values, "project").trim())?;
                 self.save_connection(kit, &mut state, &next, profile.clone())
@@ -409,7 +408,7 @@ impl Profiles {
         (original, values): (Option<&str>, &FormValues),
     ) -> Result<(), String> {
         // A provider may have been deleted while this form was open.
-        state.providers.reload()?;
+        state.reload_providers()?;
         let before = original
             .and_then(|id| state.agent(id))
             .map(|agent| conversation::own(&agent));
@@ -485,7 +484,7 @@ impl Profiles {
             state.pending_delete = None;
             state.pending = None;
             let _edit_lease = store::edit_lease(&self.state_dir)?;
-            state.providers.reload()?;
+            state.reload_providers()?;
             state.reload_agents()?;
             if state.providers.value.schema != 1 {
                 return Err("Unsupported profile file version".into());

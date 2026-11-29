@@ -30,7 +30,7 @@ impl Profiles {
         let mut state = self.state.lock().await;
         state.pending = None;
         state.pending_delete = None;
-        state.providers.reload()?;
+        state.reload_providers()?;
         state.reload_agents()?;
         let (label, description) = if command == "providers" {
             self.provider_deletion(&state, id)?
@@ -94,7 +94,7 @@ impl Profiles {
             return Err("This confirmation does not belong to the current view".into());
         }
         let _lease = store::edit_lease(&self.state_dir)?;
-        state.providers.reload()?;
+        state.reload_providers()?;
         state.reload_agents()?;
         // A provider's references are rechecked below, global agents
         // included; an agent's deletion needs the agent unchanged.

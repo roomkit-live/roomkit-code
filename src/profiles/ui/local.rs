@@ -296,7 +296,7 @@ impl Profiles {
         let _lease = matches!(dest, Destination::Current)
             .then(|| store::edit_lease(&self.state_dir))
             .transpose()?;
-        state.providers.reload()?;
+        state.reload_providers()?;
         state.reload_agents()?;
         if dest.check(&state, &current)? != provider {
             return Err("The agent connection changed. Choose the model again.".into());

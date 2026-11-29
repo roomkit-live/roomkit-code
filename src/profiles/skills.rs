@@ -386,7 +386,7 @@ impl Profiles {
         state.pending = None;
         state.pending_delete = None;
         state.reload_agents()?;
-        state.providers.reload()?;
+        state.reload_providers()?;
         if state.providers.value.schema != 1 {
             return Err("Unsupported profile file version".into());
         }

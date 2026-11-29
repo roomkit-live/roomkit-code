@@ -58,7 +58,7 @@ impl Profiles {
         value: &str,
     ) -> Result<(), String> {
         state.reload_agents()?;
-        state.providers.reload()?;
+        state.reload_providers()?;
         let mut agent = state.agent(id).ok_or("Unknown agent")?;
         if id != view.agent.as_str() || agent.provider != provider || !state.uses_llama_cpp(&agent)
         {

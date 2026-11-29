@@ -271,7 +271,8 @@ impl State {
 
     /// Reread both agent files before a form or a change.
     pub(super) fn reload_agents(&mut self) -> Result<(), String> {
-        let reloaded = self.project.reload().and_then(|()| self.global.reload());
+        let reloaded = self
+            .noting_changes(|state| state.project.reload().and_then(|()| state.global.reload()));
         self.refresh_roster();
         reloaded?;
         if self.project.value.schema != PROJECT_SCHEMA || self.global.value.schema != PROJECT_SCHEMA
@@ -279,6 +280,40 @@ impl State {
             return Err("Unsupported profile file version".into());
         }
         Ok(())
+    }
+
+    /// Reread the connections before a form or a change.
+    pub(super) fn reload_providers(&mut self) -> Result<(), String> {
+        self.noting_changes(|state| state.providers.reload())
+    }
+
+    /// What each assembled agent is assembled from, as the files read now:
+    /// its profile and its connection's.
+    fn assembled_from(&self) -> BTreeMap<String, serde_json::Value> {
+        let read = |id: &String| {
+            let agent = self.agent(id);
+            let connections = &self.providers.value.profiles;
+            let connection = agent.as_ref().and_then(|a| connections.get(&a.provider));
+            (id.clone(), serde_json::json!([agent, connection]))
+        };
+        self.tools.keys().map(read).collect()
+    }
+
+    /// Rereads files with `reread`, and notes the assembled agents whose
+    /// profile or connection the reread changed: what this instance writes
+    /// it holds already, so another one wrote them.
+    fn noting_changes(
+        &mut self,
+        reread: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let before = self.assembled_from();
+        let reread = reread(self);
+        let after = self.assembled_from();
+        let changed = before
+            .into_iter()
+            .filter(|(id, from)| after.get(id) != Some(from));
+        self.outdated.extend(changed.map(|(id, _)| id));
+        reread
     }
 }
 

@@ -119,6 +119,10 @@ struct State {
     /// conversation keeps for it, by room and agent: its turns there do not
     /// start.
     unfitted: BTreeMap<(String, String), String>,
+    /// The assembled agents whose profile or connection a reread of the
+    /// files changed: another instance wrote them, and these agents still
+    /// run on what they were assembled from.
+    outdated: std::collections::BTreeSet<String>,
     /// The price the configuration states for one server and model.
     configured_price: Option<ConfiguredPrice>,
 }
@@ -274,6 +278,7 @@ impl Profiles {
                 pending: None,
                 pending_delete: None,
                 pending_gguf_removal: None,
+                outdated: std::collections::BTreeSet::new(),
                 setup_error: None,
                 running: BTreeMap::new(),
                 unfitted: BTreeMap::new(),
