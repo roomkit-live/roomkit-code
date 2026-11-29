@@ -500,3 +500,49 @@ async fn closing_the_application_stops_what_a_shell_command_left_running() {
     .await
     .unwrap_or_else(|_| panic!("closing the application did not stop the job"));
 }
+
+/// The finished processes of other conversations never keep a conversation
+/// from starting one, nor their stored outputs from keeping its own: four
+/// conversations holding eight finished jobs each fill the session and the
+/// output store, and a fifth still starts a process whose output is kept.
+#[tokio::test]
+async fn a_conversation_starts_a_process_in_a_session_others_filled() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let cancel = &tokio_util::sync::CancellationToken::new();
+    let processes = &app.profiles.resources.processes;
+    let start = |conversation: String| {
+        let owner = serde_json::to_string(&(conversation, "code")).unwrap();
+        let input = roomkit_tools_process::ProcessStartInput::new("true");
+        async move { processes.start(Some(&owner), input, cancel).await }
+    };
+    for conversation in 0..4 {
+        for _ in 0..8 {
+            start(format!("room-{conversation}")).await.unwrap();
+        }
+    }
+    // Every one of the 32 has finished.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let running = roomkit_tools_process::ProcessState::Running;
+        while processes
+            .observe()
+            .await
+            .iter()
+            .any(|job| job.status.state == running)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let fifth = start("room-new".to_owned()).await.unwrap().data;
+    // Its output is kept too, in a store the 64 archives of the others filled.
+    for archive in [fifth.stdout_archive, fifth.stderr_archive] {
+        let error = archive.and_then(|archive| archive.error);
+        assert_eq!(error, None);
+    }
+    app.close().await.unwrap();
+}

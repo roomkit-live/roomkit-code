@@ -1105,29 +1105,29 @@ Persistent processes use pipes, not a PTY, and survive tool calls and profile
 changes while the app runs. They default to a five-minute lifetime (up to one
 hour), with eight retained jobs per session/agent and 32 total. Read stdout and
 stderr with independent byte cursors (4 KiB pages per stream); `process_write` sends exact stdin text,
-including any explicitly supplied newline, and can deliver EOF. Inspect partial
-writes before deciding what to do next. Stop unneeded jobs; `forget` releases a record, and
-at a quota a new job replaces the one that finished first. The application closes remaining
+including any supplied newline, and can deliver EOF. Inspect partial
+writes before going on. Stop unneeded jobs; `forget` releases a record, and
+at a quota a new job replaces the one that finished first, any conversation's at the 32. The application closes remaining
 processes on exit, but for an unattended launch (`--prompt`), which leaves them running.
 
 **/processes**, **F6**, or the clickable **Processes** status open the live process
 monitor. The list and footer show only running jobs from accessible conversations,
-including other selected agents. Completed, failed or stopped jobs leave the list
-automatically; the footer disappears when none remain. Open a running job to
+including other selected agents. Completed, failed or stopped jobs leave the list;
+the footer disappears when none remain. Open a running job to
 inspect stdout/stderr, browse 4 KiB output pages, follow output or stop its group.
-An already open detail panel retains the final result. `/processes ID` explicitly
+An already open detail panel retains the final result. `/processes ID`
 opens a retained result by its identifier, with the same access checks, and lets
 you browse output or forget the completed record.
 These human controls work while the model is busy, preserve the composer draft,
-and do not send a request to the model. Press Esc to return to the conversation.
+and send the model no request. Press Esc to return to the conversation.
 
 The footer follows lifecycle notifications even after the agent finishes. Output
-refreshes at most once per second while the panel is open; closed panels have no
-refresh timer. Running processes and these records belong to the current app
-instance and are not restored by `/resume` after restarting the application.
+refreshes at most once per second while the panel is open. Running processes and these records
+belong to the current app instance and are not restored by `/resume` after a restart.
 
 Shell and process tools share private temporary output archives, capped at 8 MiB
-per stream and 64 MiB overall, with 4 KiB read pages. `output_read` pages an owned archive using byte
+per stream, 64 MiB and 64 archives overall (16 per session and agent; past a limit the oldest
+finished one makes room), with 4 KiB read pages. `output_read` pages an owned archive using byte
 cursors; `output_forget` releases it. Check completeness and omitted bytes: these
 are bounded copies, not a guarantee of lossless capture. Process and archive IDs
 are scoped to the originating session and agent, survive reconfiguration, and

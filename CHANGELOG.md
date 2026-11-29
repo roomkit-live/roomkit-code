@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A conversation can start a background process, and keeps the output of its commands, when the finished processes or the stored outputs of other conversations fill the application's limits (32 processes, 64 outputs): the process that finished first, or the oldest finished output, makes room, whoever started it. Four conversations holding eight finished processes each kept every other one from starting a process until the application restarted, and four holding sixteen outputs each left the others' long outputs unreadable.
+
 - A session message, a follow-up sent to a task or a peer's question handed to an agent while it works no longer fails the turn on an Anthropic connection: the turn reads it as a user's message, as an idle agent does. It was sent as the assistant's own words, last in the request, which the Messages API refuses (`This model does not support assistant message prefill`).
 
 - What another running instance changes of a connection or an agent (an address, a key, its tools) reaches this instance's agents the next time `/providers`, `/agents`, `/model` or `/effort` opens. The menu showed the new values while the agents went on with the ones they were assembled from, until the next launch. An agent that runs a task, or cannot be assembled on the new values, stays as it was until a later opening.
