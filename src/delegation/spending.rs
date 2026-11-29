@@ -1,4 +1,4 @@
-//! What a conversation's delegated tasks consumed (RMK-1536, HITL a0ea8a5f):
+//! What a conversation's delegated tasks consumed (RMK-1536):
 //! read from each task's room once it ended, shown task by task, and added to
 //! what the conversation's own agent consumed. A worker's turns record their
 //! usage when they end, so a task that runs has no figure yet.

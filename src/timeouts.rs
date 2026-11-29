@@ -13,7 +13,7 @@ const SHELL_MAX_SECONDS: u64 = 120;
 
 /// The longest in an unattended launch: an hour, as for a process. Nobody
 /// waits for its answer there, and a longer command would have to move to a
-/// process the agent polls (HITL 884d7bf5).
+/// process the agent polls.
 const UNATTENDED_SHELL_MAX_SECONDS: u64 = 3600;
 
 /// The longest command a shell tool call may request, in an unattended

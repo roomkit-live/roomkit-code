@@ -594,7 +594,7 @@ version 0.1.3 includes the fixes and the initial public release features above.
   paths and recovery decisions in private diagnostics, including failed and
   cancelled requests. Identify the managed binary at startup.
 
-- An agent can ask you questions (`ask_user`, HITL 946ebf73): up to four at
+- An agent can ask you questions (`ask_user`): up to four at
   once, with options and your own words, on a card after any approval; it
   reads your answers, or that you closed the card. It needs no approval, Plan
   included; `--prompt` does not offer it, a delegated agent is told to put its
@@ -626,7 +626,7 @@ version 0.1.3 includes the fixes and the initial public release features above.
   Notices and refusals reach standard error without control characters, and a
   provider failure is told once (roomkit-tui f79fd41).
 
-- A delegated agent can no longer hand its task on (HITL d4ede844): what it
+- A delegated agent can no longer hand its task on: what it
   handed on came back to it after its own task had ended and never reached the
   conversation. It returns once the kit lets a worker wait for that task.
 
@@ -649,7 +649,7 @@ version 0.1.3 includes the fixes and the initial public release features above.
 - `/back` leaves a task's room for its conversation; the sidebar and `/tasks`
   offer the same, and the view says how on arriving in the room.
 
-- A delegated agent can ask for an approval (RMK-1535, HITL 04faa598): the card
+- A delegated agent can ask for an approval (RMK-1535): the card
   comes to the view you are in, named after the agent. Esc refuses that one
   action and `o` opens its room. In Ask, it could only read before.
 
@@ -693,7 +693,7 @@ version 0.1.3 includes the fixes and the initial public release features above.
   The sidebar's **Tasks** lists the conversation's tasks that run and the
   latest ended; `/tasks`, a click on a task or the footer's **Tasks** status
   shows each one's agent, state and task, then its conversation as text,
-  refreshed each second while it runs (HITL a0875053), and **Stop task**
+  refreshed each second while it runs, and **Stop task**
   cancels it. Ctrl+D warns that closing stops the delegated tasks that run.
   Before, only the status line said that a task started and ended.
 
@@ -715,14 +715,14 @@ version 0.1.3 includes the fixes and the initial public release features above.
 - A `--prompt` launch gives the agent no plan or guide tool (`plan_*`,
   `docs_*`), whatever its profile selects, but for the plan tools in Plan mode,
   and its system prompt, permission summary included, says nothing of them nor
-  of the mode tools (HITL cf0fc0eb); the web tools stay, for a prompt that asks
+  of the mode tools; the web tools stay, for a prompt that asks
   to look something up. The terminal keeps them all;
   there too, an agent reads those paragraphs only when it has one of their
   tools.
 
 - In a `--prompt` launch, a shell command may run up to an hour (`timeout_ms` up
   to 3600000) instead of two minutes, and the system prompt states that maximum;
-  the terminal keeps two minutes and the default stays 10 seconds (HITL 884d7bf5).
+  the terminal keeps two minutes and the default stays 10 seconds.
 
 - The engine's `read_stored_result`, which pages a long tool outcome the engine
   stored, runs without approval like the other reads: it was refused in every
@@ -737,8 +737,8 @@ version 0.1.3 includes the fixes and the initial public release features above.
   measurement until the next turn.
 
 - `/compact` compacts at once instead of at the next message, and is accepted
-  while the agent works: it is then queued and runs as the turn ends (HITL
-  a2dfba34). The status line counts the summary's seconds, a message sent
+  while the agent works: it is then queued and runs as the turn ends.
+  The status line counts the summary's seconds, a message sent
   meanwhile waits and reads the compacted conversation, and every compaction
   leaves a line in the conversation, shown to the terminal only and kept for a
   resumed conversation: `Conversation compacted · 42 messages summarized · ≈180k →
@@ -750,7 +750,7 @@ version 0.1.3 includes the fixes and the initial public release features above.
 
 - An agent can hand a task to another agent of the project with the engine's
   `delegate_task`; `task_status` and `cancel_task` follow and stop the
-  conversation's tasks (RMK-1532; HITL 2b4cc82b, f7f700bc, a7392f28). The other
+  conversation's tasks (RMK-1532). The other
   agent works in the background in a conversation of its own, reading the task
   and its context, not the conversation, under the conversation's mode, refused
   what needs an approval; the first agent then says its result. Each turn lists
@@ -767,12 +767,12 @@ version 0.1.3 includes the fixes and the initial public release features above.
 - `--prompt` sends one message without the terminal interface and exits with the
   turn's outcome; `--json` writes every conversation event as one JSON line.
   Approvals are refused, Plan mode's tools are not offered, SIGINT cuts the
-  turn (HITL e079aac4). A turn's round limit stays 50 in the terminal and has
-  none unattended (HITL 1603bb98); `--max-tool-rounds` and
+  turn. A turn's round limit stays 50 in the terminal and has
+  none unattended; `--max-tool-rounds` and
   `[agent] max_tool_rounds` set it.
 
 - An agent whose model's window is known compacts its conversation by tiers
-  instead of reading its latest 50 messages (HITL a2daedfe, db06dd3d). Under 80 %
+  instead of reading its latest 50 messages. Under 80 %
   of its ceiling, the window or, when smaller, the input past which the model's
   price rises (272,000 tokens for `gpt-6-astra`), the conversation is read as it
   is. Past it, the agent's model summarizes the oldest messages, the latest kept

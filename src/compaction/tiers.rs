@@ -1,4 +1,4 @@
-//! The arithmetic of a compaction by tiers (HITL a2daedfe): when a history
+//! The arithmetic of a compaction by tiers: when a history
 //! compacts, and where it is cut.
 //!
 //! A history stays as it is, and its prompt's prefix with it, while it fits
@@ -21,7 +21,7 @@ pub(crate) const MIN_KEPT: usize = 4;
 const SUMMARY_READS: f64 = 0.5;
 
 /// The tokens a history compacts under: the model's window, or the input
-/// past which its price rises when that is smaller (HITL db06dd3d). None
+/// past which its price rises when that is smaller. None
 /// without a known window: the agent keeps its window of messages.
 pub(crate) fn ceiling(window: Option<u64>, long_context: Option<u64>) -> Option<u64> {
     let window = window.filter(|tokens| *tokens > 0)?;

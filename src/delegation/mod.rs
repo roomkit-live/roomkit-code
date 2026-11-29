@@ -1,14 +1,14 @@
-//! The engine's delegation as this application serves it (RMK-1532; HITL
-//! 2b4cc82b, f7f700bc, a7392f28). A conversation's agent can hand a task to
+//! The engine's delegation as this application serves it (RMK-1532). A
+//! conversation's agent can hand a task to
 //! another configured agent with the engine's `delegate_task`, and the agent
-//! of a task cannot hand it on (HITL d4ede844): the worker runs in a
+//! of a task cannot hand it on: the worker runs in a
 //! child room, in the background, and the delegating agent says its result in
 //! a turn of its own. `task_status` and `cancel_task` follow and cancel the
 //! conversation's tasks. No message of the conversation is handed over: what
 //! the worker needs goes in the task and its `context`.
 //!
 //! A child room takes its conversation's mode, and an action there that needs
-//! the person's approval asks them in the view they are in (HITL 04faa598).
+//! the person's approval asks them in the view they are in.
 //! The terminal is shared into each child room, so a view can move into it, follow
 //! the worker and write to it (RMK-1535). The view's status line says when a task
 //! starts and how it ended; its sidebar lists the conversation's tasks, and
@@ -79,7 +79,7 @@ pub(crate) const MAX_DEPTH: usize = 3;
 /// Why an agent `depth` delegated tasks' rooms deep cannot hand a task on,
 /// if it cannot: only the conversation's agent hands tasks over. A task a
 /// worker handed on came back to it once its own task had ended, so its
-/// result never reached the conversation (HITL d4ede844); a worker hands on
+/// result never reached the conversation; a worker hands on
 /// again once the kit lets it wait for that task.
 pub(crate) fn nesting_refusal(depth: usize) -> Option<String> {
     (depth >= 1).then(|| {
@@ -165,7 +165,7 @@ pub(crate) const MAX_RESULT_CHARS: NonZeroUsize = NonZeroUsize::new(20_000).unwr
 
 /// The handler of every agent's `delegate_task`: the delegating agent is told
 /// the result, and no message of the conversation is handed over
-/// (`max_conversation` 0, HITL a7392f28). The terminal is shared into each
+/// (`max_conversation` 0). The terminal is shared into each
 /// child room from its start: the engine then streams the worker to it, as it
 /// does a conversation's agent, for a view that moves there.
 pub(crate) fn handler(kit: &RoomKit<SqliteStore>) -> DelegateHandler<SqliteStore> {

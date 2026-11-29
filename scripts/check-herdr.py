@@ -293,7 +293,7 @@ if mode == "fail": sys.exit(1)
             app.close()
 
         # Delegated work keeps the application working; processes label its
-        # wait (HITL 7db45de3). The review agent copies the launch's agent.
+        # wait. The review agent copies the launch's agent.
         delegation = LoopbackHTTPServer(("127.0.0.1", 0), Delegation)
         threading.Thread(target=delegation.serve_forever, daemon=True).start()
         try:

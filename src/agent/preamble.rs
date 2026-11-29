@@ -290,7 +290,7 @@ fn available(tools: &[AiTool], listing: ToolListing) -> String {
 /// an agent may lack opens with `{with name ...}`: it is kept, without that
 /// tag, only when the agent has one of the tools it names (`prefix*` names any
 /// tool starting so), so that a request carries no guidance for a tool it does
-/// not declare (HITL cf0fc0eb).
+/// not declare.
 fn instructions(tools: &[AiTool], hidden: bool, shell: ShellFacts) -> String {
     let has = |name: &str| tools.iter().any(|tool| tool.name == name);
     let names_a_tool = |tag: &str| match tag.strip_suffix('*') {

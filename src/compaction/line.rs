@@ -1,4 +1,4 @@
-//! The line a compaction leaves in its conversation (HITL a2dfba34): a
+//! The line a compaction leaves in its conversation: a
 //! system row that only the terminal sees, never an agent, stored where the
 //! compaction happened, so a resumed conversation shows it in its place; and
 //! shown at once to the views watching.

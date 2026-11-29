@@ -37,7 +37,7 @@ pub(crate) struct Running {
     pub thinking_budget: Option<u32>,
     /// The context capacity of a model other than the agent's own: the one
     /// its server reported as the conversation chose it, none when it
-    /// reported none, the kit's catalogue then deciding (HITL d430b32a).
+    /// reported none, the kit's catalogue then deciding.
     /// The agent's own model and local llama.cpp models use the agent's capacity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<u64>,

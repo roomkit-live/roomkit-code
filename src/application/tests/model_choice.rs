@@ -136,8 +136,8 @@ async fn model_lists_the_current_connections_models_and_switches_the_agent() {
     assert_eq!(choices[0].description, "Reported capacity: 32768 tokens");
 
     // A listed model, then one the server serves unlisted, colons included:
-    // each with the capacity its server reported, none for the unlisted one
-    // (HITL d430b32a); the agent's own model with the agent's own.
+    // each with the capacity its server reported, none for the unlisted one;
+    // the agent's own model with the agent's own.
     for (step, (chosen, capacity)) in [
         ("discovered-model", Some(32_768)),
         ("llama3:8b", None),

@@ -127,7 +127,7 @@ impl Policy {
 
     /// Learns from `room`'s metadata whether the engine opened it for a
     /// delegated task, and from which room: its calls then take the mode of
-    /// the conversation that room belongs to (HITL f7f700bc). The engine
+    /// the conversation that room belongs to. The engine
     /// writes the parent as it creates the room, before its agent runs.
     pub(crate) fn adopt(&self, room: &roomkit::model::Room) {
         let Some(parent) = room.metadata.get("parent_room_id").and_then(|p| p.as_str()) else {

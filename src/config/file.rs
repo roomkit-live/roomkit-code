@@ -53,7 +53,7 @@ impl Default for AgentOptions {
 /// Tool-call rounds available to an interactive or executor turn by default.
 pub(crate) const DEFAULT_TOOL_ROUNDS: u32 = 200;
 /// Unattended, nobody can say to continue: a turn runs until it answers,
-/// as other harnesses' turns do (HITL 1603bb98).
+/// as other harnesses' turns do.
 pub(crate) const UNATTENDED_TOOL_ROUNDS: u32 = u32::MAX;
 
 #[derive(Deserialize)]

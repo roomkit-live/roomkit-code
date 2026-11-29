@@ -155,7 +155,7 @@ impl CommandHandler for Sessions {
                 | "plans"
                 | "hooks"
                 | "instructions"
-                // Queued until the turn ends (HITL a2dfba34).
+                // Queued until the turn ends.
                 | "compact"
         )
     }
@@ -267,7 +267,7 @@ impl Sessions {
     }
 
     /// Compacts the conversation whatever its tier: at once, or once the
-    /// turn under way ends (HITL a2dfba34); an agent without a known window
+    /// turn under way ends; an agent without a known window
     /// keeps its latest messages.
     fn compact(&self, current: &SessionConfig) -> CommandResult {
         use crate::compaction::Requested;

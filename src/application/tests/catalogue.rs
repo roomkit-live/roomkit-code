@@ -363,7 +363,7 @@ async fn a_timeout_above_the_host_maximum_names_the_maximum() {
     assert!(prompt.contains("long command (maximum 120000)."));
 }
 
-/// HITL 884d7bf5: in an unattended launch the shell runs a command up to an
+/// In an unattended launch the shell runs a command up to an
 /// hour, and the prompt states that maximum; past it, the call is refused
 /// with it.
 #[tokio::test]
@@ -406,7 +406,7 @@ async fn an_unattended_shell_runs_a_command_up_to_an_hour() {
     assert!(prompt.contains(&format!("long command (maximum {hour}).")));
 }
 
-/// HITL cf0fc0eb: an unattended launch gives no plan or guide tool,
+/// An unattended launch gives no plan or guide tool,
 /// whatever the profile selects, and its prompt says nothing of them, nor of
 /// the mode tools, which it does not give either; the terminal keeps them.
 #[tokio::test]

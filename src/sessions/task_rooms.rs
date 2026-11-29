@@ -1,5 +1,5 @@
-//! Moving a view between a conversation and the rooms of its tasks (RMK-1535;
-//! HITL 6e1f8f04): `/tasks` opens one, Alt+Right and Alt+Left go around them.
+//! Moving a view between a conversation and the rooms of its tasks
+//! (RMK-1535): `/tasks` opens one, Alt+Right and Alt+Left go around them.
 //! There the person follows the worker and writes to it. What they say to a
 //! worker whose task ended stays in its room.
 

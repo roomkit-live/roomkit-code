@@ -493,7 +493,7 @@ async fn nesting_server() -> (String, Arc<Mutex<Vec<Value>>>, tokio::task::JoinH
     (base, requests, task)
 }
 
-/// A worker cannot hand its task on (HITL d4ede844): its `delegate_task` is
+/// A worker cannot hand its task on: its `delegate_task` is
 /// refused, and it is told of no agent to hand it to. A task it handed on
 /// came back to it once its own task had ended, and never reached the
 /// conversation.

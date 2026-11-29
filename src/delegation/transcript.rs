@@ -1,5 +1,5 @@
-//! A delegated task's conversation as text, for `/tasks` (HITL a0875053,
-//! option 1): what its agent was handed and said, and each tool it called
+//! A delegated task's conversation as text, for `/tasks`: what its agent
+//! was handed and said, and each tool it called
 //! with how the call stands, the latest last: the person follows the work
 //! from the conversation, without moving into the task's room.
 

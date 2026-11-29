@@ -69,8 +69,8 @@ impl Profiles {
     }
 
     /// `agent` on `model`, with the capacity its server reported for it, or
-    /// none, the kit's catalogue then deciding: a capacity is its model's
-    /// (HITL d430b32a), and the compaction takes it as its ceiling. The
+    /// none, the kit's catalogue then deciding: a capacity is its model's,
+    /// and the compaction takes it as its ceiling. The
     /// same model keeps its capacity.
     pub(super) fn switch(&self, state: &State, agent: &mut Agent, model: &str) {
         if agent.model != model && !state.uses_llama_cpp(agent) {

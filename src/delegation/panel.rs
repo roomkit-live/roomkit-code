@@ -1,6 +1,6 @@
 //! `/tasks`: the tasks a conversation's agents handed over, the task each one
 //! was given and how it stands, its conversation as text, refreshed each
-//! second while it runs, and a control to stop it (HITL a0875053). The
+//! second while it runs, and a control to stop it. The
 //! sidebar lists the same tasks, and the background status counts those that
 //! run beside the processes. A view sees only its conversation's tasks, and
 //! those their workers handed on. What they show is `render`'s.

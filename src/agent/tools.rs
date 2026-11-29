@@ -5,7 +5,7 @@ use super::*;
 /// The tools an unattended launch leaves out, whatever the profile selects:
 /// the plans the sidebar shows and the guide to the application itself, which
 /// a script or a benchmark has no use for; each request is smaller without
-/// their schemas (HITL cf0fc0eb). The web tools stay: a prompt may ask to look
+/// their schemas. The web tools stay: a prompt may ask to look
 /// something up.
 pub(super) const ATTENDED_ONLY: [&str; 8] = [
     "plan_create",

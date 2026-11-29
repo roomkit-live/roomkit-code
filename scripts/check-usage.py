@@ -332,8 +332,8 @@ try:
         expect_total="total=6030 input=6000 (+ 0 cached) output=30 · 2 turns", resumed=context(3010))
 
     # A first turn with no text at all, stopped while its call runs: it wrote no
-    # message, so its record rides its last row, the call's end (RMK-1344, HITL
-    # 5f58e3e3): the counter holds, after a resume too, and the exit counts the turn.
+    # message, so its record rides its last row, the call's end
+    # (RMK-1344): the counter holds, after a resume too, and the exit counts the turn.
     scenario([
         ("", ("shell", READ), 1000),
         ("", ("shell", READ), 2000),

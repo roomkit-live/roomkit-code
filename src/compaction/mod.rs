@@ -1,9 +1,9 @@
-//! Compaction by tiers of an agent's history (HITL a2daedfe): the memory an
+//! Compaction by tiers of an agent's history: the memory an
 //! agent with a known window reads its history through, and the record of
 //! each conversation's compactions, kept on disk so that a resumed
 //! conversation reads the same summary, its prompt's prefix with it.
 //! `/compact` compacts at once, or once the turns under way end, and every
-//! compaction leaves a line in its conversation (HITL a2dfba34), and tells
+//! compaction leaves a line in its conversation, and tells
 //! its views what it left until the agent's next turn tells better
 //! ([`estimate`]).
 mod asked;

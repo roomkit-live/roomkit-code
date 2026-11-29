@@ -90,8 +90,7 @@ fn facts(maximum_ms: u64) -> ShellFacts {
     }
 }
 
-/// HITL cf0fc0eb: a request carries no guidance for a tool it does not
-/// declare.
+/// A request carries no guidance for a tool it does not declare.
 #[test]
 fn a_paragraph_about_tools_comes_only_with_one_of_them() {
     let tool = |name: &str| AiTool {

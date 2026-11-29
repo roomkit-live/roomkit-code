@@ -1,6 +1,6 @@
-//! An agent with a known window compacts its conversation by tiers (HITL
-//! a2daedfe), and at once on `/compact`, leaving a line in the conversation
-//! (HITL a2dfba34); one without keeps its latest messages.
+//! An agent with a known window compacts its conversation by tiers, and at
+//! once on `/compact`, leaving a line in the conversation; one without keeps
+//! its latest messages.
 use super::*;
 use roomkit::model::{ChannelId, ChannelSet, EventType, Visibility};
 use roomkit_tui::protocol::Item;

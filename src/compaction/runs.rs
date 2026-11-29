@@ -1,4 +1,4 @@
-//! When a conversation compacts outside its turns (HITL a2dfba34): `/compact`
+//! When a conversation compacts outside its turns: `/compact`
 //! starts at once when no turn is under way in the room, else once the room's
 //! turns end; one compaction at a time per room, which a turn's history
 //! waits for; and what the views show meanwhile.

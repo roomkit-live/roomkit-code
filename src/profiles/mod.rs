@@ -125,8 +125,8 @@ struct State {
 
 /// The tokens `profile`'s history compacts under: its context capacity, else
 /// the kit's catalogue's window for its model, or the input past which the
-/// catalogue's price for it rises when that is smaller (HITL a2daedfe,
-/// db06dd3d). None without a window: the agent keeps its window of messages.
+/// catalogue's price for it rises when that is smaller.
+/// None without a window: the agent keeps its window of messages.
 fn ceiling(profile: &Agent, kind: crate::providers::ProviderKind) -> Option<u64> {
     let listed = kind
         .models()
