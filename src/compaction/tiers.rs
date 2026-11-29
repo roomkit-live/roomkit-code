@@ -102,18 +102,28 @@ pub(crate) fn costs(events: &[(u64, usize)], replayed: &[(u64, usize)]) -> Vec<u
 }
 
 /// Which of a history's events start a turn, oldest first, from which ones
-/// its agent wrote and which of those ended a turn (its answer, which holds
-/// the turn's record): a message the agent did not write that follows an
-/// answer, or opens the history. A message steered into a running turn
+/// its agent wrote and which ended a turn (an answer, which holds the
+/// turn's record, whichever agent wrote it): a message the agent did not
+/// write that follows an answer, or opens the history, while no turn of
+/// the agent's own is known to run. A message steered into a running turn
 /// follows a question, or the text the agent wrote beside its calls: it
-/// opens no turn.
+/// opens no turn, and neither does what follows another agent's answer
+/// while the agent's own turn runs. Only the agent's messages tell that
+/// its turn runs: one that left no record of its end keeps what follows
+/// in one turn until the agent answers again, and one that only made
+/// calls so far is not known to run.
 pub(crate) fn turn_starts(written: &[bool], ended: &[bool]) -> Vec<bool> {
     let ended = |at: usize| ended.get(at).copied().unwrap_or(false);
-    written
-        .iter()
-        .enumerate()
-        .map(|(at, own)| !own && (at == 0 || ended(at - 1)))
-        .collect()
+    // The agent wrote since its latest answer: a turn of its own runs.
+    let mut running = false;
+    let mut starts = Vec::with_capacity(written.len());
+    for (at, own) in written.iter().enumerate() {
+        starts.push(!own && !running && (at == 0 || ended(at - 1)));
+        if *own {
+            running = !ended(at);
+        }
+    }
+    starts
 }
 
 /// The tokens a turn's request takes as last measured: `last`, what the
@@ -193,6 +203,28 @@ mod tests {
             vec![false, false]
         );
         assert!(turn_starts(&[], &[]).is_empty());
+    }
+
+    /// A conversation another agent answered in holds as many turns for
+    /// the agent that takes it over, which can then compact it; another
+    /// agent's answer while its own turn runs cuts that turn nowhere.
+    #[test]
+    fn another_agent_s_answers_end_turns_too() {
+        // Two turns another agent answered, then this agent's first.
+        let written = [false, false, false, false, false, true];
+        let ended = [false, true, false, true, false, true];
+        assert_eq!(
+            turn_starts(&written, &ended),
+            vec![true, false, true, false, true, false]
+        );
+        // A question, this agent's calls, another agent's answer and a
+        // message meanwhile, then its answer.
+        let written = [false, true, false, false, true];
+        let ended = [false, false, true, false, true];
+        assert_eq!(
+            turn_starts(&written, &ended),
+            vec![true, false, false, false, false]
+        );
     }
 
     #[test]

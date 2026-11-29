@@ -4,7 +4,12 @@ use roomkit::model::{ChannelId, ChannelType, EventSource, RoomId, TextContent};
 use serde_json::json;
 
 fn said(channel: &str, text: &str) -> RoomEvent {
-    let source = EventSource::new(ChannelId::new(channel).unwrap(), ChannelType::AI);
+    let kind = if channel == "terminal" {
+        ChannelType::WEBSOCKET
+    } else {
+        ChannelType::AI
+    };
+    let source = EventSource::new(ChannelId::new(channel).unwrap(), kind);
     RoomEvent::new(RoomId::new("room").unwrap(), source, TextContent::new(text))
 }
 
@@ -12,6 +17,27 @@ fn said(channel: &str, text: &str) -> RoomEvent {
 fn at(index: u64, mut event: RoomEvent) -> RoomEvent {
     event.index = index;
     event
+}
+
+/// An agent that takes a conversation over reads who answered before it:
+/// another agent's answers are not the user's words.
+#[test]
+fn a_summary_names_another_agent_s_answers() {
+    let events = [
+        said("terminal", "Review this."),
+        said("review", "Two findings."),
+        said("terminal", "Fix them."),
+        said("code", "Fixed."),
+    ];
+    assert_eq!(
+        lines((&events, &[], "code")),
+        [
+            "user: Review this.",
+            "another assistant (review): Two findings.",
+            "user: Fix them.",
+            "assistant: Fixed."
+        ]
+    );
 }
 
 #[test]

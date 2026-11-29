@@ -213,17 +213,27 @@ pub(super) fn lines((events, calls, agent): Read<'_>) -> Vec<String> {
     all.into_iter().map(|(_, line)| line).collect()
 }
 
+/// Who a summary reads `event` from: `agent` is the assistant it is written
+/// for, another agent that answered in the conversation is named, and the
+/// rest is the user's.
+fn who(event: &RoomEvent, agent: &str) -> String {
+    let source = &event.source;
+    if source.channel_id.as_str() == agent {
+        "assistant".to_owned()
+    } else if source.channel_type == roomkit::model::ChannelType::AI {
+        format!("another assistant ({})", source.channel_id)
+    } else {
+        "user".to_owned()
+    }
+}
+
 fn line(event: &RoomEvent, agent: &str) -> Option<String> {
     let text = extract_event_text(event);
     let text = text.trim();
     if text.is_empty() {
         return None;
     }
-    let who = if event.source.channel_id.as_str() == agent {
-        "assistant"
-    } else {
-        "user"
-    };
+    let who = who(event, agent);
     let cut: String = text.chars().take(LINE_CHARS).collect();
     let more = if cut.len() < text.len() { " […]" } else { "" };
     Some(format!("{who}: {cut}{more}"))

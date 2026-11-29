@@ -257,10 +257,11 @@ impl<P: AiProvider> TieredMemory<P> {
             .iter()
             .map(|event| event.source.channel_id.as_str() == agent)
             .collect();
+        // Whichever agent ended a turn: the history of an agent that takes
+        // a conversation over holds the turns another one answered.
         let ended: Vec<bool> = events
             .iter()
-            .zip(&written)
-            .map(|(event, own)| *own && event.metadata.contains_key(crate::turn_ends::END))
+            .map(|event| event.metadata.contains_key(crate::turn_ends::END))
             .collect();
         let starts = tiers::turn_starts(&written, &ended);
         let budget = if forced {

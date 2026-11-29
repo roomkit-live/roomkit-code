@@ -94,20 +94,45 @@ async fn a_history_compacts_before_its_oldest_rows_leave_the_context() {
     assert_eq!(read.messages.len(), 1, "the summary stands for the rest");
 }
 
-/// `agent`'s history of `count` turns, from index 1: a message, then
-/// the agent's answer, which ends its turn.
-fn turns(count: u64) -> Vec<RoomEvent> {
+/// The history of `count` turns `agent` answered, from index 1: a message,
+/// then the agent's answer, which ends its turn.
+fn turns_of(agent: &str, count: u64) -> Vec<RoomEvent> {
     (1..=count * 2)
         .map(|index| {
-            let own = index % 2 == 0;
-            let mut event = said(index, if own { "code" } else { "terminal" }, None);
-            if own {
+            let answer = index % 2 == 0;
+            let mut event = said(index, if answer { agent } else { "terminal" }, None);
+            if answer {
                 let ended = serde_json::json!("complete");
                 event.metadata.insert(crate::turn_ends::END.into(), ended);
             }
             event
         })
         .collect()
+}
+
+/// `code`'s history of `count` turns.
+fn turns(count: u64) -> Vec<RoomEvent> {
+    turns_of("code", count)
+}
+
+/// A conversation another agent answered in compacts for the agent that
+/// takes it over: each of that agent's answers ended a turn, where the
+/// whole conversation was one turn to the newcomer and nothing of it could
+/// be summarized.
+#[tokio::test]
+async fn a_history_another_agent_answered_compacts_for_the_one_taking_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let compactions = Arc::new(Compactions::new(dir.path()));
+    let provider = ScriptedProvider::new([ScriptedRound::answering("They talked.")]);
+    let memory = TieredMemory::new(provider, (100_000, "code"), compactions.clone());
+    let history = History {
+        events: turns_of("review", 6),
+        replayed: Vec::new(),
+    };
+    memory.compact_now("room", history).await;
+    let made = compactions.get("room", "code");
+    let cut = made.map(|made| made.from);
+    assert!(cut.is_some_and(|from| from > 1), "{cut:?}");
 }
 
 /// After a relaunch no turn told the project's snapshot, nor measured

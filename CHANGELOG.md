@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A conversation compacts for an agent that takes it over from another: the turns the first agent answered were one turn to the second, so nothing compacted and `/compact` found the conversation too short. A summary names another agent's answers as that agent's, where it read them as the user's.
+
 - Skills: a skill is refused for another assistant's invocation field however its frontmatter spells it (after a byte order mark, with a space before the colon, in quotes), where such a skill was loaded without its restriction; a manifest named `skill.md` is read; and more skills than one manifest takes (65,536 characters) are all discovered, the bound applying to what an agent selects.
 
 - Executor pool, after the coordinator restarts: what you write in a task's conversation goes to the worker the task was placed on, where it could go to any worker; and a message sent to a task the previous launch left running is delivered as to a task that ended, where it was answered "waiting for its worker" for ever.
