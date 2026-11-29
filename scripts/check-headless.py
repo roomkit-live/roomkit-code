@@ -276,6 +276,20 @@ def closed_events(root, model):
             pass
 
 
+def slow_reader(root, model):
+    # A reader that reads nothing while the turn runs: its pipe fills, and the
+    # launch keeps the events for it instead of falling behind its own host.
+    process = launch(root, model, "--mode", "yolo", "--json", "--prompt", "Look everywhere.")
+    waited = time.monotonic() + 60
+    while len(model.requests) <= SLOW_ROUNDS and process.poll() is None and time.monotonic() < waited:
+        time.sleep(0.05)
+    out, err = process.communicate(timeout=60)
+    assert process.returncode == 0, (process.returncode, err[-600:])
+    events = [json.loads(line) for line in out.splitlines()]
+    assert len(out) > 2 * 65536 and len(events) > 2 * 256, (len(out), len(events))
+    assert [e["outcome"] for e in events if e["kind"] == "run_finished"] == ["completed"], err[-600:]
+
+
 def too_long(root, model):
     code, out, err = run(root, model, "--prompt", "-", stdin="x" * 70_000)
     assert code == 1 and "65536 bytes" in err, (code, err)
@@ -566,6 +580,8 @@ scenario("a second launch on one session", ["Answer one.", "Answer two."], same_
 scenario("standard output closed early", ["\n".join(["line"] * 20_000)], closed_output)
 scenario("standard output and error closed early", ["\n".join(["line"] * 20_000)], closed_report)
 scenario("events to a reader that left", [call("process_start", command="echo $$ > server.pid; exec sleep 60"), "\n".join(["line"] * 20_000)], closed_events)
+SLOW_ROUNDS = 400
+scenario("events to a reader that reads late", [call("glob", pattern=f"*{i}*") for i in range(SLOW_ROUNDS)] + [ANSWER], slow_reader)
 scenario("a message too long", [ANSWER], too_long)
 scenario("SIGINT interrupts the turn", [call("shell", command="sleep 30", timeout_ms=60000), ANSWER], interrupted)
 scenario("SIGTERM interrupts the turn", [call("shell", command="sleep 30", timeout_ms=60000), ANSWER], lambda root, model: interrupted(root, model, signal.SIGTERM))

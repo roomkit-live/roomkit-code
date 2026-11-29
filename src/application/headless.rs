@@ -18,9 +18,11 @@ use super::{Application, QUEUE, integrations::Resume};
 use crate::{Result, config::Cli, config::Settings, stderr::say};
 
 mod driver;
+mod output;
 mod progress;
 
 use driver::{Driver, Ending, Step};
+use output::Output;
 use progress::Progress;
 
 /// How often the launch looks for a signal between host events.
@@ -188,19 +190,37 @@ fn apart(outcome: &Outcome) {
     }
 }
 
-/// Serve the driver the host's events until the launch ends; with `json`,
-/// write each event first, and with `progress`, what it says of each.
+/// Serve the driver the host's events until the launch ends, then wait
+/// until what it said meanwhile is written: the report and the answer come
+/// after it.
 fn drive(
     client: &Client,
-    mut driver: Driver,
+    driver: Driver,
     json: bool,
     stop: &AtomicBool,
-    mut progress: Option<Progress>,
+    progress: Option<Progress>,
 ) -> Result<Outcome> {
-    let mut out = std::io::stdout().lock();
+    let output = Output::start();
+    let served = serve(client, driver, (json, progress), stop, &output);
+    let written = output.finish();
+    let outcome = served?;
+    written?;
+    Ok(outcome)
+}
+
+/// The launch's turn, event by event: each is written as JSON when `json`,
+/// and told to who follows the `progress`, if anyone does.
+fn serve(
+    client: &Client,
+    mut driver: Driver,
+    (json, mut progress): (bool, Option<Progress>),
+    stop: &AtomicBool,
+    output: &Output,
+) -> Result<Outcome> {
     loop {
+        output.check()?;
         if stop.swap(false, Ordering::SeqCst) {
-            apply(client, driver.interrupt())?;
+            apply(client, output, driver.interrupt())?;
         }
         if let Some(ending) = driver.ending() {
             let conversation = driver
@@ -216,13 +236,12 @@ fn drive(
         match client.recv_timeout(POLL) {
             Ok(event) => {
                 if json {
-                    write_event(&mut out, &event)
-                        .map_err(|error| format!("Cannot write the events: {error}"))?;
+                    output.event(&event)?;
                 }
                 if let Some(progress) = &mut progress {
-                    tell(&progress.on_event(&event));
+                    output.tell(&progress.on_event(&event));
                 }
-                apply(client, driver.on_event(&event))?;
+                apply(client, output, driver.on_event(&event))?;
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
@@ -230,19 +249,6 @@ fn drive(
             }
         }
     }
-}
-
-fn tell(lines: &[String]) {
-    for line in lines {
-        say(line);
-    }
-}
-
-fn write_event(out: &mut impl Write, event: &roomkit_tui::protocol::Event) -> Result<()> {
-    serde_json::to_writer(&mut *out, event)?;
-    out.write_all(b"\n")?;
-    out.flush()?;
-    Ok(())
 }
 
 /// Write the answer on standard output. A reader that stopped reading, as
@@ -257,7 +263,7 @@ fn write_answer(answer: &str) {
     }
 }
 
-fn apply(client: &Client, steps: Vec<Step>) -> Result<()> {
+fn apply(client: &Client, output: &Output, steps: Vec<Step>) -> Result<()> {
     for step in steps {
         match step {
             Step::Send(request) => client
@@ -265,7 +271,7 @@ fn apply(client: &Client, steps: Vec<Step>) -> Result<()> {
                 .map_err(|_| "The conversation no longer accepts requests")?,
             Step::Tell(text) => {
                 let lines: Vec<String> = text.lines().map(progress::printable).collect();
-                tell(&lines);
+                output.tell(&lines);
             }
         }
     }

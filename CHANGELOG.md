@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An unattended launch no longer fails when the reader of its `--json` events, or of its progress, falls behind: the launch keeps the lines until they are read. It ended with "The conversation stopped before its turn ended" once the reader's pipe and 256 more events were full.
+
 - A project note longer than a `memory` read shows ends by saying how many characters are left out and that saving the text back would lose them. The read ended on a bare ellipsis, and an agent that read a long note then saved it back cut it there.
 
 - A conversation whose settings cannot be read just then keeps them: a failed read was taken for no settings, and the launch's mode and the agent's own model were kept over what the conversation had. `/resume` and `/new` now say that the history could not be read.
