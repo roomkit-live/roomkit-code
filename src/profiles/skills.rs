@@ -4,7 +4,7 @@ mod action;
 
 use super::*;
 use action::Action;
-use roomkit_ai::{CopyOptions, SkillMetadata, SkillRegistry};
+use roomkit_ai::{LoadedSkill, Skill, SkillMetadata, SkillRegistry};
 use roomkit_tui::protocol::{Choice, Event, PanelSpec};
 use roomkit_tui_engine::CommandResult;
 use std::path::{Path, PathBuf};
@@ -21,49 +21,108 @@ const INVOCATION_FIELDS: [&str; 4] = [
     "agent",
 ];
 
-/// The description of the skill the engine registered from `path`, whose
-/// directory is named `directory`, or why the application does not take it.
-fn accepted(skill: SkillMetadata, path: &Path, directory: &str) -> Result<String, String> {
+/// The skill in `path`, whose directory is named `directory`, as the engine
+/// loads it, or why the application does not take it. Each skill is loaded
+/// in a registry of its own: the engine bounds the manifest of the skills a
+/// registry holds together, which is an agent's selection and not all that
+/// the roots hold.
+fn load(path: &Path, directory: &str) -> Result<Skill, String> {
+    let alone = SkillRegistry::default();
+    let declared = alone.register(path).map_err(|error| error.to_string())?;
+    accepted(&declared, path, directory)?;
+    match alone.get_skill(&declared.name) {
+        Ok(Some(LoadedSkill::Local(skill))) => Ok(skill),
+        _ => Err("The engine did not keep the skill it registered".into()),
+    }
+}
+
+/// Why the application does not take the skill the engine registered from
+/// `path`, whose directory is named `directory`, if it does not.
+fn accepted(skill: &SkillMetadata, path: &Path, directory: &str) -> Result<(), String> {
     if skill.name != directory {
         return Err(
             "Skill name must match the directory entry; renamed aliases are not supported".into(),
         );
     }
-    let manifest = std::fs::read_to_string(path.join("SKILL.md"))
-        .map_err(|_| "The skill's manifest cannot be read again")?;
+    let manifest = manifest_file(path).and_then(|file| std::fs::read_to_string(file).ok());
+    let manifest = manifest.ok_or("The skill's manifest cannot be read again")?;
     if let Some(field) = invocation_field(&manifest) {
         return Err(format!(
             "The frontmatter declares an invocation policy this application does not enforce: {field}"
         ));
     }
-    Ok(skill.description)
+    Ok(())
+}
+
+/// The manifest of the skill in `path`, found as the engine finds it:
+/// `SKILL.md`, else `skill.md`, else a file of that name in another case.
+fn manifest_file(path: &Path) -> Option<PathBuf> {
+    let named = |file: &PathBuf| {
+        let name = file.file_name().and_then(|name| name.to_str());
+        file.is_file() && name.is_some_and(|name| name.eq_ignore_ascii_case("skill.md"))
+    };
+    let usual = ["SKILL.md", "skill.md"].map(|name| path.join(name));
+    if let Some(found) = usual.into_iter().find(|file| file.is_file()) {
+        return Some(found);
+    }
+    let mut files = std::fs::read_dir(path)
+        .ok()?
+        .flatten()
+        .map(|file| file.path());
+    files.find(named)
 }
 
 /// The first of [`INVOCATION_FIELDS`] the frontmatter of `manifest` declares,
 /// whatever its value: the engine's metadata leaves out a key with no value
-/// or with one it does not read whole.
+/// or with one it does not read whole. The frontmatter and its keys are
+/// read as the engine reads them: after a byte order mark, what lies
+/// between the opening delimiter and the next line that starts with one,
+/// trimmed.
 fn invocation_field(manifest: &str) -> Option<&'static str> {
-    let mut lines = manifest.lines().map(str::trim_end);
-    if lines.next() != Some("---") {
-        return None;
-    }
-    lines.take_while(|line| *line != "---").find_map(|line| {
-        let (key, _) = line.split_once(':')?;
+    let manifest = manifest.trim_start_matches('\u{feff}');
+    let opened = manifest.strip_prefix("---")?;
+    let frontmatter = opened.split("\n---").next().unwrap_or_default();
+    frontmatter.trim().lines().find_map(|line| {
+        let key = key(line)?;
         INVOCATION_FIELDS.into_iter().find(|field| *field == key)
     })
+}
+
+/// The key a top-level frontmatter `line` names, as the engine names one:
+/// a word, bare or in quotes, then its colon, spaces between them or not.
+fn key(line: &str) -> Option<&str> {
+    let quote = line.chars().next().filter(|c| *c == '"' || *c == '\'');
+    let (key, after) = match quote {
+        Some(quote) => line.get(1..)?.split_once(quote)?,
+        None => {
+            let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+            line.split_at(line.find(|c| !word(c)).unwrap_or(line.len()))
+        }
+    };
+    after.trim_start().starts_with(':').then_some(key)
 }
 
 #[derive(Clone)]
 struct Entry {
     source: &'static str,
-    path: PathBuf,
-    description: String,
-    error: Option<String>,
+    /// Its manifest, where the engine finds it.
+    manifest: PathBuf,
+    /// The skill as it was loaded, or why it was not.
+    loaded: Result<Skill, String>,
+}
+
+impl Entry {
+    fn description(&self) -> &str {
+        self.loaded.as_ref().map_or("", Skill::description)
+    }
+
+    fn error(&self) -> Option<&str> {
+        self.loaded.as_ref().err().map(String::as_str)
+    }
 }
 
 #[derive(Clone, Default)]
 pub(super) struct Catalogue {
-    registry: SkillRegistry,
     entries: BTreeMap<String, Entry>,
     notes: Vec<String>,
     roots: Vec<PathBuf>,
@@ -134,19 +193,12 @@ impl Catalogue {
                 continue;
             }
             let inside = path.canonicalize().is_ok_and(|p| p.starts_with(&resolved));
-            let result = if path.join("agents/openai.yaml").exists() {
+            let loaded = if path.join("agents/openai.yaml").exists() {
                 Err("Provider-specific agents/openai.yaml policies are not supported; install a reviewed portable skill without this sidecar".into())
             } else if inside {
-                self.registry
-                    .register(&path)
-                    .map_err(|error| error.to_string())
-                    .and_then(|skill| accepted(skill, &path, &name))
+                load(&path, &name)
             } else {
                 Err("Skill directory escapes its discovery root".into())
-            };
-            let (description, error) = match result {
-                Ok(description) => (description, None),
-                Err(error) => (String::new(), Some(error)),
             };
             if self.entries.contains_key(&name) {
                 self.notes
@@ -156,30 +208,27 @@ impl Catalogue {
                 name,
                 Entry {
                     source,
-                    path,
-                    description,
-                    error,
+                    manifest: manifest_file(&path).unwrap_or_else(|| path.join("SKILL.md")),
+                    loaded,
                 },
             );
         }
     }
 
-    /// The registry of the valid skills among `names`. The engine refuses a
-    /// copy whose manifest passes its bound; the catalogue's own registry
-    /// already stays within it, so a selection from it does too.
+    /// The registry of the valid skills among `names`, as they were loaded:
+    /// no file is read again. The engine refuses a selection whose manifest
+    /// passes its bound.
     pub fn selected(&self, names: &[String]) -> Result<SkillRegistry, String> {
-        let names = names
+        let registry = SkillRegistry::default();
+        let loaded = names
             .iter()
-            .filter(|name| {
-                self.entries
-                    .get(*name)
-                    .is_some_and(|entry| entry.error.is_none())
-            })
-            .cloned()
-            .collect::<Vec<_>>();
-        self.registry
-            .copy(Some(&names), CopyOptions::default())
-            .map_err(|error| format!("Cannot select the agent's skills: {error}"))
+            .filter_map(|name| self.entries.get(name)?.loaded.as_ref().ok());
+        for skill in loaded {
+            registry
+                .add(skill.clone())
+                .map_err(|error| format!("Cannot select the agent's skills: {error}"))?;
+        }
+        Ok(registry)
     }
 
     fn detail(
@@ -194,18 +243,18 @@ impl Catalogue {
             .ok_or("Unknown skill; use /skills reload to scan again")?;
         let mut body = format!(
             "{}\nSource: {}\nManifest: {}\nAvailable to this agent: {}\n\n",
-            entry.description,
+            entry.description(),
             entry.source,
-            entry.path.join("SKILL.md").display(),
+            entry.manifest.display(),
             if enabled { "yes" } else { "no" }
         );
         let mut actions = Vec::new();
-        if let Some(error) = &entry.error {
+        if let Err(error) = &entry.loaded {
             body.push_str(&format!("Unavailable: {error}\n"));
-        } else if let Ok(Some(skill)) = self.registry.get_skill(name) {
+        } else if let Ok(skill) = &entry.loaded {
             body.push_str("Instructions (preview):\n\n");
-            body.extend(skill.instructions().chars().take(12_000));
-            if skill.instructions().chars().count() > 12_000 {
+            body.extend(skill.instructions.chars().take(12_000));
+            if skill.instructions.chars().count() > 12_000 {
                 body.push_str("\n… Preview truncated; activation loads the complete instructions.");
             }
             if enabled {
@@ -260,7 +309,7 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
         ),
     ];
     for (name, entry) in &catalogue.entries {
-        let status = if entry.error.is_some() {
+        let status = if entry.error().is_some() {
             "unavailable"
         } else if agent.skills.contains(name) {
             "enabled"
@@ -269,7 +318,7 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
         };
         choices.push(
             Choice::new(Action::Open(name).to_string(), format!("{name} · {status}"))
-                .with_description(format!("{} · {}", entry.source, entry.description)),
+                .with_description(format!("{} · {}", entry.source, entry.description())),
         );
     }
     let missing = agent
@@ -422,7 +471,7 @@ impl Profiles {
         if enable {
             let catalogue = self.skill_catalogue.read().await;
             let entry = catalogue.entries.get(name).ok_or("Unknown skill")?;
-            if entry.error.is_some() {
+            if entry.error().is_some() {
                 return Err("This skill is unavailable; inspect it with /skills".into());
             }
             if !agent.skills.iter().any(|n| n == name) {

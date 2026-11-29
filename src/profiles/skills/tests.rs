@@ -39,7 +39,7 @@ async fn roots_have_deterministic_precedence_and_bad_skills_do_not_hide_valid_on
             .instructions(),
         "Native version"
     );
-    assert!(catalogue.entries["broken"].error.is_some());
+    assert!(catalogue.entries["broken"].error().is_some());
     assert_eq!(
         catalogue
             .selected(&["valid".into(), "broken".into()])
@@ -85,12 +85,11 @@ async fn discovery_refuses_escape_links_and_foreign_invocation_sidecars() {
         .unwrap();
     assert!(
         catalogue.entries["linked"]
-            .error
-            .as_ref()
+            .error()
             .unwrap()
             .contains("escapes")
     );
-    assert!(catalogue.entries["policy"].error.is_some());
+    assert!(catalogue.entries["policy"].error().is_some());
     assert!(
         !catalogue
             .selected(&["linked".into(), "policy".into()])
@@ -132,7 +131,7 @@ async fn a_skill_declaring_another_assistant_s_invocation_field_is_refused() {
         .await
         .unwrap();
     for (name, field, _) in declared {
-        let error = catalogue.entries[name].error.as_deref();
+        let error = catalogue.entries[name].error();
         assert!(
             error.is_some_and(|error| error.contains(field)),
             "{name}: {error:?}"
@@ -143,4 +142,77 @@ async fn a_skill_declaring_another_assistant_s_invocation_field_is_refused() {
     let selected = catalogue.selected(&names).unwrap();
     assert_eq!(selected.skill_count(), 1);
     assert!(selected.get_skill("plain").unwrap().is_some());
+}
+
+/// The field is found as the engine reads a frontmatter's keys: after a
+/// byte order mark, before a spaced colon, in quotes. A manifest the engine
+/// finds under another case of its name is read too.
+#[tokio::test]
+async fn an_invocation_field_is_found_however_the_engine_reads_it() {
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let root = workspace.path().join(".agents/skills");
+    let written = [
+        ("marked", "SKILL.md", "\u{feff}---\n", "agent: Explore"),
+        ("spaced", "SKILL.md", "---\n", "agent : Explore"),
+        ("quoted", "SKILL.md", "---\n", "\"agent\": Explore"),
+        (
+            "commented",
+            "SKILL.md",
+            "--- # a comment\n",
+            "agent: Explore",
+        ),
+        ("lowered", "skill.md", "---\n", "agent: Explore"),
+        ("plain", "skill.md", "---\n", "license: MIT"),
+    ];
+    for (name, file, opening, line) in written {
+        let directory = root.join(name);
+        std::fs::create_dir_all(&directory).unwrap();
+        let manifest =
+            format!("{opening}name: {name}\ndescription: Fixture skill\n{line}\n---\nBody");
+        std::fs::write(directory.join(file), manifest).unwrap();
+    }
+    let catalogue = Catalogue::load(workspace.path().into(), state.path().into())
+        .await
+        .unwrap();
+    for (name, ..) in &written[..5] {
+        let error = catalogue.entries[*name].error();
+        let refused = error.is_some_and(|error| error.contains("invocation policy"));
+        assert!(refused, "{name}: {error:?}");
+    }
+    assert_eq!(catalogue.entries["plain"].error(), None);
+}
+
+/// The engine bounds the manifest of the skills an agent holds together:
+/// more skills than one manifest takes are all discovered, and a selection
+/// among them is bounded by itself.
+#[tokio::test]
+async fn the_manifest_bound_is_a_selection_s_not_the_discovery_s() {
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let root = workspace.path().join(".agents/skills");
+    let names: Vec<String> = (0..80).map(|index| format!("skill-{index:02}")).collect();
+    for name in &names {
+        let directory = root.join(name);
+        std::fs::create_dir_all(&directory).unwrap();
+        let described = "long ".repeat(200);
+        let manifest = format!("---\nname: {name}\ndescription: {described}\n---\nBody");
+        std::fs::write(directory.join("SKILL.md"), manifest).unwrap();
+    }
+    let catalogue = Catalogue::load(workspace.path().into(), state.path().into())
+        .await
+        .unwrap();
+    let refused: Vec<_> = catalogue
+        .entries
+        .iter()
+        .filter_map(|(name, entry)| Some((name, entry.error()?)))
+        .collect();
+    assert!(refused.is_empty(), "{refused:?}");
+    let few = catalogue.selected(&names[77..]).unwrap();
+    assert_eq!(few.skill_count(), 3);
+    let all = catalogue.selected(&names);
+    assert!(
+        all.is_err(),
+        "80 KiB of descriptions pass the manifest bound"
+    );
 }
