@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "roomkit-code-desktop"
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "roomkit-code"
+path = "src/main.rs"
+
+[dependencies]
+roomkit-code = { path = ".." }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "63fc724aa5f5176279655c711324dc7c41bccfae" }
+
+# Rune requires consumers to use its matching platform and renderer revisions.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }

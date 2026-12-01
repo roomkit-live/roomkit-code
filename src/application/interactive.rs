@@ -12,7 +12,10 @@ pub(super) const VIEW_RETURNS: std::time::Duration = std::time::Duration::from_s
 /// How long the SIGHUP of a terminal the view just failed on is waited for.
 const HANGUP_FOLLOWS: std::time::Duration = std::time::Duration::from_millis(500);
 
-pub(crate) async fn run(settings: Settings) -> Result<std::process::ExitCode> {
+pub(crate) async fn run(
+    settings: Settings,
+    desktop: Option<crate::DesktopView>,
+) -> Result<std::process::ExitCode> {
     // Listen first: a signal while the application opens still closes what
     // it opened.
     let signals = signals::listen()?;
@@ -34,7 +37,6 @@ pub(crate) async fn run(settings: Settings) -> Result<std::process::ExitCode> {
         app.session()
             .run_with_commands(host, app.router(&settings.workspace)),
     );
-    let renderers = crate::tool_views::renderers(&settings.workspace);
     // The final observation outlives the view: it names the conversation to resume.
     let observer = roomkit_tui::SessionObserver::default();
     let resume = integrations::Resume::shown(&settings);
@@ -45,11 +47,15 @@ pub(crate) async fn run(settings: Settings) -> Result<std::process::ExitCode> {
         app.profiles.resources.tasks.clone(),
         app.profiles.resources.processes.clone(),
     );
-    let view = observer.clone();
-    let mut terminal = tokio::task::spawn_blocking(move || {
-        roomkit_tui::run_with_observer(client, renderers, settings.ui, view)
-    });
-    let returned = until_left(&mut terminal, &adapter.abort_handle(), &signals).await;
+    let returned = show_view(
+        desktop,
+        client,
+        observer.clone(),
+        settings,
+        &adapter.abort_handle(),
+        &signals,
+    )
+    .await;
     let left = matches!(&returned, Some(Ok(Ok(_))));
     integrations.freeze();
     let attached = adapter.await;
@@ -57,7 +63,7 @@ pub(crate) async fn run(settings: Settings) -> Result<std::process::ExitCode> {
     // Only a view that returned as it should left a terminal to write the
     // report to: writing to one that failed, or that is gone, would panic
     // before anything is closed.
-    let printed = left && received != Some(signals::Signal::Hangup);
+    let printed = desktop.is_none() && left && received != Some(signals::Signal::Hangup);
     let summary = summarize(&app, observer.latest(), &resume).await;
     if printed {
         summary.print_conversation();
@@ -91,6 +97,38 @@ pub(crate) async fn run(settings: Settings) -> Result<std::process::ExitCode> {
     }
     closed?;
     Ok(signal.exit_code())
+}
+
+/// Native window systems run on the process main thread. Tokio's workers keep the
+/// engine and signal listeners alive while that thread owns the window loop.
+async fn show_view(
+    desktop: Option<crate::DesktopView>,
+    client: roomkit_tui::Client,
+    observer: roomkit_tui::SessionObserver,
+    settings: Settings,
+    adapter: &tokio::task::AbortHandle,
+    signals: &signals::Signals,
+) -> Option<Returned> {
+    if let Some(view) = desktop {
+        let listener = signals.clone();
+        let host = adapter.clone();
+        let shutdown = tokio::spawn(async move {
+            listener.wait().await;
+            host.abort();
+        });
+        let returned = view(
+            client,
+            observer,
+            crate::tool_views::desktop(&settings.workspace),
+        );
+        shutdown.abort();
+        return Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)));
+    }
+    let renderers = crate::tool_views::renderers(&settings.workspace);
+    let mut terminal = tokio::task::spawn_blocking(move || {
+        roomkit_tui::run_with_observer(client, renderers, settings.ui, observer)
+    });
+    until_left(&mut terminal, adapter, signals).await
 }
 
 /// What the view's thread returned.

@@ -104,6 +104,22 @@ are governed by your provider account; RoomKit Code does not include inference.
 The [user guide](USER_GUIDE.md) covers modes, configuration, images, shell commands,
 MCP, skills, hooks and terminal controls.
 
+### Desktop window
+
+Build the desktop edition from this checkout with the pinned Rust toolchain.
+It includes both frontends. On Linux it requires a graphical session and a GPU
+driver supported by Rune (software Vulkan works for testing).
+
+```sh
+make gui
+./desktop/target/debug/roomkit-code --gui /path/to/project --session my-work
+```
+
+The window runs the engine in the same process. Close it and run the same
+command without `--gui` in a terminal to resume the conversation. Use the same
+workspace and `--state-dir` if you supplied one. The terminal-only distribution
+continues to support Rust 1.94. The desktop workspace uses Rust 1.99 or newer.
+
 ## Updates
 
 Managed installations check for stable releases in the background. Use `/update`
@@ -150,6 +166,7 @@ and data policies. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 | --- | --- |
 | [roomkit-rs](https://github.com/roomkit-live/roomkit-rs) | Conversation engine, agents and providers |
 | [roomkit-tui](https://github.com/roomkit-live/roomkit-tui) | Terminal interface |
+| [roomkit-gui](https://github.com/roomkit-live/roomkit-gui) | Native desktop conversation view |
 | [roomkit-tools](https://github.com/roomkit-live/roomkit-tools) | File, code, process and other tools |
 | [roomkit-auth](https://github.com/roomkit-live/roomkit-auth) | Sign-in and credential management |
 

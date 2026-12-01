@@ -22,8 +22,35 @@ pub(crate) use labels::plain_label;
 pub(crate) fn renderers(workspace: &std::path::Path) -> Renderers {
     let mut renderers = Renderers::default();
     renderers.set_message_emphasis(crate::messages::emphasis);
+    register(&mut renderers, workspace);
+    renderers
+}
+
+pub(crate) fn desktop(workspace: &std::path::Path) -> crate::ToolPresentations {
+    let mut tools = crate::ToolPresentations::new();
+    register(&mut tools, workspace);
+    tools
+}
+
+trait Registry {
+    fn add(&mut self, name: &'static str, renderer: impl ToolRenderer + 'static);
+}
+
+impl Registry for Renderers {
+    fn add(&mut self, name: &'static str, renderer: impl ToolRenderer + 'static) {
+        self.register(name, renderer);
+    }
+}
+
+impl Registry for crate::ToolPresentations {
+    fn add(&mut self, name: &'static str, renderer: impl ToolRenderer + 'static) {
+        self.insert(name, Box::new(renderer));
+    }
+}
+
+fn register(renderers: &mut impl Registry, workspace: &std::path::Path) {
     for name in ["list", "glob", "grep", "read", "code_outline"] {
-        renderers.register(
+        renderers.add(
             name,
             Files {
                 workspace: workspace.to_owned(),
@@ -31,10 +58,10 @@ pub(crate) fn renderers(workspace: &std::path::Path) -> Renderers {
         );
     }
     for name in ["write", "edit", "diff", "patch", "shell"] {
-        renderers.register(name, changes::Changes);
+        renderers.add(name, changes::Changes);
     }
     for name in ["web_fetch", "web_search"] {
-        renderers.register(name, web::Web);
+        renderers.add(name, web::Web);
     }
     for name in [
         "process_start",
@@ -45,10 +72,10 @@ pub(crate) fn renderers(workspace: &std::path::Path) -> Renderers {
         "output_read",
         "output_forget",
     ] {
-        renderers.register(name, processes::Processes);
+        renderers.add(name, processes::Processes);
     }
     for name in ["activate_skill", "read_skill_reference"] {
-        renderers.register(name, skills::Skills);
+        renderers.add(name, skills::Skills);
     }
     for name in [
         "plan_create",
@@ -57,12 +84,11 @@ pub(crate) fn renderers(workspace: &std::path::Path) -> Renderers {
         "plan_update",
         "plan_delete",
     ] {
-        renderers.register(name, plans::Plans);
+        renderers.add(name, plans::Plans);
     }
     for name in ["docs_list", "docs_search", "docs_read"] {
-        renderers.register(name, docs::Docs);
+        renderers.add(name, docs::Docs);
     }
-    renderers
 }
 
 #[derive(Default)]

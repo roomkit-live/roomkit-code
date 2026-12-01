@@ -192,6 +192,19 @@ string hides either. Neither is included in messages sent to the model.
 The selected theme supplies its background and text colors; monochrome mode
 uses reverse video to keep the area visible.
 
+## Desktop interface
+
+The desktop build opens a window with `--gui`. Enter sends a message and
+Shift+Enter inserts a line break. Paste an image into the composer to attach
+it. Open **Commands** to select a slash command and edit its arguments. Click
+a tool call to expand it, **Details** for the project sidebar, or **Interrupt**
+to stop the current run. Permission prompts show the exact proposed arguments.
+
+For example, start `./desktop/target/debug/roomkit-code --gui . --session review`,
+close the window, then launch `roomkit-code . --session review` in a terminal
+to continue. Both use the same local project settings and history. Each process
+owns its open session until it closes.
+
 ## Messaging another session (experimental)
 
 Open two terminals with the same project path and state directory. Run one

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The source-built desktop edition opens a native window with `--gui`. It shares sessions, commands, tool presentations and permission decisions with the terminal. Build it with `make gui`.
+
 - Built on RoomKit Rust 5a91d0e2 with roomkit-providers bb1cfd6, roomkit-tools 0ae0386 and roomkit-tui a9b0e0d. An MCP server that speaks MCP 2026-07-28 is reached in that revision: the connection asks it `server/discover` first, and reaches any other server through the `initialize` handshake as before. A server that leaves that question unanswered is reached 10 seconds later, within its connection timeout. A local skill whose `allowed_tools` or `requires` holds an unquoted name followed by a colon and a space (`- issue_refund: money`) is refused, where it restricted a tool of that whole name and left `issue_refund` open: quote such a name.
 
 - A conversation can start a background process, and keeps the output of its commands, when the finished processes or the stored outputs of other conversations fill the application's limits (32 processes, 64 outputs): the process that finished first, or the oldest finished output, makes room, whoever started it. Four conversations holding eight finished processes each kept every other one from starting a process until the application restarted, and four holding sixteen outputs each left the others' long outputs unreadable.

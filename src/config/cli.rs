@@ -9,6 +9,9 @@ use crate::permissions::Mode;
 #[derive(Debug, Parser)]
 #[command(version, about = "Explore a project with a RoomKit coding assistant")]
 pub(crate) struct Cli {
+    /// Open the graphical interface (desktop edition).
+    #[arg(long, conflicts_with_all = ["check_config", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check"])]
+    pub gui: bool,
     /// Install this release binary in a managed directory (usually ~/.local/bin).
     #[arg(long, conflicts_with_all = ["self_update", "rollback", "update_check"])]
     pub install_dir: Option<PathBuf>,

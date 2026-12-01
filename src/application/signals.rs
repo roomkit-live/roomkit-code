@@ -61,6 +61,7 @@ impl Signal {
 }
 
 /// The signals the launch received.
+#[derive(Clone)]
 pub(super) struct Signals {
     first: watch::Receiver<u8>,
 }

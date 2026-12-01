@@ -1,9 +1,15 @@
 .PHONY: check fmt fmt-check clippy test doc package-check terminal-check msrv audit
-.PHONY: build debug clean install uninstall
+.PHONY: build debug gui clean install uninstall
+
+.DEFAULT_GOAL := check
 
 # Managed installation directory, shared with the release installer.
 BIN_DIR ?= $(HOME)/.local/bin
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
+
+# Distinct output directory: building either edition keeps the other binary usable.
+gui:
+	cargo build --locked --manifest-path desktop/Cargo.toml --target-dir desktop/target
 
 check: fmt-check clippy test doc package-check terminal-check distribution-check release-check
 
@@ -115,3 +121,8 @@ uninstall:
 	else \
 		echo "No RoomKit Code installation in $(BIN_DIR)."; \
 	fi
+
+# Native Linux rendering, accessibility and keyboard/mouse input on a private display.
+.PHONY: gui-check
+gui-check: gui
+	xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- /usr/bin/python3 scripts/check-desktop.py
