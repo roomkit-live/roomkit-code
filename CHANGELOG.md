@@ -16,6 +16,8 @@
 
 - The desktop history keeps its order, search and scroll position when selecting a conversation. A trash button asks for confirmation before permanently deleting the selected conversation’s local history. The composer offers model and reasoning effort selectors and shows when the agent is working.
 
+- Type `@` in the desktop message editor to choose an open session, an online executor profile or a running task. Click a result or select it with the arrow keys and Enter or Tab. Send the message or task with Ctrl+S or the Send button.
+
 - The desktop window uses the RoomKit application icon. Its timeline offers Back to bottom, reports execution outcomes and shows where messages sent during a turn went. Send now or Ctrl+Enter interrupts the current work and answers the message. Attached views also report background process and shell endings in the originating conversation.
 
 - The source-built desktop edition opens a native window with `--gui`. It shares sessions, commands, tool presentations and permission decisions with the terminal. Build it with `make gui`. The native window uses the RoomKit logo and colors and provides direct navigation to sessions, agents and providers. Searchable menus and forms keep their actions visible while scrolling. The left sidebar lists recent project conversations with search and independent scrolling. Your messages appear in boxes, agent replies flow directly in the transcript, and tool rows show their status and expand to reveal output.

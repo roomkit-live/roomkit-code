@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 roomkit-code = { path = "..", version = "0.5.0" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "becf2243acd8bfe468b3e478d2dbf2614a14481f" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "58e844de906f15c31aee72d886617b30abba98d9" }
 
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]

@@ -21,6 +21,7 @@ from desktop_profiles import (
     edit_connection, inspect_agents, inspect_compact_details, inspect_details, inspect_provider_layout,
     seed_connections,
 )
+from desktop_recipients import verify_recipients
 from desktop_ui import Atspi, click, control, descendants, verify_window_icon, wait_for, xdo
 from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
@@ -321,6 +322,7 @@ def desktop(binary, args, env, project, model):
             find("Desktop review", Atspi.Role.LABEL)
             click(find("New conversation", Atspi.Role.PUSH_BUTTON))
             inspect_welcome(find)
+            verify_recipients(binary, args, env, model, find, process)
             click(find("Conversations", Atspi.Role.PUSH_BUTTON))
             search_history(find, "desktop review")
             click(find("Desktop review", Atspi.Role.PUSH_BUTTON))
@@ -411,7 +413,7 @@ def main():
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop profile menus, session details, history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions and terminal resume passed.")
+    print("Desktop profile menus, session details, history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions, recipient selection and delivery, and terminal resume passed.")
 
 
 if __name__ == "__main__":

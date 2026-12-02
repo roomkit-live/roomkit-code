@@ -233,7 +233,8 @@ model step, so a message already in progress can still say it is waiting.
 Type `@` at the start of an empty draft to see the open local and network
 sessions. Type part of a name to filter, move with the arrow keys, and press
 Tab or Enter to choose its exact address. Type the message in the form and
-press Ctrl+S to send. Esc closes the list and keeps your draft. You can also
+press Ctrl+S to send. In the desktop window you can also click a recipient
+and use **Send** in the form. Esc closes the list and keeps your draft. You can also
 type a known address directly, or use `/message` to open the recipient picker.
 
 With an executor pool enabled, the same list offers **Open task** for each
