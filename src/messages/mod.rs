@@ -33,21 +33,24 @@ pub(crate) use tools::SEND_MESSAGE;
 
 /// Live items and restored system rows share the same author and message ID.
 pub(crate) fn emphasis(message: &Message) -> Option<roomkit_tui::render::Emphasis> {
-    let id = message.id.as_str();
-    if message.actor.as_str() != crate::names::TERMINAL
-        || ![
-            "session-msg-",
-            "session-reply-session-msg-",
-            "sent-session-msg-",
-        ]
-        .iter()
-        .any(|prefix| id.starts_with(prefix))
-    {
+    if !is_session_correspondence(message) {
         return None;
     }
     let mut emphasis = roomkit_tui::render::Emphasis::default();
     emphasis.italic = true;
     Some(emphasis)
+}
+
+/// Whether this timeline record is a message exchanged between RoomKit sessions.
+pub fn is_session_correspondence(message: &Message) -> bool {
+    message.actor.as_str() == crate::names::TERMINAL
+        && [
+            "session-msg-",
+            "session-reply-session-msg-",
+            "sent-session-msg-",
+        ]
+        .iter()
+        .any(|prefix| message.id.as_str().starts_with(prefix))
 }
 
 /// The engine on the project's store, as every part of the messaging names

@@ -17,6 +17,7 @@ import tempfile
 import termios
 import time
 
+from desktop_composer import inspect_completions, verify_send_now
 from desktop_profiles import (
     edit_connection, inspect_agents, inspect_compact_details, inspect_details, inspect_provider_layout,
     seed_connections,
@@ -235,11 +236,10 @@ def desktop(binary, args, env, project, model):
             windows = wait_for(window, "native window", process)
             verify_window_icon(windows[0])
             xdo("windowfocus", windows[0])
-            editor = wait_for(lambda: next((node for node in descendants(Atspi.get_desktop(0))
-                                            if node.get_name() == "Message" and node.get_role() in
-                                            (Atspi.Role.TEXT, Atspi.Role.ENTRY, Atspi.Role.PARAGRAPH)), None), "message editor", process)
+            find("Message", Atspi.Role.ENTRY)
             inspect_welcome(find)
-            click(editor)
+            inspect_completions(find, process)
+            click(find("Message", Atspi.Role.ENTRY))
             xdo("type", "Write the note.")
             choose_mode(find)
             inspect_provider_layout(find, process, windows[0])
@@ -290,7 +290,7 @@ def desktop(binary, args, env, project, model):
             assert "Short wording" in json.dumps(model.tool_results())
             assert (project / "note.txt").read_text() == NOTE
             assert not (project / "denied.txt").exists()
-            inspect_tool_activity(find)
+            inspect_tool_activity(find, process)
             inspect_timeline_scroll(find, process, windows[0])
             inspect_details(find, process, windows[0])
             verify_history(find, process, model)
@@ -327,6 +327,7 @@ def desktop(binary, args, env, project, model):
             search_history(find, "desktop review")
             click(find("Desktop review", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.", Atspi.Role.LABEL)
+            verify_send_now(find, process, model)
             process.terminate()
             assert process.wait(timeout=15) == 143, "The host must finish closing after Rune returns"
         finally:
@@ -360,18 +361,23 @@ def resume(binary, args, env):
 NOTE = "approved\nsecond line\nfull note output"
 
 
-def inspect_tool_activity(find):
+def inspect_tool_activity(find, process):
     label = Atspi.Role.LABEL
     button = Atspi.Role.PUSH_BUTTON
     name = "I call read · 2 calls"
+    thought = find("Thought for ", button)
+    assert control("Considering the note.", label) is None
+    assert thought.do_action(0)
     find("Considering the note.", label)
+    assert find("Thought for ", button).do_action(0)
+    wait_for(lambda: control("Considering the note.", label) is None, "folded reasoning", process)
     find("1 │ approved", label)
     assert control("full note output", label) is None
-    click(find(name, button))
+    assert find(name, button).do_action(0)
     find("read · completed", label)
     find("full note output", label)
-    click(find(name, button))
-    assert control("full note output", label) is None
+    assert find(name, button).do_action(0)
+    wait_for(lambda: control("full note output", label) is None, "folded tool details", process)
 
 
 def inspect_timeline_scroll(find, process, window):

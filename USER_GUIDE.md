@@ -200,6 +200,15 @@ it. Open **Commands** to select a slash command and edit its arguments. Click
 a tool call to expand it, **Details** for the project sidebar, or **Interrupt**
 to stop the current run. Permission prompts show the exact proposed arguments.
 
+Type `/` and part of a command, then press Tab to complete it. Up and Down
+recall earlier inputs at the first or last line. Ctrl+P and Ctrl+N recall whole
+entries. Escape closes the current list. In the composer, Escape cancels a
+pending send-now or interrupts the active turn. Ctrl+Enter or Ctrl+S sends a
+follow-up immediately. Click the duration of a finished reasoning block to read it.
+Click a Markdown link to open it or use its context menu to copy the address.
+On a delegated permission, **Open conversation** lets you inspect the requesting
+agent's work before allowing or denying the action.
+
 For example, start `./desktop/target/debug/roomkit-code --gui . --session review`,
 close the window, then launch `roomkit-code . --session review` in a terminal
 to continue. Both use the same local project settings and history. Each process

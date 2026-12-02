@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop composer completes slash commands, recalls earlier inputs, identifies shell commands and images, and supports the send-now shortcut. Markdown links open or copy, delegated approvals link to their conversation, finished reasoning folds, and session details retain the last measured context after a refusal.
+
 - `make gui install` installs both frontends from source as `roomkit-code`. Run `roomkit-code --gui` to open the window or `roomkit-code` to open the terminal.
 
 - Permanent desktop deletion clears the room's saved summaries, plans and image attachments under its session lease. Compaction and deletion are serialized. Starting a new named session also clears any of these files left under its name by an earlier release.

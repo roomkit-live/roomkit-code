@@ -24,6 +24,7 @@ mod instructions;
 mod local_models;
 mod logo;
 mod messages;
+pub use messages::is_session_correspondence;
 mod names;
 mod panel_action;
 mod permissions;

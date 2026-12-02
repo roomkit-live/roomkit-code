@@ -142,7 +142,7 @@ fn form(service: Service, url: &url::Url) -> FormSpec {
         ),
     ])
     .with_markdown_description(format!(
-        "Cmd-click (macOS) or Ctrl-click (Linux), or copy this link:\n\n[Open sign-in page](<{url}>)\n\nOn RoomKit Code's computer, sign-in completes by itself. On another, the browser ends on a connection error at `127.0.0.1`, which is expected: copy its whole address, paste it below and press Enter. Expires in ten minutes."
+        "Open or copy the sign-in link. In a terminal, use Cmd-click on macOS or Ctrl-click on Linux.\n\n[Open sign-in page](<{url}>)\n\nOn RoomKit Code's computer, sign-in completes by itself. On another computer, the browser ends on a connection error at `127.0.0.1`, which is expected. Copy the whole address, paste it below and submit the form (press Enter in the terminal). The link expires in ten minutes."
     ))
     .with_dismiss(service.action(Action::Dismiss(&id)))
     .with_async_completion()
