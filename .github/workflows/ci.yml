@@ -94,6 +94,7 @@ jobs:
           test "$(command -v roomkit-code)" = "$bin/roomkit-code"
           cmp desktop/target/release/roomkit-code "$bin/roomkit-code"
           roomkit-code --version
+          python3 scripts/check-release-window.py "$bin/roomkit-code"
 
   dependencies:
     runs-on: ubuntu-latest
