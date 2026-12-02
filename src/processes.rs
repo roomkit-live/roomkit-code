@@ -4,17 +4,19 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use roomkit::model::{Access, ChannelId, RoomId};
 use roomkit::{GetRoomOptions, ListBindingsOptions, RoomKit};
 use roomkit_providers_sqlite::SqliteStore;
-use roomkit_tools_process::{ObservedProcess, ProcessSession, ProcessState};
+use roomkit_tools_process::{ObservedProcess, ProcessSession, ProcessState, ShellTool};
 use roomkit_tui::protocol::{Event, SidebarContent, SidebarEntry, SidebarSection, SidebarTone};
 use roomkit_tui_engine::SessionConfig;
 use tokio::sync::watch;
 
+mod completion;
 mod panel;
 
 use panel::Panel;
 
 pub(crate) struct Processes {
     manager: ProcessSession,
+    shell: ShellTool,
     panel: watch::Sender<Option<Panel>>,
     sidebar: watch::Sender<(uuid::Uuid, SidebarSection)>,
 }
@@ -27,9 +29,10 @@ struct Job {
 }
 
 impl Processes {
-    pub fn new(manager: ProcessSession) -> Arc<Self> {
+    pub fn new(manager: ProcessSession, shell: ShellTool) -> Arc<Self> {
         Arc::new(Self {
             manager,
+            shell,
             panel: watch::channel(None).0,
             sidebar: watch::channel((uuid::Uuid::nil(), sidebar(&[]))).0,
         })
@@ -108,6 +111,7 @@ impl Processes {
         let mut lifecycle = this.manager.subscribe();
         let mut panel_changes = this.panel.subscribe();
         let mut task_changes = tasks.subscribe();
+        let mut ended = completion::Completions::new(self.manager.ends(), self.shell.ends());
         tokio::spawn(async move {
             loop {
                 let panel = panel_changes
@@ -117,6 +121,7 @@ impl Processes {
                 let jobs = this.jobs(&kit, &viewer, &current).await;
                 let running = running(&jobs);
                 let mut events = Vec::from(this.background(&current, running, &tasks).await);
+                events.extend(ended.recent().cloned());
                 if let Some(panel) = &panel {
                     events.push(Event::PanelUpdated {
                         conversation: current.room.as_str().into(),
@@ -131,6 +136,7 @@ impl Processes {
                 tokio::select! {
                     biased;
                     () = tx.closed() => break,
+                    more = ended.receive(&current, &viewer) => if !more { break; },
                     changed = lifecycle.changed() => if changed.is_err() { break; },
                     changed = panel_changes.changed() => if changed.is_err() { break; },
                     changed = task_changes.changed() => if changed.is_err() { break; },

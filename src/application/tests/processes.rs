@@ -1,6 +1,6 @@
 use super::*;
 use roomkit_tools_process::{ProcessStartInput, ProcessState};
-use roomkit_tui::protocol::{BackgroundStatus, PanelSpec};
+use roomkit_tui::protocol::{BackgroundStatus, Item, PanelSpec};
 use roomkit_tui_engine::{CommandHandler, CommandResult};
 use tokio_util::sync::CancellationToken;
 
@@ -371,6 +371,12 @@ async fn an_agent_is_told_when_its_background_jobs_end() {
     let owner = view_owner(&app);
     let cancel = CancellationToken::new();
     let resources = &app.profiles.resources;
+    let mut view = app.profiles.processes.subscribe(
+        app.kit.clone(),
+        app.channel.id().clone(),
+        app.view.clone(),
+        resources.tasks.clone(),
+    );
     resources
         .processes
         .start(
@@ -385,6 +391,7 @@ async fn an_agent_is_told_when_its_background_jobs_end() {
         "Background process p1 (`sleep 0.2; exit 3`) exited with code 3 after",
     )
     .await;
+    completion_line(&mut view, "Background process p1 exited with code 3").await;
     // What a shell command leaves in the background is followed too.
     let command = "sleep 0.3 >/dev/null 2>&1 &";
     let input = roomkit_tools_process::ShellInput::new(command);
@@ -398,7 +405,26 @@ async fn an_agent_is_told_when_its_background_jobs_end() {
         &format!("The background jobs of the shell command `{command}` ended after"),
     )
     .await;
+    completion_line(&mut view, "Shell background jobs finished").await;
     app.close().await.unwrap();
+}
+
+async fn completion_line(rx: &mut tokio::sync::watch::Receiver<Vec<Event>>, expected: &str) {
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        rx.wait_for(|batch| {
+            batch.iter().any(|event| match event {
+                Event::Item {
+                    item: Item::Message(message),
+                    ..
+                } => message.text.contains(expected),
+                _ => false,
+            })
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
 }
 
 #[tokio::test]

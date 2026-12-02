@@ -4,6 +4,7 @@ use roomkit_gui::ChoiceRole;
 
 fn main() -> std::process::ExitCode {
     roomkit_code::run_with_workspace(|client, observer, tools, history, remove| {
+        roomkit_gui::set_app_id("live.roomkit.Code");
         roomkit_gui::Workspace::new(history, remove)
             .with_choice_roles(profile_choice)
             .run("RoomKit Code", client, observer, tools)

@@ -21,7 +21,7 @@ from desktop_profiles import (
     edit_connection, inspect_agents, inspect_compact_details, inspect_details, inspect_provider_layout,
     seed_connections,
 )
-from desktop_ui import Atspi, click, control, descendants, wait_for, xdo
+from desktop_ui import Atspi, click, control, descendants, verify_window_icon, wait_for, xdo
 from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
 
@@ -232,6 +232,7 @@ def desktop(binary, args, env, project, model):
                                         capture_output=True, text=True)
                 return result.stdout.strip().splitlines()
             windows = wait_for(window, "native window", process)
+            verify_window_icon(windows[0])
             xdo("windowfocus", windows[0])
             editor = wait_for(lambda: next((node for node in descendants(Atspi.get_desktop(0))
                                             if node.get_name() == "Message" and node.get_role() in
@@ -255,6 +256,11 @@ def desktop(binary, args, env, project, model):
                 wait_for(lambda: (clock := control("Working… · ", Atspi.Role.LABEL))
                          and re.fullmatch(r"Working… · [1-9][0-9]*s", clock.get_name()),
                          "elapsed working time", process)
+                click(find("Message", Atspi.Role.ENTRY))
+                xdo("type", "Follow up")
+                find("Enter sends to the running turn at its next step.", Atspi.Role.LABEL)
+                find("Send now", Atspi.Role.PUSH_BUTTON)
+                xdo("key", "ctrl+a", "BackSpace")
             finally:
                 release.set()
             connection_file = project.parent / "state" / "connections.json"
@@ -275,6 +281,7 @@ def desktop(binary, args, env, project, model):
             find("Desktop fixture finished.")
             assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None
             wait_for(lambda: control("Working…") is None, "idle after the reply", process)
+            find("Execution completed", Atspi.Role.LABEL)
             assert model.said("Write the note.")
             assert len(model.requests) == 6
             assert model.requests[0]["model"] == "fixture-next"
@@ -283,6 +290,7 @@ def desktop(binary, args, env, project, model):
             assert (project / "note.txt").read_text() == NOTE
             assert not (project / "denied.txt").exists()
             inspect_tool_activity(find)
+            inspect_timeline_scroll(find, process, windows[0])
             inspect_details(find, process, windows[0])
             verify_history(find, process, model)
             verify_deletion(find, process, project)
@@ -364,6 +372,16 @@ def inspect_tool_activity(find):
     assert control("full note output", label) is None
 
 
+def inspect_timeline_scroll(find, process, window):
+    xdo("windowsize", "--sync", window, "1024", "540")
+    editor = find("Message", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN)
+    xdo("mousemove", str(editor.x + 40), "170", "click", "--repeat", "8", "4")
+    click(find("Back to bottom", Atspi.Role.PUSH_BUTTON))
+    wait_for(lambda: control("Back to bottom", Atspi.Role.PUSH_BUTTON) is None,
+             "timeline following new messages", process)
+    xdo("windowsize", window, "1024", "740")
+
+
 def main():
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "desktop/target/debug/roomkit-code").resolve()
     with tempfile.TemporaryDirectory() as directory:
@@ -381,7 +399,7 @@ def main():
                               *(f"fixture-spare-{index}" for index in range(20))],
                       usage={"prompt_tokens": 20430, "completion_tokens": 50, "total_tokens": 20480})
         env = model_fixture_env()
-        env.update(HOME=str(root), XDG_DATA_HOME=str(root / "data"), ACCESSKIT_UNIX_ALWAYS_ON="1")
+        env.update(HOME=str(root), XDG_DATA_HOME=str(root / "data"))
         env.pop("WAYLAND_DISPLAY", None)
         args = [str(project), "--state-dir", str(root / "state"), "--session", "desktop-check",
                 "--base-url", model.url, "--model", "fixture", "--no-update-check", "--no-auto-title",

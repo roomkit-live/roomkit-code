@@ -41,6 +41,15 @@ def xdo(*args):
     subprocess.run(["xdotool", *args], check=True)
 
 
+def verify_window_icon(window):
+    def property(*arguments):
+        return subprocess.check_output(["xprop", "-id", window, *arguments], text=True)
+    icon = property("-f", "_NET_WM_ICON", "32c", "-len", "524304", "_NET_WM_ICON")
+    assert icon.startswith("_NET_WM_ICON(CARDINAL) = 256, 256, ")
+    assert str(0xff6366f1) in icon, "RoomKit violet missing from the native window icon"
+    assert '"live.roomkit.Code"' in property("WM_CLASS")
+
+
 def click(node):
     bounds = node.get_extents(Atspi.CoordType.SCREEN)
     xdo("mousemove", str(bounds.x + bounds.width // 2), str(bounds.y + bounds.height // 2), "click", "1")

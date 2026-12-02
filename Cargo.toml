@@ -30,8 +30,8 @@ roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github
 roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "bb1cfd6705b8ae57e3fcb1cf28688d747a75dc1e" }
 roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "bb1cfd6705b8ae57e3fcb1cf28688d747a75dc1e" }
 roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "bb1cfd6705b8ae57e3fcb1cf28688d747a75dc1e" }
-roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "a9b0e0d30e86849d1e51e96258351e13b88b1e25" }
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "a9b0e0d30e86849d1e51e96258351e13b88b1e25" }
+roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "c9d565509f87ba4408bac65d2a37f9b2787dddc3" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "c9d565509f87ba4408bac65d2a37f9b2787dddc3" }
 roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "0ae0386e5ed7b5ff663940157ad774b259a87f75" }
 roomkit-tools-code = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "0ae0386e5ed7b5ff663940157ad774b259a87f75" }
 roomkit-tools-fs = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "0ae0386e5ed7b5ff663940157ad774b259a87f75" }
@@ -66,6 +66,7 @@ uuid = { version = "1", features = ["v4"] }
 tempfile = "3"
 # Pull-driven provider recovery; dropping the stream cancels its HTTP request.
 async-stream = "0.3"
+futures-core = "0.3"
 # rustls with the ring provider and the webpki roots, given to reqwest as a
 # configuration (src/http_client.rs): 0.13 has no ring-backed feature.
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }

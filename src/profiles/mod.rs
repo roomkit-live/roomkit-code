@@ -252,7 +252,10 @@ impl Profiles {
             workspace: settings.workspace.clone(),
             state_dir: settings.state_dir.clone(),
             accounts: crate::accounts::Accounts::new(&settings.state_dir.join("auth"))?,
-            processes: crate::processes::Processes::new(resources.processes.clone()),
+            processes: crate::processes::Processes::new(
+                resources.processes.clone(),
+                resources.shell.clone(),
+            ),
             resources,
             mcp_runtime,
             reported: std::sync::Mutex::default(),

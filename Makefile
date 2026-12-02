@@ -113,6 +113,7 @@ gui:
 
 install: gui
 	"desktop/target/release/roomkit-code" --install-dir "$(BIN_DIR)"
+	@sh scripts/desktop-icon.sh install "$(BIN_DIR)"
 else
 gui: gui-debug
 
@@ -124,6 +125,7 @@ endif
 uninstall:
 	@entry="$(BIN_DIR)/roomkit-code"; \
 	if [ "$$(readlink "$$entry" 2>/dev/null)" = ".roomkit-code/current/roomkit-code" ]; then \
+		sh scripts/desktop-icon.sh remove "$(BIN_DIR)" && \
 		rm -f "$$entry" && rm -rf "$(BIN_DIR)/.roomkit-code" && \
 		echo "Removed RoomKit Code from $(BIN_DIR); application data is kept."; \
 	elif [ -e "$$entry" ] || [ -L "$$entry" ]; then \
@@ -138,4 +140,6 @@ gui-audit:
 	cargo deny $(DENY_FLAGS) --all-features --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
 
 gui-check: gui-debug
-	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- /usr/bin/python3 scripts/check-desktop.py
+	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS GSETTINGS_BACKEND=memory xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- sh -ec '\
+	  gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"; \
+	  exec /usr/bin/python3 scripts/check-desktop.py'

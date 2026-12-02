@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=RoomKit Code
+Exec=env roomkit-code --gui
+Icon=live.roomkit.Code
+StartupWMClass=live.roomkit.Code
+NoDisplay=true
