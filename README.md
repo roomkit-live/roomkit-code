@@ -115,6 +115,18 @@ make gui
 ./desktop/target/debug/roomkit-code --gui /path/to/project --session my-work
 ```
 
+To install both frontends as `roomkit-code` in `~/.local/bin`, build the
+desktop release from the checkout:
+
+```sh
+make gui install
+roomkit-code --gui .
+```
+
+Run `roomkit-code` for the terminal. To update the installed desktop edition,
+pull the latest source and run `make gui install` again. The installer accepts
+`BIN_DIR` and keeps the previous managed binary for rollback.
+
 The left sidebar shows the current conversation and up to 200 recent project
 conversations. Search by title, session ID or message preview. In a narrow
 window, open **Conversations** to see the same list. Text drafts stay with

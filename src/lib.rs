@@ -106,7 +106,7 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
         return application::headless::run(settings, prompt).await;
     }
     if cli.gui {
-        let view = desktop.ok_or("This build provides the terminal interface. Run make gui to build the desktop edition.")?;
+        let view = desktop.ok_or("This build provides the terminal interface. Run make gui install from the source checkout to install the desktop edition.")?;
         return application::run(settings, Some(view)).await;
     }
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {

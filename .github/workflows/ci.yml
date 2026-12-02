@@ -61,20 +61,39 @@ jobs:
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
 
   desktop:
-    name: Native desktop session
-    runs-on: ubuntu-latest
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Native desktop session
+          - os: macos-latest
+            name: Desktop source installation (macOS)
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install native rendering and input test dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y at-spi2-core dbus-x11 gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers python3-gi xauth xdotool xvfb
       - run: rustup show active-toolchain
       - run: cargo fmt --manifest-path desktop/Cargo.toml --check
-      - run: make gui-check
+      - if: runner.os == 'Linux'
+        run: make gui-check
+      - name: Install and run the desktop binary from PATH
+        if: runner.os == 'macOS'
+        run: |
+          bin="$RUNNER_TEMP/roomkit bin"
+          make gui install BIN_DIR="$bin"
+          export PATH="$bin:$PATH"
+          test "$(command -v roomkit-code)" = "$bin/roomkit-code"
+          cmp desktop/target/release/roomkit-code "$bin/roomkit-code"
+          roomkit-code --version
 
   dependencies:
     runs-on: ubuntu-latest

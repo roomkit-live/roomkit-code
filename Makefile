@@ -1,5 +1,5 @@
 .PHONY: check fmt fmt-check clippy test doc package-check terminal-check msrv audit
-.PHONY: build debug gui clean install uninstall
+.PHONY: build debug gui gui-debug clean install uninstall
 
 .DEFAULT_GOAL := check
 
@@ -8,7 +8,7 @@ BIN_DIR ?= $(HOME)/.local/bin
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
 
 # Distinct output directory: building either edition keeps the other binary usable.
-gui:
+gui-debug:
 	cargo build --locked --manifest-path desktop/Cargo.toml --target-dir desktop/target
 
 check: fmt-check clippy test doc package-check terminal-check distribution-check release-check
@@ -105,10 +105,20 @@ debug:
 clean:
 	cargo clean
 
-# Activate the production binary in BIN_DIR as the release installer does.
-# An unrelated roomkit-code there is never replaced.
+# A combined invocation builds and activates the desktop release just once,
+# including when make schedules its goals in parallel.
+ifeq ($(sort $(filter gui install,$(MAKECMDGOALS))),gui install)
+gui:
+	ROOMKIT_RELEASE_BUILD=desktop cargo build --locked --release --manifest-path desktop/Cargo.toml --target-dir desktop/target
+
+install: gui
+	"desktop/target/release/roomkit-code" --install-dir "$(BIN_DIR)"
+else
+gui: gui-debug
+
 install: build
 	"$(TARGET_DIR)/release/roomkit-code" --install-dir "$(BIN_DIR)"
+endif
 
 # Remove only a managed installation; application data and settings are kept.
 uninstall:
@@ -127,5 +137,5 @@ uninstall:
 gui-audit:
 	cargo deny $(DENY_FLAGS) --all-features --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
 
-gui-check: gui
+gui-check: gui-debug
 	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- /usr/bin/python3 scripts/check-desktop.py

@@ -122,6 +122,14 @@ pub struct GitHub {
 }
 impl GitHub {
     pub async fn new() -> Result<Self> {
+        // Published release assets contain the terminal frontend. A source-built
+        // desktop installation must keep both frontends when it is updated.
+        if env!("ROOMKIT_RELEASE_BUILD") == "desktop" {
+            return Err(
+                "To update the desktop edition, pull the latest source and run make gui install."
+                    .into(),
+            );
+        }
         let token = std::env::var("ROOMKIT_UPDATE_TOKEN")
             .ok()
             .filter(|s| !s.is_empty());

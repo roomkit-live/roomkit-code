@@ -210,7 +210,7 @@ fn confirm(yes: bool) -> Result<bool> {
 
 pub async fn cli(args: &crate::config::Cli) -> Result<bool> {
     if let Some(bin) = &args.install_dir {
-        if env!("ROOMKIT_RELEASE_BUILD") != "1" {
+        if !matches!(env!("ROOMKIT_RELEASE_BUILD"), "1" | "desktop") {
             return Err(
                 "Managed installation requires a distribution build; use the release installer"
                     .into(),

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `make gui install` installs both frontends from source as `roomkit-code`. Run `roomkit-code --gui` to open the window or `roomkit-code` to open the terminal.
+
 - Permanent desktop deletion clears the room's saved summaries, plans and image attachments under its session lease. Compaction and deletion are serialized. Starting a new named session also clears any of these files left under its name by an earlier release.
 - A wide desktop window opens session details alongside a started conversation. The welcome screen and narrow windows keep the composer visible by default.
 - CI audits the standalone desktop lockfile for advisories, Git sources, licenses and duplicate crate versions. Run the same checks locally with `make gui-audit`. The desktop build omits unused Ogg playback codecs.
