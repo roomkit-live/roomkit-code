@@ -1,16 +1,17 @@
 # RoomKit Code user guide
 
-A Rust coding assistant assembled from the RoomKit ecosystem. This application
-owns development behavior, configuration and workspace choices. The reusable
-terminal interface, conversation engine, authentication and tool implementations live in their
-own repositories.
+Use RoomKit Code in a terminal or a native desktop window. Both interfaces run
+the same coding engine and use the same local conversation history, provider
+connections, agents and project settings. To switch, close the conversation
+and reopen it in the other interface.
 
 This version can **explore, plan, edit and test projects**, with Ask/Plan/Yolo permissions.
 It supports Google Gemini, OpenRouter, native Anthropic Messages, OpenAI-compatible Chat Completions endpoints and Sign in with
 ChatGPT through Responses, with streamed answers, tool details,
 activity timing, mouse selection, configurable appearance and SQLite history.
-Linux and macOS are the supported platforms. See [installation](#binary-installation-and-updates)
-for binary downloads and [CONTRIBUTING.md](CONTRIBUTING.md) for source builds.
+Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
+installs the terminal interface. To install both interfaces, run `make gui install`
+from a source checkout. See [Desktop interface](#desktop-interface) for window controls.
 
 ## Run
 
@@ -209,10 +210,17 @@ Click a Markdown link to open it or use its context menu to copy the address.
 On a delegated permission, **Open conversation** lets you inspect the requesting
 agent's work before allowing or denying the action.
 
-For example, start `./desktop/target/debug/roomkit-code --gui . --session review`,
-close the window, then launch `roomkit-code . --session review` in a terminal
-to continue. Both use the same local project settings and history. Each process
-owns its open session until it closes.
+For example, start a conversation in the terminal, then close it with Ctrl+D.
+Open it in the desktop window with the second command. The earlier messages
+and tool results appear in the window.
+
+```sh
+roomkit-code /path/to/project --session review
+roomkit-code --gui /path/to/project --session review
+```
+
+To switch back, close the window and run the first command again. If you
+specified a custom `--state-dir`, supply the same directory in both commands.
 
 ## Messaging another session (experimental)
 
@@ -2260,8 +2268,9 @@ in the session history; keep credentials out of instruction files.
 
 ## Binary installation and updates
 
-Releases provide Linux x86-64/ARM64 (glibc 2.35 or newer) and macOS Intel/Apple
-Silicon binaries (macOS 12 or newer). Rust and Cargo are not needed to use them.
+Releases provide terminal binaries for Linux x86-64/ARM64 (glibc 2.35 or newer)
+and macOS Intel/Apple Silicon (macOS 12 or newer). Rust and Cargo are not needed
+to use them. The [desktop edition](#desktop-interface) is built from source.
 The release workflow validates each native platform before publishing all four
 binaries together. macOS builds have an ad-hoc signature, not an Apple Developer
 ID signature or notarization. Distribution builds do not contain local profiles,

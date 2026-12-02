@@ -1,13 +1,18 @@
 # RoomKit Code
 
-A coding assistant for your terminal, written in Rust. Explore a codebase, make
-an implementation plan, edit files and run tests with the model you choose.
+RoomKit Code is a Rust coding assistant for the terminal and the desktop.
+Use the model you choose to explore a codebase, plan changes, edit files and run tests.
+Both interfaces run the same engine and share local conversation history,
+provider connections and project settings. You can start a conversation in
+one interface and continue it in the other.
 
 [Website](https://www.roomkit.live/code/) · [User guide](USER_GUIDE.md) ·
 [Releases](https://github.com/roomkit-live/roomkit-code/releases) ·
 [Contributing](CONTRIBUTING.md)
 
-![RoomKit Code running tests and completing a plan in a demonstration project](assets/screenshot.png)
+| Terminal | Desktop |
+| --- | --- |
+| [<img src="assets/screenshot.png" width="450" alt="Terminal showing the test results and completed plan for an invoice rounding change">](assets/screenshot.png) | [<img src="assets/desktop.png" width="450" alt="Desktop showing the invoice rounding conversation, file reads and session details">](assets/desktop.png) |
 
 ## What it does
 
@@ -25,10 +30,10 @@ an implementation plan, edit files and run tests with the model you choose.
 
 ## Install
 
-Stable binaries are distributed through the
-[releases page](https://github.com/roomkit-live/roomkit-code/releases). A release
-is published after all four platform builds and checks pass. Source build
-instructions are below.
+The stable release installer provides the terminal interface. To install both
+interfaces on Linux or macOS, run `make gui install` from a source checkout.
+See the [desktop build instructions](#desktop-window) or download a
+[terminal release](https://github.com/roomkit-live/roomkit-code/releases).
 
 | Platform | Architectures | Minimum system |
 | --- | --- | --- |
@@ -58,11 +63,15 @@ for manual downloads, private releases and installation details.
 ## Start a session
 
 ```sh
+# Terminal
 roomkit-code /path/to/project
+
+# Desktop, after make gui install
+roomkit-code --gui /path/to/project
 ```
 
-1. Open **`/providers`** and add a connection.
-2. Open **`/agents`**, choose the connection and select a model.
+1. Add a connection in **Providers** (`/providers` in the terminal).
+2. Open **Agents** (`/agents` in the terminal), choose the connection and select a model.
 3. Ask the agent to explore your project, make a plan or implement a change.
 
 ChatGPT and Google sign-in show a browser link and a private field for the return URL.
@@ -90,19 +99,19 @@ ROOMKIT_BASE_URL=http://localhost:8000/v1 ROOMKIT_MODEL=your-model \
 The model must support streaming and tool calling. Provider access and charges
 are governed by your provider account; RoomKit Code does not include inference.
 
-| Action | Control |
-| --- | --- |
-| Resume a conversation | `/resume` |
-| Start a conversation | `/new` |
-| Change model or reasoning effort | `/model`, `/effort` |
-| Recall earlier inputs | Up / Down |
-| Add a newline | Alt+Enter |
-| Inspect tool results | F2 |
-| Interrupt work | Esc |
-| Exit | Ctrl+D |
+| Action | Terminal | Desktop |
+| --- | --- | --- |
+| Resume a conversation | `/resume` | Select it under **Conversations** |
+| Start a conversation | `/new` | **New conversation** |
+| Change model or reasoning effort | `/model`, `/effort` | **Model** or **Effort** below the editor |
+| Recall earlier inputs | Up / Down | Up / Down |
+| Add a newline | Alt+Enter | Shift+Enter |
+| Inspect tool results | F2 | Click the tool call |
+| Interrupt work | Esc | **Interrupt** or Esc in the editor |
+| Exit | Ctrl+D | Close the window |
 
 The [user guide](USER_GUIDE.md) covers modes, configuration, images, shell commands,
-MCP, skills, hooks and terminal controls.
+MCP, skills, hooks and both interfaces.
 
 ### Desktop window
 
@@ -139,10 +148,11 @@ Deleting the displayed conversation opens a new draft. Use **Model** and
 wide window, Details opens beside the conversation after the first message. In
 a narrow window, open it from the navigation rail.
 
-The window runs the engine in the same process. Close it and run the same
-command without `--gui` in a terminal to resume the conversation. Use the same
-workspace and `--state-dir` if you supplied one. The terminal-only distribution
-continues to support Rust 1.94. The desktop workspace uses Rust 1.99 or newer.
+To continue `my-work` from the desktop example above, close the window and run
+`roomkit-code /path/to/project --session my-work` in a terminal. Use the same
+workspace and `--state-dir` if you supplied one. Each interface runs the engine
+in its own process and opens the saved conversation directly. The terminal
+distribution supports Rust 1.94. The desktop workspace uses Rust 1.99 or newer.
 
 ## Updates
 
@@ -173,7 +183,8 @@ make build
 RoomKit dependencies are public and pinned to immutable Git revisions. Cargo
 fetches their sources directly; no sibling checkout or GitHub token is required.
 
-For local installation, run `make install`. See [CONTRIBUTING.md](CONTRIBUTING.md)
+For local installation, run `make install` for the terminal or `make gui install`
+for both interfaces. See [CONTRIBUTING.md](CONTRIBUTING.md)
 for the checks and [RELEASING.md](RELEASING.md) for tags and GitHub releases.
 
 ## Data and permissions
