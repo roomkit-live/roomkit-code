@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop transcript shows reasoning in smaller italic text and groups consecutive tool calls with their intention and a styled output preview. Expand a group to inspect each call. The working indicator counts elapsed time, including while the model is silent.
+
 - New desktop conversations open with the RoomKit wordmark, application version and a centered composer with mode, agent, model, effort and command controls. The navigation rail switches directly between profile lists, and their Add buttons use a compact style.
 
 - The desktop Agents and Providers menus group saved profiles, mark the active agent and give creation its own button. Catalogues use the full workspace and fit columns to the window, keeping search available while scrolling. Session details show the active model, effort and context usage alongside the conversation or in a full-width pane on smaller windows.

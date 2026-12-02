@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import struct
 import sqlite3
@@ -225,7 +226,7 @@ def desktop(binary, args, env, project, model):
             xdo("type", "Write the note.")
             choose_mode(find)
             inspect_provider_layout(find, process, windows[0])
-            inspect_agents(find)
+            inspect_agents(find, process)
             edit_connection(find)
             composer_settings(find)
             release = threading.Event()
@@ -236,7 +237,9 @@ def desktop(binary, args, env, project, model):
             model.replies[0] = held_reply
             click(find("Send", Atspi.Role.PUSH_BUTTON))
             try:
-                find("Working…")
+                wait_for(lambda: (clock := control("Working… · ", Atspi.Role.LABEL))
+                         and re.fullmatch(r"Working… · [1-9][0-9]*s", clock.get_name()),
+                         "elapsed working time", process)
             finally:
                 release.set()
             connection_file = project.parent / "state" / "connections.json"
@@ -258,17 +261,13 @@ def desktop(binary, args, env, project, model):
             assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None
             wait_for(lambda: control("Working…") is None, "idle after the reply", process)
             assert model.said("Write the note.")
-            assert len(model.requests) == 4
+            assert len(model.requests) == 6
             assert model.requests[0]["model"] == "fixture-next"
             assert model.requests[0]["reasoning_effort"] == "high"
             assert "Short wording" in json.dumps(model.tool_results())
-            assert (project / "note.txt").read_text() == "approved"
+            assert (project / "note.txt").read_text() == NOTE
             assert not (project / "denied.txt").exists()
-            approved = find("write · completed", Atspi.Role.PUSH_BUTTON)
-            assert control("I call write", Atspi.Role.LABEL) is None
-            click(approved)
-            find("I call write", Atspi.Role.LABEL)
-            click(find("write · completed", Atspi.Role.PUSH_BUTTON))
+            inspect_tool_activity(find)
             inspect_details(find)
             verify_history(find, process, model)
             verify_deletion(find, process, project)
@@ -333,16 +332,35 @@ def resume(binary, args, env):
         os.close(slave)
 
 
+NOTE = "approved\nsecond line\nfull note output"
+
+
+def inspect_tool_activity(find):
+    label = Atspi.Role.LABEL
+    button = Atspi.Role.PUSH_BUTTON
+    name = "I call read · 2 calls"
+    find("Considering the note.", label)
+    find("1 │ approved", label)
+    assert control("full note output", label) is None
+    click(find(name, button))
+    find("read · completed", label)
+    find("full note output", label)
+    click(find(name, button))
+    assert control("full note output", label) is None
+
+
 def main():
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "desktop/target/debug/roomkit-code").resolve()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         project = root / "workspace"
         project.mkdir()
-        model = Model([call("write", path="denied.txt", content="never"),
-                       call("write", path="note.txt", content="approved"),
+        model = Model([call("write", path="denied.txt", content="never", _thought="Considering the note."),
+                       call("write", path="note.txt", content=NOTE),
                        call("ask_user", questions=[{"question": "Which wording should the note use?",
                                                     "options": [{"label": "Short wording"}, {"label": "Long wording"}]}]),
+                       call("read", text="I will verify the note.", path="note.txt"),
+                       call("read", path="note.txt"),
                        "Desktop fixture finished."],
                       models=["fixture", {"id": "fixture-next", "max_model_len": 32768},
                               *(f"fixture-spare-{index}" for index in range(20))],

@@ -72,7 +72,7 @@ def inspect_provider_layout(find, process, window):
              "expanded navigation rail", process)
 
 
-def inspect_agents(find):
+def inspect_agents(find, process):
     button = Atspi.Role.PUSH_BUTTON
     click(find("Agents", button))
     find("Add agent", button)
@@ -90,6 +90,7 @@ def inspect_agents(find):
     find("choose its model", Atspi.Role.LABEL)
     click(find("Filter choices", Atspi.Role.ENTRY))
     xdo("type", "fixture-next")
+    wait_for(lambda: control("fixture-spare-0", button) is None, "filtered model catalogue", process)
     click(find("fixture-next", button))
     find("Agent profile", Atspi.Role.LABEL)
     click(find("Name *", Atspi.Role.ENTRY))
