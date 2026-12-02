@@ -307,14 +307,14 @@ def desktop(binary, args, env, project, model):
             search_history(find, "sidebar design")
             find("Review the sidebar design.", Atspi.Role.PUSH_BUTTON)
             click(find("Commands", Atspi.Role.PUSH_BUTTON))
-            search = find("Find a command")
+            search = find("Find a command", Atspi.Role.ENTRY)
             click(search)
             xdo("type", "rename")
-            # Filtering removes off-screen rows from the previous accessibility tree.
-            wait_for(lambda: control("/update", Atspi.Role.PUSH_BUTTON) is None,
+            wait_for(lambda: Atspi.Text.get_text(search, 0, -1) == "rename"
+                     and control("/update", Atspi.Role.PUSH_BUTTON) is None,
                      "filtered command list", process)
-            click(find("/rename", Atspi.Role.PUSH_BUTTON))
-            editor = find("Message")
+            assert find("/rename", Atspi.Role.PUSH_BUTTON).do_action(0)
+            editor = find("Message", Atspi.Role.ENTRY)
             click(editor)
             xdo("key", "End")
             xdo("type", "Desktop review")
