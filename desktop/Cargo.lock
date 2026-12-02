@@ -78,8 +78,7 @@ dependencies = [
 [[package]]
 name = "accesskit_unix"
 version = "0.24.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30d5192871228c54f1b0fb4a85cef000e11a3804f25d2165f14afa0daa67f3f6"
+source = "git+https://github.com/anomalyco/rune?rev=21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90#21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90"
 dependencies = [
  "accesskit",
  "accesskit_atspi_common",
@@ -3883,7 +3882,7 @@ dependencies = [
 [[package]]
 name = "roomkit-gui"
 version = "0.1.0"
-source = "git+https://github.com/roomkit-live/roomkit-gui?rev=63fc724aa5f5176279655c711324dc7c41bccfae#63fc724aa5f5176279655c711324dc7c41bccfae"
+source = "git+https://github.com/roomkit-live/roomkit-gui?rev=cf1ccb5adeee9dc626fdfdc8647324f5f9a5733b#cf1ccb5adeee9dc626fdfdc8647324f5f9a5733b"
 dependencies = [
  "base64 0.23.1",
  "roomkit-tui",

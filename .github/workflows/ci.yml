@@ -60,6 +60,22 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
 
+  desktop:
+    name: Native desktop session
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install native rendering and input test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y at-spi2-core dbus-x11 gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers python3-gi xauth xdotool xvfb
+      - run: rustup show active-toolchain
+      - run: cargo fmt --manifest-path desktop/Cargo.toml --check
+      - run: make gui-check
+
   dependencies:
     runs-on: ubuntu-latest
     steps:

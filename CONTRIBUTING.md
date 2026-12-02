@@ -10,7 +10,7 @@ For native image paste on Linux, `make clipboard-check` additionally uses Xvfb
 and xclip on a dedicated display; it never touches the desktop clipboard.
 
 For the optional desktop edition, run `make gui-check` on Linux with Xvfb,
-xdotool, dbus-run-session and Python GObject bindings for AT-SPI. The check
+xdotool, ImageMagick, dbus-run-session and Python GObject bindings for AT-SPI. The check
 opens a real Rune window, answers two permission requests, verifies the files,
 and resumes that conversation in a terminal on the same store.
 

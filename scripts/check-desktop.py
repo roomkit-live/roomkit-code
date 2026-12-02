@@ -1,5 +1,6 @@
 """Drive the real desktop window on an isolated X display, then resume in a PTY."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import pty
@@ -13,7 +14,7 @@ import time
 
 import gi
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+from gi.repository import Atspi, GLib
 
 from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
@@ -22,8 +23,12 @@ from pty_checks import model_fixture_env, screen_text, wait_for_exit
 def wait_for(predicate, label, process, timeout=25):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if value := predicate():
-            return value
+        try:
+            if value := predicate():
+                return value
+        except GLib.Error:
+            # An asynchronous screen change invalidated a node during traversal.
+            pass
         if process.poll() is not None:
             raise AssertionError(f"Exited with {process.returncode} while waiting for {label}")
         time.sleep(0.1)
@@ -40,7 +45,7 @@ def descendants(node):
 
 def control(name, role=None):
     for node in descendants(Atspi.get_desktop(0)):
-        if name in node.get_name() and (role is None or node.get_role_name() == role):
+        if name in node.get_name() and (role is None or node.get_role() == role):
             return node
     return None
 
@@ -52,6 +57,16 @@ def xdo(*args):
 def click(node):
     bounds = node.get_extents(Atspi.CoordType.SCREEN)
     xdo("mousemove", str(bounds.x + bounds.width // 2), str(bounds.y + bounds.height // 2), "click", "1")
+
+
+def verify_permission_ink(node):
+    # Accessibility can expose the entire argument string even if the renderer paints it white.
+    box = node.get_extents(Atspi.CoordType.SCREEN)
+    assert box.width > 0 and box.height > 0
+    crop = f"{box.width}x{box.height}+{box.x}+{box.y}"
+    contrast = subprocess.check_output(["import", "-window", "root", "-crop", crop,
+                                        "-colorspace", "gray", "-format", "%[fx:maxima-minima]", "info:"], text=True)
+    assert float(contrast) > 0.45, f"Permission arguments are unreadable (pixel range {contrast})"
 
 
 def desktop(binary, args, env, project, model):
@@ -66,23 +81,38 @@ def desktop(binary, args, env, project, model):
             windows = wait_for(window, "native window", process)
             xdo("windowfocus", windows[0])
             editor = wait_for(lambda: next((node for node in descendants(Atspi.get_desktop(0))
-                                            if node.get_name() == "Message" and node.get_role_name() in
-                                            ("text", "entry", "paragraph")), None), "message editor", process)
+                                            if node.get_name() == "Message" and node.get_role() in
+                                            (Atspi.Role.TEXT, Atspi.Role.ENTRY, Atspi.Role.PARAGRAPH)), None), "message editor", process)
             click(editor)
             xdo("type", "Write the note.")
             xdo("key", "Return")
             for expected, decision in [("denied.txt", "Deny"), ("note.txt", "Allow")]:
                 find(f"write · {expected}")
-                button = find(decision, "button")
+                button = find(decision, Atspi.Role.PUSH_BUTTON)
                 time.sleep(0.65)  # The same arming delay as the terminal.
+                verify_permission_ink(find("Proposed workspace change", Atspi.Role.LABEL))
                 assert not (project / "denied.txt").exists()
                 assert not (project / "note.txt").exists()
                 click(button)
+            find("Which wording should the note use?")
+            click(find("Short wording", Atspi.Role.PUSH_BUTTON))
+            click(find("Answer", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.")
             assert model.said("Write the note.")
-            assert len(model.requests) == 3
+            assert len(model.requests) == 4
+            assert "Short wording" in json.dumps(model.tool_results())
             assert (project / "note.txt").read_text() == "approved"
             assert not (project / "denied.txt").exists()
+            click(find("Commands", Atspi.Role.PUSH_BUTTON))
+            click(find("Find a command"))
+            xdo("type", "rename")
+            click(find("/rename", Atspi.Role.PUSH_BUTTON))
+            editor = find("Message")
+            click(editor)
+            xdo("key", "End")
+            xdo("type", "Desktop review")
+            xdo("key", "Return")
+            find("Desktop review", Atspi.Role.LABEL)
             process.terminate()
             assert process.wait(timeout=15) == 143, "The host must finish closing after Rune returns"
         finally:
@@ -120,7 +150,10 @@ def main():
         project = root / "workspace"
         project.mkdir()
         model = Model([call("write", path="denied.txt", content="never"),
-                       call("write", path="note.txt", content="approved"), "Desktop fixture finished."])
+                       call("write", path="note.txt", content="approved"),
+                       call("ask_user", questions=[{"question": "Which wording should the note use?",
+                                                    "options": [{"label": "Short wording"}, {"label": "Long wording"}]}]),
+                       "Desktop fixture finished."])
         env = model_fixture_env()
         env.update(HOME=str(root), XDG_DATA_HOME=str(root / "data"), ACCESSKIT_UNIX_ALWAYS_ON="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -132,7 +165,7 @@ def main():
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop prompt, denied and approved file writes, orderly shutdown and terminal resume passed.")
+    print("Desktop prompt, file permissions, agent question, rename, orderly shutdown and terminal resume passed.")
 
 
 if __name__ == "__main__":

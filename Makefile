@@ -125,4 +125,4 @@ uninstall:
 # Native Linux rendering, accessibility and keyboard/mouse input on a private display.
 .PHONY: gui-check
 gui-check: gui
-	xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- /usr/bin/python3 scripts/check-desktop.py
+	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- /usr/bin/python3 scripts/check-desktop.py
