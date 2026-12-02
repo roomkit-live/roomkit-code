@@ -31,8 +31,8 @@ async fn a_failed_cleanup_leaves_the_conversation_available_for_retry() {
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
     let room = &app.view.room;
-    let attachments =
-        crate::storage::project_directory(state.path(), project.path()).join("attachments");
+    let attachments = crate::storage::project_directory(&settings.state_dir, &settings.workspace)
+        .join("attachments");
     std::fs::create_dir_all(&attachments).unwrap();
     let invalid_directory = attachments.join(crate::digest::sha256_hex(room.as_str()));
     std::fs::write(&invalid_directory, b"keep").unwrap();
@@ -98,7 +98,7 @@ async fn a_new_named_room_clears_orphaned_files_from_an_earlier_release() {
     let mock = Mock::start(vec![]).await;
     let mut settings = settings(project.path(), state.path(), &mock.base_url);
     settings.context_window = Some(200_000);
-    let history = crate::storage::project_directory(state.path(), project.path());
+    let history = crate::storage::project_directory(&settings.state_dir, &settings.workspace);
     let name = crate::digest::sha256_hex("main");
     let compactions = history.join("compactions");
     let attachments = history.join("attachments").join(&name);
