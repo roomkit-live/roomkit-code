@@ -69,6 +69,39 @@ def verify_permission_ink(node):
     assert float(contrast) > 0.45, f"Permission arguments are unreadable (pixel range {contrast})"
 
 
+def choose_mode(find):
+    button = Atspi.Role.PUSH_BUTTON
+    click(find("Mode · Ask", button))
+    find("Interaction mode", Atspi.Role.LABEL)
+    xdo("key", "Escape")
+    click(find("Mode · Ask", button))
+    click(find("Plan", button))
+    click(find("Mode · Plan", button))
+    click(find("Ask", button))
+    find("Mode · Ask", button)
+
+
+def edit_connection(find):
+    button = Atspi.Role.PUSH_BUTTON
+    click(find("Providers", button))
+    click(find("Filter choices"))
+    xdo("type", "absent fixture provider")
+    find("No matching choices.")
+    xdo("key", "ctrl+a")
+    xdo("type", "Imported connection")
+    click(find("Imported connection", button))
+    click(find("Edit connection", button))
+    click(find("Provider type * · OpenAI-compatible", button))
+    click(find("Anthropic", button))
+    click(find("Provider type * · Anthropic", button))
+    click(find("OpenAI-compatible", button))
+    name = find("Name *", Atspi.Role.ENTRY)
+    click(name)
+    xdo("key", "ctrl+a")
+    xdo("type", "Desktop connection")
+    click(find("Save", button))
+
+
 def desktop(binary, args, env, project, model):
     with subprocess.Popen([binary, "--gui", *args], stdin=subprocess.DEVNULL, env=env) as process:
         def find(name, role=None):
@@ -85,7 +118,12 @@ def desktop(binary, args, env, project, model):
                                             (Atspi.Role.TEXT, Atspi.Role.ENTRY, Atspi.Role.PARAGRAPH)), None), "message editor", process)
             click(editor)
             xdo("type", "Write the note.")
-            xdo("key", "Return")
+            choose_mode(find)
+            edit_connection(find)
+            click(find("Send", Atspi.Role.PUSH_BUTTON))
+            connection_file = project.parent / "state" / "connections.json"
+            assert any(p["label"] == "Desktop connection" for p in
+                       json.loads(connection_file.read_text())["profiles"].values())
             for expected, decision in [("denied.txt", "Deny"), ("note.txt", "Allow")]:
                 find(f"write · {expected}")
                 button = find(decision, Atspi.Role.PUSH_BUTTON)
@@ -103,9 +141,18 @@ def desktop(binary, args, env, project, model):
             assert "Short wording" in json.dumps(model.tool_results())
             assert (project / "note.txt").read_text() == "approved"
             assert not (project / "denied.txt").exists()
-            click(find("Commands", Atspi.Role.PUSH_BUTTON))
-            click(find("Find a command"))
+            xdo("windowsize", windows[0], "620", "600")
+            def compact_commands():
+                node = control("Commands", Atspi.Role.PUSH_BUTTON)
+                if node and 0 < node.get_extents(Atspi.CoordType.SCREEN).width < 60:
+                    return node
+            click(wait_for(compact_commands, "compact navigation rail", process))
+            search = find("Find a command")
+            click(search)
             xdo("type", "rename")
+            # Filtering removes off-screen rows from the previous accessibility tree.
+            wait_for(lambda: control("/update", Atspi.Role.PUSH_BUTTON) is None,
+                     "filtered command list", process)
             click(find("/rename", Atspi.Role.PUSH_BUTTON))
             editor = find("Message")
             click(editor)
@@ -165,7 +212,7 @@ def main():
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop prompt, file permissions, agent question, rename, orderly shutdown and terminal resume passed.")
+    print("Desktop navigation, provider form, draft submission, permissions, question, rename and terminal resume passed.")
 
 
 if __name__ == "__main__":
