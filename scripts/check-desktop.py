@@ -1,11 +1,14 @@
 """Drive the real desktop window on an isolated X display, then resume in a PTY."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import pty
 import select
 import struct
+import sqlite3
+import threading
 import subprocess
 import sys
 import tempfile
@@ -123,11 +126,76 @@ def search_history(find, query):
     xdo("type", query)
 
 
+def composer_settings(find):
+    button = Atspi.Role.PUSH_BUTTON
+    click(find("Model · fixture", button))
+    click(find("fixture-next", button))
+    find("Model · fixture-next", button)
+    click(find("Effort · default", button))
+    click(find("high", button))
+    find("Effort · high", button)
+
+
+def filtered_delete_button(find, process, query, label):
+    search_history(find, query)
+
+    def only_match():
+        rows = [node for node in descendants(Atspi.get_desktop(0))
+                if node.get_role() == Atspi.Role.PUSH_BUTTON and node.get_name().startswith("Delete ")]
+        if len(rows) == 1 and rows[0].get_name() == f"Delete {label}":
+            return rows[0]
+
+    return wait_for(only_match, f"filtered row for {label}", process)
+
+
+def verify_deletion(find, process, project):
+    button = Atspi.Role.PUSH_BUTTON
+    database, = (project.parent / "state").rglob("history.sqlite3")
+    locked = "history-2"
+    lease_name = hashlib.sha256(locked.encode()).hexdigest() + ".lock"
+
+    compare = filtered_delete_button(find, process, locked, "Compare renderer options.")
+    with (database.parent / "session-locks" / lease_name).open("a") as lease:
+        fcntl.flock(lease, fcntl.LOCK_EX)
+        click(compare)
+        find("open in another RoomKit Code instance", Atspi.Role.LABEL)
+    click(find("Delete Compare renderer options.", button))
+    click(find("Delete permanently", button))
+    wait_for(lambda: control("Compare renderer options.", button) is None, "inactive row removed", process)
+    target = "Update the setup guide."
+    click(filtered_delete_button(find, process, "history-1", target))
+    find("Delete conversation?")
+    click(find("Cancel", button))
+    click(find(target, button))
+    find("The earlier design is ready.", Atspi.Role.LABEL)
+    click(find(f"Delete {target}", button))
+    click(find("Delete permanently", button))
+    find("Start a conversation", Atspi.Role.LABEL)
+    wait_for(lambda: control("Delete permanently", button) is None and control(target, button) is None,
+             "deleted conversation leaves the history", process)
+    with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as db:
+        for query in ["SELECT count(*) FROM rooms WHERE id IN (?, ?)",
+                      "SELECT count(*) FROM events WHERE room_id IN (?, ?)"]:
+            assert db.execute(query, ("history-1", locked)).fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM events WHERE room_id='desktop-check'").fetchone()[0] > 0
+        draft, = db.execute("SELECT id FROM rooms WHERE id LIKE 'session-%'").fetchone()
+        click(filtered_delete_button(find, process, draft, "New session"))
+        # Exercise the accessible button action as well as the pointer path above.
+        assert find("Delete permanently", button).do_action(0)
+        wait_for(lambda: db.execute("SELECT 1 FROM rooms WHERE id = ?", (draft,)).fetchone() is None,
+                 "deletion of the current empty draft", process)
+        assert db.execute("SELECT count(*) FROM rooms WHERE id LIKE 'session-%'").fetchone() == (1,)
+    search_history(find, "desktop-check")
+    click(find("Write the note.", button))
+    find("Desktop fixture finished.", Atspi.Role.LABEL)
+
+
 def verify_history(find, process, model):
     button = Atspi.Role.PUSH_BUTTON
     editor = find("Message", Atspi.Role.ENTRY)
     click(editor)
     xdo("type", "Keep this draft")
+    check_history_positions(find)
     check_history_scroll(find, process)
     search_history(find, "no such conversation")
     find("No matching conversations.")
@@ -148,6 +216,20 @@ def verify_history(find, process, model):
     click(find("Send", button))
     find("The original draft is restored.", Atspi.Role.LABEL)
     assert find("Keep this draft", Atspi.Role.LABEL).get_name() == "Keep this draft"
+
+
+def check_history_positions(find):
+    button = Atspi.Role.PUSH_BUTTON
+    labels = ["Review menu labels.", "Check the window layout.", "Document the keyboard shortcuts."]
+    def positions():
+        return [find(label, button).get_extents(Atspi.CoordType.SCREEN).y for label in labels]
+    before = positions()
+    click(find(labels[1], button))
+    find("The earlier design is ready.", Atspi.Role.LABEL)
+    assert positions() == before, "Selecting a conversation moved the visible history rows"
+    click(find("Write the note.", button))
+    find("Desktop fixture finished.", Atspi.Role.LABEL)
+    assert positions() == before
 
 
 def check_history_scroll(find, process):
@@ -182,7 +264,18 @@ def desktop(binary, args, env, project, model):
             xdo("type", "Write the note.")
             choose_mode(find)
             edit_connection(find)
+            composer_settings(find)
+            release = threading.Event()
+            reply = model.replies[0]
+            def held_reply():
+                release.wait(40)
+                return reply
+            model.replies[0] = held_reply
             click(find("Send", Atspi.Role.PUSH_BUTTON))
+            try:
+                find("Working…")
+            finally:
+                release.set()
             connection_file = project.parent / "state" / "connections.json"
             assert any(p["label"] == "Desktop connection" for p in
                        json.loads(connection_file.read_text())["profiles"].values())
@@ -198,8 +291,11 @@ def desktop(binary, args, env, project, model):
             click(find("Short wording", Atspi.Role.PUSH_BUTTON))
             click(find("Answer", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.")
+            wait_for(lambda: control("Working…") is None, "idle after the reply", process)
             assert model.said("Write the note.")
             assert len(model.requests) == 4
+            assert model.requests[0]["model"] == "fixture-next"
+            assert model.requests[0]["reasoning_effort"] == "high"
             assert "Short wording" in json.dumps(model.tool_results())
             assert (project / "note.txt").read_text() == "approved"
             assert not (project / "denied.txt").exists()
@@ -209,6 +305,7 @@ def desktop(binary, args, env, project, model):
             find("I call write", Atspi.Role.LABEL)
             click(find("write · completed", Atspi.Role.PUSH_BUTTON))
             verify_history(find, process, model)
+            verify_deletion(find, process, project)
             xdo("windowsize", windows[0], "620", "600")
             def compact_commands():
                 node = control("Commands", Atspi.Role.PUSH_BUTTON)
@@ -278,7 +375,7 @@ def main():
                        call("write", path="note.txt", content="approved"),
                        call("ask_user", questions=[{"question": "Which wording should the note use?",
                                                     "options": [{"label": "Short wording"}, {"label": "Long wording"}]}]),
-                       "Desktop fixture finished."])
+                       "Desktop fixture finished."], models=["fixture", "fixture-next"])
         env = model_fixture_env()
         env.update(HOME=str(root), XDG_DATA_HOME=str(root / "data"), ACCESSKIT_UNIX_ALWAYS_ON="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -291,7 +388,7 @@ def main():
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop history search, switching, draft restoration, tool disclosure, provider form, permissions, question, rename and terminal resume passed.")
+    print("Desktop history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions and terminal resume passed.")
 
 
 if __name__ == "__main__":

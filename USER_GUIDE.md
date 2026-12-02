@@ -340,7 +340,8 @@ draft when available. Use **/resume** to list earlier nonempty
 sessions for this project, filter by their name, first message, date or identifier,
 then press Enter to continue one. Escape cancels without switching. **/new**
 starts another conversation without leaving the application, or keeps the
-current draft if it is already empty. These commands
+current draft if it is already empty. **/new fresh** also opens a new conversation
+from an empty draft. These commands
 are local navigation and never call the model; wait for an active response to
 finish before switching.
 

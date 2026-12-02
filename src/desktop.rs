@@ -1,6 +1,8 @@
 //! Optional native view entry points. Reads of the project catalogue never occupy
 //! the engine's command channel, which also carries live permission decisions.
 
+mod removal;
+
 use crate::application::Application;
 use roomkit_tui::{Client, SessionObserver, protocol::Choice};
 use std::{
@@ -23,10 +25,19 @@ pub type HistoryLoader = Box<dyn Fn(&str) -> mpsc::Receiver<Result<Vec<Choice>, 
 pub type DesktopHistoryView =
     fn(Client, SessionObserver, ToolPresentations, HistoryLoader) -> io::Result<()>;
 
+/// Explicit confirmation and the result of a single project-scoped deletion.
+pub type RemovalTicket = (Box<dyn FnOnce() + Send>, mpsc::Receiver<Result<(), String>>);
+/// Prepare a deletion. Dropping the confirmation cancels it.
+pub type HistoryRemoval = Box<dyn Fn(&str) -> RemovalTicket + Send>;
+/// Native frontend with a searchable and editable conversation catalogue.
+pub type DesktopWorkspaceView =
+    fn(Client, SessionObserver, ToolPresentations, HistoryLoader, HistoryRemoval) -> io::Result<()>;
+
 #[derive(Clone, Copy)]
 pub(crate) enum Desktop {
     View(DesktopView),
     History(DesktopHistoryView),
+    Workspace(DesktopWorkspaceView),
 }
 
 impl Desktop {
@@ -39,6 +50,16 @@ impl Desktop {
     ) -> io::Result<()> {
         let tools = crate::tool_views::desktop(workspace);
         match self {
+            Self::Workspace(view) => {
+                let removal = removal::for_app(app, workspace, observer.clone());
+                view(
+                    client,
+                    observer,
+                    tools,
+                    history_loader(app, workspace),
+                    removal,
+                )
+            }
             Self::View(view) => view(client, observer, tools),
             Self::History(view) => view(client, observer, tools, history_loader(app, workspace)),
         }

@@ -50,6 +50,14 @@ impl Titles {
         }
     }
 
+    pub(crate) fn generating(&self, room: &RoomId) -> bool {
+        lock(&self.queued).contains_key(room)
+    }
+
+    pub(crate) fn forget(&self, room: &RoomId) {
+        lock(&self.known).remove(room);
+    }
+
     pub fn event(&self, room: &RoomId) -> Option<Event> {
         lock(&self.known).get(room).map(|name| Event::TitleChanged {
             conversation: room.as_str().into(),

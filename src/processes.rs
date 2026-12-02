@@ -35,6 +35,16 @@ impl Processes {
         })
     }
 
+    pub(crate) async fn running_in(&self, room: &str) -> bool {
+        self.manager.observe().await.iter().any(|p| {
+            p.status.state == ProcessState::Running
+                && p.owner
+                    .as_deref()
+                    .and_then(|owner| serde_json::from_str::<(String, String)>(owner).ok())
+                    .is_some_and(|(id, _)| id == room)
+        })
+    }
+
     pub fn sidebar(&self) -> SidebarSection {
         self.sidebar.borrow().1.clone()
     }

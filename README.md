@@ -118,7 +118,11 @@ make gui
 The left sidebar shows the current conversation and up to 200 recent project
 conversations. Search by title, session ID or message preview. In a narrow
 window, open **Conversations** to see the same list. Text drafts stay with
-their conversation while the window is open.
+their conversation while the window is open. Selecting a conversation preserves
+the list order and filter. The trash button asks for confirmation before permanently
+deleting its local message history. Deleting the displayed conversation opens a
+new draft. Use **Model** and **Effort** below the editor to change the settings
+for this conversation.
 
 The window runs the engine in the same process. Close it and run the same
 command without `--gui` in a terminal to resume the conversation. Use the same

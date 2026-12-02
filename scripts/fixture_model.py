@@ -15,7 +15,7 @@ def call(name, text=None, **args):
 class Model:
     """One model reply per request, in order; every request is kept."""
 
-    def __init__(self, replies):
+    def __init__(self, replies, *, models=None):
         self.replies, self.requests = replies, []
         model = self
 
@@ -23,10 +23,23 @@ class Model:
             def log_message(self, *args):
                 pass
 
+            def do_GET(self):
+                if models is None or self.path != "/v1/models":
+                    self.send_error(404)
+                    return
+                data = json.dumps({"data": [{"id": name} for name in models]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
             def do_POST(self):
                 model.requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
                 index = len(model.requests) - 1
                 reply = model.replies[min(index, len(model.replies) - 1)]
+                if callable(reply):
+                    reply = reply()
                 deltas = []
                 if isinstance(reply, tuple):
                     name, args, *text = reply

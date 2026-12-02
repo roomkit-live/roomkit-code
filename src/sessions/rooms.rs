@@ -44,8 +44,9 @@ impl Sessions {
         arguments: &str,
         operation: &str,
     ) -> std::result::Result<CommandResult, String> {
-        if !arguments.is_empty() {
-            return Err("Use /new without arguments".into());
+        let fresh = arguments == "fresh";
+        if !arguments.is_empty() && !fresh {
+            return Err("Use /new or /new fresh".into());
         }
         let identity = serde_json::to_vec(&(current.room.as_str(), operation))
             .map_err(|_| "Invalid operation identity".to_string())?;
@@ -54,9 +55,10 @@ impl Sessions {
         if self.kept_draft(&current.room, &draft_key).await? {
             return Ok(self.switched(current.clone(), current.room).await);
         }
-        if empty(&self.kit, &current.room)
-            .await
-            .map_err(|_| "Could not inspect the current session".to_string())?
+        if !fresh
+            && empty(&self.kit, &current.room)
+                .await
+                .map_err(|_| "Could not inspect the current session".to_string())?
         {
             // Remember a no-op too: a delayed retry after the first
             // message must not unexpectedly create another session.

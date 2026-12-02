@@ -24,7 +24,7 @@ use roomkit::model::{RoomEvent, RoomId};
 use roomkit::{RoomKit, WeakRoomKit};
 use roomkit_providers_sqlite::SqliteStore;
 use roomkit_tui::protocol::{ActorId, Event, Item, Message};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::watch;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -105,11 +105,16 @@ pub(crate) struct Messages {
     network: OnceLock<network::Network>,
     /// Set when the session group asked for could not be joined at launch.
     network_unavailable: std::sync::atomic::AtomicBool,
-    listening: Mutex<HashSet<RoomId>>,
+    listening: Mutex<HashMap<RoomId, Listener>>,
     recent: Mutex<HashMap<RoomId, VecDeque<Item>>>,
     changes: watch::Sender<u64>,
     stop: CancellationToken,
     workers: TaskTracker,
+}
+
+struct Listener {
+    stop: CancellationToken,
+    done: tokio::sync::oneshot::Receiver<()>,
 }
 
 impl Messages {
@@ -228,28 +233,56 @@ impl Messages {
         let Some(kit) = self.kit() else {
             return;
         };
-        if self.stop.is_cancelled() || !lock(&self.listening).insert(room.clone()) {
+        let mut listeners = lock(&self.listening);
+        if self.stop.is_cancelled() || listeners.contains_key(room) {
             return;
         }
         let lease = match leases.listen(room.as_str()) {
             Ok(lease) => lease,
             Err(error) => {
-                lock(&self.listening).remove(room);
                 let error = error.to_string();
                 let fields = serde_json::json!({});
                 diagnostics.record("session_listener_unavailable", fields, Some(&error));
                 return;
             }
         };
+        let stop = self.stop.child_token();
+        let (finished, done) = tokio::sync::oneshot::channel();
+        listeners.insert(
+            room.clone(),
+            Listener {
+                stop: stop.clone(),
+                done,
+            },
+        );
         let this = self.clone();
         let room = room.clone();
         self.workers.spawn(async move {
-            let _lease = lease;
             tokio::select! {
-                () = this.stop.cancelled() => (),
+                () = stop.cancelled() => (),
                 () = this.receive(&kit, &room, &diagnostics) => (),
             }
+            drop(lease);
+            let _ = finished.send(());
         });
+    }
+
+    pub(crate) fn is_group_endpoint(&self, room: &RoomId) -> bool {
+        self.network.get().is_some_and(|net| net.room == *room)
+    }
+
+    pub(crate) async fn suspend_inbox(&self, room: &RoomId) -> bool {
+        let listener = lock(&self.listening).remove(room);
+        let Some(listener) = listener else {
+            return false;
+        };
+        listener.stop.cancel();
+        let _ = listener.done.await;
+        true
+    }
+
+    pub(crate) fn forget_inbox(&self, room: &RoomId) {
+        lock(&self.recent).remove(room);
     }
 
     pub(crate) async fn close(&self) {

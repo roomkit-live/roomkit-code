@@ -113,7 +113,7 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             "Message another open project session",
             "[session] [text]",
         ),
-        ("new", "Start a new conversation in this project", ""),
+        ("new", "Start a new conversation in this project", "[fresh]"),
         ("rename", "Name this conversation", "<name>"),
         (
             "resume",

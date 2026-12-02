@@ -63,7 +63,7 @@ async fn the_router_refuses_what_no_command_owns() {
     );
     assert_eq!(
         refusal(&app, &router, invoke("new", "now")).await,
-        "Use /new without arguments"
+        "Use /new or /new fresh"
     );
     assert_eq!(
         refusal(&app, &router, invoke("resume", "../other")).await,

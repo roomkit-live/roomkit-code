@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop history keeps its order, search and scroll position when selecting a conversation. A trash button asks for confirmation before permanently deleting the selected conversation’s local history. The composer offers model and reasoning effort selectors and shows when the agent is working.
+
 - The source-built desktop edition opens a native window with `--gui`. It shares sessions, commands, tool presentations and permission decisions with the terminal. Build it with `make gui`. The native window uses the RoomKit logo and colors and provides direct navigation to sessions, agents and providers. Searchable menus and forms keep their actions visible while scrolling. The left sidebar lists recent project conversations with search and independent scrolling. Your messages appear in boxes, agent replies flow directly in the transcript, and tool rows show their status and expand to reveal output.
 
 - Built on RoomKit Rust 5a91d0e2 with roomkit-providers bb1cfd6, roomkit-tools 0ae0386 and roomkit-tui a9b0e0d. An MCP server that speaks MCP 2026-07-28 is reached in that revision: the connection asks it `server/discover` first, and reaches any other server through the `initialize` handshake as before. A server that leaves that question unanswered is reached 10 seconds later, within its connection timeout. A local skill whose `allowed_tools` or `requires` holds an unquoted name followed by a colon and a space (`- issue_refund: money`) is refused, where it restricted a tool of that whole name and left `issue_refund` open: quote such a name.
