@@ -142,7 +142,7 @@ impl Application {
     }
 
     /// The router of the terminal's commands on this application.
-    fn router(&self, workspace: &std::path::Path) -> crate::sessions::Sessions {
+    pub(crate) fn router(&self, workspace: &std::path::Path) -> crate::sessions::Sessions {
         crate::sessions::Sessions {
             kit: self.kit.clone(),
             workspace: workspace.to_path_buf(),

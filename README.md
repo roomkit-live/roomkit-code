@@ -115,6 +115,11 @@ make gui
 ./desktop/target/debug/roomkit-code --gui /path/to/project --session my-work
 ```
 
+The left sidebar shows the current conversation and up to 200 recent project
+conversations. Search by title, session ID or message preview. In a narrow
+window, open **Conversations** to see the same list. Text drafts stay with
+their conversation while the window is open.
+
 The window runs the engine in the same process. Close it and run the same
 command without `--gui` in a terminal to resume the conversation. Use the same
 workspace and `--state-dir` if you supplied one. The terminal-only distribution

@@ -127,10 +127,7 @@ impl Sessions {
         &self,
         current: &SessionConfig,
     ) -> std::result::Result<CommandResult, String> {
-        let choices = self
-            .choices(current)
-            .await
-            .map_err(|_| "Could not list this project's sessions".to_string())?;
+        let choices = self.history_choices(current).await?;
         let title = if choices.len() == LISTED {
             format!("Resume session · latest {LISTED}")
         } else {
@@ -208,6 +205,16 @@ impl Sessions {
             .map_err(|_| "Cannot retain session ownership".to_string())?;
         self.services.hooks.note_source(room.as_str(), "resume");
         Ok(self.switched(next, room).await)
+    }
+
+    /// The same project-scoped catalogue for the resume picker and the desktop rail.
+    pub(crate) async fn history_choices(
+        &self,
+        current: &SessionConfig,
+    ) -> std::result::Result<Vec<Choice>, String> {
+        self.choices(current)
+            .await
+            .map_err(|_| "Could not list this project's sessions".to_string())
     }
 
     /// The other active sessions this view can read, newest first.

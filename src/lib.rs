@@ -10,6 +10,7 @@ mod command_env;
 mod compaction;
 mod config;
 mod delegation;
+mod desktop;
 mod diagnostics;
 mod digest;
 mod docs;
@@ -51,17 +52,20 @@ use std::{error::Error, io::IsTerminal, process::ExitCode};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
-/// Application-owned presentations shared by the terminal and native views.
-pub type ToolPresentations =
-    std::collections::BTreeMap<&'static str, Box<dyn roomkit_tui::render::ToolRenderer>>;
-
-/// Native frontend entry point. It runs on the main thread and returns when its window closes.
-pub type DesktopView =
-    fn(roomkit_tui::Client, roomkit_tui::SessionObserver, ToolPresentations) -> std::io::Result<()>;
+pub use desktop::{DesktopHistoryView, DesktopView, HistoryLoader, ToolPresentations};
 
 /// Run RoomKit Code with its regular command line and an optional desktop frontend.
+pub fn run(desktop: Option<DesktopView>) -> ExitCode {
+    run_frontend(desktop.map(desktop::Desktop::View))
+}
+
+/// Run the normal CLI with a native frontend that can browse project conversations.
+pub fn run_with_history(desktop: DesktopHistoryView) -> ExitCode {
+    run_frontend(Some(desktop::Desktop::History(desktop)))
+}
+
 #[tokio::main]
-pub async fn run(desktop: Option<DesktopView>) -> ExitCode {
+async fn run_frontend(desktop: Option<desktop::Desktop>) -> ExitCode {
     match launch(desktop).await {
         Ok(code) => code,
         Err(error) => {
@@ -71,7 +75,7 @@ pub async fn run(desktop: Option<DesktopView>) -> ExitCode {
     }
 }
 
-async fn launch(desktop: Option<DesktopView>) -> Result<ExitCode> {
+async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     let cli = config::Cli::parse();
     if updates::cli(&cli).await? {
         return Ok(ExitCode::SUCCESS);

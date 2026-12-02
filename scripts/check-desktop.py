@@ -102,6 +102,68 @@ def edit_connection(find):
     click(find("Save", button))
 
 
+def seed_history(binary, args, env, model):
+    model.replies.insert(0, "The earlier design is ready.")
+    seed = args.copy()
+    prompts = ["Review the sidebar design.", "Update the setup guide.", "Compare renderer options.",
+               "Trace a slow build.", "Review release notes.", "Simplify the settings form.",
+               "Document the keyboard shortcuts.", "Check the window layout.", "Review menu labels."]
+    for index, prompt in enumerate(prompts):
+        seed[seed.index("--session") + 1] = "design-notes" if index == 0 else f"history-{index}"
+        result = subprocess.run([binary, *seed, "--prompt", prompt], env=env,
+                                check=True, capture_output=True, text=True, timeout=30)
+        assert "The earlier design is ready." in result.stdout
+        model.requests.clear()
+    model.replies.pop(0)
+
+
+def search_history(find, query):
+    click(find("Search conversations", Atspi.Role.ENTRY))
+    xdo("key", "ctrl+a")
+    xdo("type", query)
+
+
+def verify_history(find, process, model):
+    button = Atspi.Role.PUSH_BUTTON
+    editor = find("Message", Atspi.Role.ENTRY)
+    click(editor)
+    xdo("type", "Keep this draft")
+    check_history_scroll(find, process)
+    search_history(find, "no such conversation")
+    find("No matching conversations.")
+    search_history(find, "design-notes")
+    prior = find("Review the sidebar design.", button)
+    click(prior)
+    find("The earlier design is ready.", Atspi.Role.LABEL)
+    other = find("Message", Atspi.Role.ENTRY)
+    click(other)
+    xdo("type", "Draft for design notes")
+    model.replies.extend(["The sidebar draft is separate.", "The original draft is restored."])
+    click(find("Send", button))
+    find("The sidebar draft is separate.", Atspi.Role.LABEL)
+    assert find("Draft for design notes", Atspi.Role.LABEL).get_name() == "Draft for design notes"
+    search_history(find, "write the NOTE")
+    click(find("Write the note.", button))
+    find("Desktop fixture finished.", Atspi.Role.LABEL)
+    click(find("Send", button))
+    find("The original draft is restored.", Atspi.Role.LABEL)
+    assert find("Keep this draft", Atspi.Role.LABEL).get_name() == "Keep this draft"
+
+
+def check_history_scroll(find, process):
+    button = Atspi.Role.PUSH_BUTTON
+    search = find("Search conversations", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN)
+    top = find("Review menu labels.", button).get_extents(Atspi.CoordType.SCREEN)
+    # Scroll changes the rows below the pointer while the search field stays pinned.
+    crop = f"{top.width}x{top.height}+{top.x}+{top.y + 2 * top.height}"
+    def rows_on_screen():
+        return subprocess.check_output(["import", "-window", "root", "-crop", crop, "rgb:-"])
+    before = rows_on_screen()
+    xdo("mousemove", str(top.x + 20), str(top.y + top.height // 2), "click", "--repeat", "6", "5")
+    wait_for(lambda: rows_on_screen() != before, "sidebar wheel scroll", process)
+    assert find("Search conversations", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN).y == search.y
+
+
 def desktop(binary, args, env, project, model):
     with subprocess.Popen([binary, "--gui", *args], stdin=subprocess.DEVNULL, env=env) as process:
         def find(name, role=None):
@@ -141,12 +203,22 @@ def desktop(binary, args, env, project, model):
             assert "Short wording" in json.dumps(model.tool_results())
             assert (project / "note.txt").read_text() == "approved"
             assert not (project / "denied.txt").exists()
+            approved = find("write · completed", Atspi.Role.PUSH_BUTTON)
+            assert control("I call write", Atspi.Role.LABEL) is None
+            click(approved)
+            find("I call write", Atspi.Role.LABEL)
+            click(find("write · completed", Atspi.Role.PUSH_BUTTON))
+            verify_history(find, process, model)
             xdo("windowsize", windows[0], "620", "600")
             def compact_commands():
                 node = control("Commands", Atspi.Role.PUSH_BUTTON)
                 if node and 0 < node.get_extents(Atspi.CoordType.SCREEN).width < 60:
                     return node
             click(wait_for(compact_commands, "compact navigation rail", process))
+            click(find("Conversations", Atspi.Role.PUSH_BUTTON))
+            search_history(find, "sidebar design")
+            find("Review the sidebar design.", Atspi.Role.PUSH_BUTTON)
+            click(find("Commands", Atspi.Role.PUSH_BUTTON))
             search = find("Find a command")
             click(search)
             xdo("type", "rename")
@@ -160,6 +232,12 @@ def desktop(binary, args, env, project, model):
             xdo("type", "Desktop review")
             xdo("key", "Return")
             find("Desktop review", Atspi.Role.LABEL)
+            click(find("New conversation", Atspi.Role.PUSH_BUTTON))
+            find("Start a conversation", Atspi.Role.LABEL)
+            click(find("Conversations", Atspi.Role.PUSH_BUTTON))
+            search_history(find, "desktop review")
+            click(find("Desktop review", Atspi.Role.PUSH_BUTTON))
+            find("Desktop fixture finished.", Atspi.Role.LABEL)
             process.terminate()
             assert process.wait(timeout=15) == 143, "The host must finish closing after Rune returns"
         finally:
@@ -208,11 +286,12 @@ def main():
                 "--base-url", model.url, "--model", "fixture", "--no-update-check", "--no-auto-title",
                 "--mode", "ask", "--no-herdr"]
         try:
+            seed_history(binary, args, env, model)
             desktop(binary, args, env, project, model)
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop navigation, provider form, draft submission, permissions, question, rename and terminal resume passed.")
+    print("Desktop history search, switching, draft restoration, tool disclosure, provider form, permissions, question, rename and terminal resume passed.")
 
 
 if __name__ == "__main__":

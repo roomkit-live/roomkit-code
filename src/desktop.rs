@@ -1,0 +1,66 @@
+//! Optional native view entry points. Reads of the project catalogue never occupy
+//! the engine's command channel, which also carries live permission decisions.
+
+use crate::application::Application;
+use roomkit_tui::{Client, SessionObserver, protocol::Choice};
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, mpsc},
+};
+
+/// Application-owned presentations shared by the terminal and native views.
+pub type ToolPresentations =
+    std::collections::BTreeMap<&'static str, Box<dyn roomkit_tui::render::ToolRenderer>>;
+
+/// Native frontend entry point, called on the main thread.
+pub type DesktopView = fn(Client, SessionObserver, ToolPresentations) -> io::Result<()>;
+
+/// Starts a read of the project's resumable conversations, excluding the displayed room.
+pub type HistoryLoader = Box<dyn Fn(&str) -> mpsc::Receiver<Result<Vec<Choice>, String>> + Send>;
+
+/// Native frontend that also displays the project's conversation catalogue.
+pub type DesktopHistoryView =
+    fn(Client, SessionObserver, ToolPresentations, HistoryLoader) -> io::Result<()>;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Desktop {
+    View(DesktopView),
+    History(DesktopHistoryView),
+}
+
+impl Desktop {
+    pub fn show(
+        self,
+        app: &Application,
+        workspace: &Path,
+        client: Client,
+        observer: SessionObserver,
+    ) -> io::Result<()> {
+        let tools = crate::tool_views::desktop(workspace);
+        match self {
+            Self::View(view) => view(client, observer, tools),
+            Self::History(view) => view(client, observer, tools, history_loader(app, workspace)),
+        }
+    }
+}
+
+fn history_loader(app: &Application, workspace: &Path) -> HistoryLoader {
+    let sessions = Arc::new(app.router(workspace));
+    let scope = app.view.clone();
+    let runtime = tokio::runtime::Handle::current();
+    Box::new(move |room| {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let mut current = scope.clone();
+        let Ok(room) = roomkit::model::RoomId::new(room) else {
+            let _ = tx.send(Err("Invalid conversation identity".into()));
+            return rx;
+        };
+        current.room = room;
+        let sessions = sessions.clone();
+        runtime.spawn(async move {
+            let _ = tx.send(sessions.history_choices(&current).await);
+        });
+        rx
+    })
+}

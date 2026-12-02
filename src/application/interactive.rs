@@ -14,7 +14,7 @@ const HANGUP_FOLLOWS: std::time::Duration = std::time::Duration::from_millis(500
 
 pub(crate) async fn run(
     settings: Settings,
-    desktop: Option<crate::DesktopView>,
+    desktop: Option<crate::desktop::Desktop>,
 ) -> Result<std::process::ExitCode> {
     // Listen first: a signal while the application opens still closes what
     // it opened.
@@ -48,6 +48,7 @@ pub(crate) async fn run(
         app.profiles.resources.processes.clone(),
     );
     let returned = show_view(
+        &app,
         desktop,
         client,
         observer.clone(),
@@ -102,7 +103,8 @@ pub(crate) async fn run(
 /// Native window systems run on the process main thread. Tokio's workers keep the
 /// engine and signal listeners alive while that thread owns the window loop.
 async fn show_view(
-    desktop: Option<crate::DesktopView>,
+    app: &Application,
+    desktop: Option<crate::desktop::Desktop>,
     client: roomkit_tui::Client,
     observer: roomkit_tui::SessionObserver,
     settings: Settings,
@@ -116,11 +118,7 @@ async fn show_view(
             listener.wait().await;
             host.abort();
         });
-        let returned = view(
-            client,
-            observer,
-            crate::tool_views::desktop(&settings.workspace),
-        );
+        let returned = view.show(app, &settings.workspace, client, observer);
         shutdown.abort();
         return Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)));
     }
