@@ -24,6 +24,25 @@ from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
 
 
+def inspect_welcome(find):
+    label = Atspi.Role.LABEL
+    button = Atspi.Role.PUSH_BUTTON
+    heading = find("RoomKit Code · Start a conversation", label)
+    version = find(" · /update", label)
+    assert version.get_name().startswith("v")
+    wordmarks = [node.get_extents(Atspi.CoordType.SCREEN) for node in descendants(Atspi.get_desktop(0))
+                 if node.get_role() == Atspi.Role.IMAGE and node.get_name() == "RoomKit"]
+    logo = max(wordmarks, key=lambda box: box.width)
+    title = heading.get_extents(Atspi.CoordType.SCREEN)
+    editor = find("Message", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN)
+    mode = find("Mode ·", button).get_extents(Atspi.CoordType.SCREEN)
+    assert logo.width >= 180 and logo.y + logo.height <= title.y < editor.y < mode.y
+    assert abs((logo.x + logo.width / 2) - (title.x + title.width / 2)) <= 3
+    find("Agent ·", button)
+    find("Model ·", button)
+    find("Effort ·", button)
+
+
 def verify_permission_ink(node):
     # Accessibility can expose the entire argument string even if the renderer paints it white.
     box = node.get_extents(Atspi.CoordType.SCREEN)
@@ -201,6 +220,7 @@ def desktop(binary, args, env, project, model):
             editor = wait_for(lambda: next((node for node in descendants(Atspi.get_desktop(0))
                                             if node.get_name() == "Message" and node.get_role() in
                                             (Atspi.Role.TEXT, Atspi.Role.ENTRY, Atspi.Role.PARAGRAPH)), None), "message editor", process)
+            inspect_welcome(find)
             click(editor)
             xdo("type", "Write the note.")
             choose_mode(find)
@@ -224,6 +244,7 @@ def desktop(binary, args, env, project, model):
                        json.loads(connection_file.read_text())["profiles"].values())
             for expected, decision in [("denied.txt", "Deny"), ("note.txt", "Allow")]:
                 find(f"write · {expected}")
+                click(find("Agents", Atspi.Role.PUSH_BUTTON))
                 button = find(decision, Atspi.Role.PUSH_BUTTON)
                 time.sleep(0.65)  # The same arming delay as the terminal.
                 verify_permission_ink(find("Proposed workspace change", Atspi.Role.LABEL))
@@ -234,6 +255,7 @@ def desktop(binary, args, env, project, model):
             click(find("Short wording", Atspi.Role.PUSH_BUTTON))
             click(find("Answer", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.")
+            assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None
             wait_for(lambda: control("Working…") is None, "idle after the reply", process)
             assert model.said("Write the note.")
             assert len(model.requests) == 4
@@ -276,7 +298,7 @@ def desktop(binary, args, env, project, model):
             xdo("key", "Return")
             find("Desktop review", Atspi.Role.LABEL)
             click(find("New conversation", Atspi.Role.PUSH_BUTTON))
-            find("Start a conversation", Atspi.Role.LABEL)
+            inspect_welcome(find)
             click(find("Conversations", Atspi.Role.PUSH_BUTTON))
             search_history(find, "desktop review")
             click(find("Desktop review", Atspi.Role.PUSH_BUTTON))

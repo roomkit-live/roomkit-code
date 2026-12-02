@@ -28,7 +28,6 @@ def inspect_provider_layout(find, process, window):
         return [node.get_extents(Atspi.CoordType.SCREEN) for node in nodes]
 
     def open_catalogue():
-        find("Message", Atspi.Role.ENTRY)
         click(find("Providers", button))
         find("Add provider", button)
 
@@ -46,11 +45,14 @@ def inspect_provider_layout(find, process, window):
         return first.x == second.x and first.y < second.y and second.x + second.width <= 620
 
     open_catalogue()
+    click(find("Agents", button))
+    add_agent = find("Add agent", button)
+    assert add_agent.get_extents(Atspi.CoordType.SCREEN).height <= 28
+    open_catalogue()
     xdo("windowsize", window, "1240", "820")
     wait_for(wide_grid, "all eight providers fit across the window", process)
     click(find(CONNECTIONS[-1], button))
     find(CONNECTIONS[-1], Atspi.Role.LABEL)
-    click(find("Close", button))
     open_catalogue()
     xdo("windowsize", window, "620", "600")
     wait_for(single_column, "single column on a narrow window", process)
@@ -59,6 +61,10 @@ def inspect_provider_layout(find, process, window):
     wait_for(lambda: control(labels[0], button) is None, "filtered narrow catalogue", process)
     click(find(CONNECTIONS[-1], button))
     find(CONNECTIONS[-1], Atspi.Role.LABEL)
+    click(find("Agents", button))
+    find("Add agent", button)
+    click(find("Commands", button))
+    find("Find a command", Atspi.Role.ENTRY)
     click(find("Close", button))
     find("Message", Atspi.Role.ENTRY)
     xdo("windowsize", window, "1024", "740")
@@ -110,7 +116,8 @@ def inspect_details(find):
     # Clicking the configured connection uses the same action as the rail.
     click(find("Desktop connection", button))
     find("Add provider", button)
-    click(find("Close", button))
+    click(find("Details", button))
+    find("20480 / 32768 tokens", Atspi.Role.LABEL)
     click(find("Close details", button))
 
 
@@ -129,7 +136,8 @@ def edit_connection(find):
     find("Connection options", Atspi.Role.LABEL)
     click(find("Add provider", button))
     find("Provider connection", Atspi.Role.LABEL)
-    click(find("Close", button))
+    click(find("Agents", button))
+    find("Add agent", button)
     click(find("Providers", button))
     click(find("Filter choices"))
     xdo("type", "absent fixture provider")
@@ -146,4 +154,7 @@ def edit_connection(find):
     click(name)
     xdo("key", "ctrl+a")
     xdo("type", "Desktop connection")
+    click(find("Agents", button))
+    find("Name *", Atspi.Role.ENTRY)
+    assert control("Add agent", button) is None
     click(find("Save", button))

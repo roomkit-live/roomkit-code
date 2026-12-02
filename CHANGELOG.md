@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New desktop conversations open with the RoomKit wordmark, application version and a centered composer with mode, agent, model, effort and command controls. The navigation rail switches directly between profile lists, and their Add buttons use a compact style.
+
 - The desktop Agents and Providers menus group saved profiles, mark the active agent and give creation its own button. Catalogues use the full workspace and fit columns to the window, keeping search available while scrolling. Session details show the active model, effort and context usage alongside the conversation or in a full-width pane on smaller windows.
 
 - The desktop history keeps its order, search and scroll position when selecting a conversation. A trash button asks for confirmation before permanently deleting the selected conversation’s local history. The composer offers model and reasoning effort selectors and shows when the agent is working.
