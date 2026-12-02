@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## [0.6.0]
+
+RoomKit Code now ships one executable for the terminal and native desktop on
+Linux x86-64/ARM64 and macOS Intel/Apple Silicon. Run `roomkit-code` for the
+terminal or `roomkit-code --gui` for the window. Close a session and reopen it
+in either interface to continue with the same history, providers and agents.
+
+Managed terminal installations can upgrade with `roomkit-code --self-update`.
+For a desktop installation built from the 0.5.0 checkout, use the release
+installer once or rebuild with `make gui install`. The previous managed binary
+is available with `roomkit-code --rollback`. Rollback switches the executable
+and keeps application data, including any changes made with 0.6.0.
+
 - Provider pricing rejects non-finite cache rates in TOML, including `nan` and `inf`.
 
 - The desktop composer completes slash commands, recalls earlier inputs, identifies shell commands and images, and supports the send-now shortcut. Markdown links open or copy, delegated approvals link to their conversation, finished reasoning folds, and session details retain the last measured context after a refusal.
@@ -24,7 +37,7 @@
 
 - The desktop window uses the RoomKit application icon. Its timeline offers Back to bottom, reports execution outcomes and shows where messages sent during a turn went. Send now or Ctrl+Enter interrupts the current work and answers the message. Attached views also report background process and shell endings in the originating conversation.
 
-- The source-built desktop edition opens a native window with `--gui`. It shares sessions, commands, tool presentations and permission decisions with the terminal. Build it with `make gui`. The native window uses the RoomKit logo and colors and provides direct navigation to sessions, agents and providers. Searchable menus and forms keep their actions visible while scrolling. The left sidebar lists recent project conversations with search and independent scrolling. Your messages appear in boxes, agent replies flow directly in the transcript, and tool rows show their status and expand to reveal output.
+- The desktop edition opens a native window with `--gui`. It shares sessions, commands, tool presentations and permission decisions with the terminal. Build it with `make gui`. The native window uses the RoomKit logo and colors and provides direct navigation to sessions, agents and providers. Searchable menus and forms keep their actions visible while scrolling. The left sidebar lists recent project conversations with search and independent scrolling. Your messages appear in boxes, agent replies flow directly in the transcript, and tool rows show their status and expand to reveal output.
 
 - Built on RoomKit Rust 5a91d0e2 with roomkit-providers bb1cfd6, roomkit-tools 0ae0386 and roomkit-tui a9b0e0d. An MCP server that speaks MCP 2026-07-28 is reached in that revision: the connection asks it `server/discover` first, and reaches any other server through the `initialize` handshake as before. A server that leaves that question unanswered is reached 10 seconds later, within its connection timeout. A local skill whose `allowed_tools` or `requires` holds an unquoted name followed by a colon and a space (`- issue_refund: money`) is refused, where it restricted a tool of that whole name and left `issue_refund` open: quote such a name.
 
@@ -78,7 +91,7 @@
 
 - Find earlier workspace discussions through the memory tool, read the visible messages around a match, and cite the original decision without saving a note first.
 
-- Sign in to Gemini with a Google account from `/providers`, select a quota project, and discover or run its models using renewable credentials.
+- With a configured Google OAuth client, sign in to Gemini from `/providers`, select a quota project, and discover or run its models using renewable credentials. Gemini also accepts an API key.
 
 - Add native Google Gemini and OpenRouter connections to `/providers`, `--provider` and TOML, with API-key authentication and model discovery.
 

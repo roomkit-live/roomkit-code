@@ -30,10 +30,10 @@ one interface and continue it in the other.
 
 ## Install
 
-The stable release installer provides the terminal interface. To install both
-interfaces on Linux or macOS, run `make gui install` from a source checkout.
-See the [desktop build instructions](#desktop-window) or download a
-[terminal release](https://github.com/roomkit-live/roomkit-code/releases).
+Starting with 0.6.0, one release executable includes both interfaces on Linux and macOS.
+Run `roomkit-code` for the terminal or `roomkit-code --gui` for the desktop.
+You can also [build from source](#desktop-window) or download a
+[release binary](https://github.com/roomkit-live/roomkit-code/releases).
 
 | Platform | Architectures | Minimum system |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ for manual downloads, private releases and installation details.
 # Terminal
 roomkit-code /path/to/project
 
-# Desktop, after make gui install
+# Desktop
 roomkit-code --gui /path/to/project
 ```
 
@@ -115,9 +115,9 @@ MCP, skills, hooks and both interfaces.
 
 ### Desktop window
 
-Build the desktop edition from this checkout with the pinned Rust toolchain.
-It includes both frontends. On Linux it requires a graphical session and a GPU
-driver supported by Rune (software Vulkan works for testing).
+The installed release opens a window with `roomkit-code --gui`. On Linux the
+window requires a graphical session and a driver supported by Rune (software
+Vulkan works for testing). To run a development build from this checkout:
 
 ```sh
 make gui
@@ -132,9 +132,10 @@ make gui install
 roomkit-code --gui .
 ```
 
-Run `roomkit-code` for the terminal. To update the installed desktop edition,
-pull the latest source and run `make gui install` again. The installer accepts
-`BIN_DIR` and keeps the previous managed binary for rollback.
+Use `roomkit-code --self-update` to upgrade a managed installation to the
+next stable release. To keep building from source, pull and rerun
+`make gui install`. This target accepts `BIN_DIR` and keeps the previous
+managed binary for rollback.
 
 The left sidebar shows the current conversation and up to 200 recent project
 conversations. Search by title, session ID or message preview. In a narrow

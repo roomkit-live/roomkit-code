@@ -1,4 +1,6 @@
 //! Application distribution policy. No model, provider, or tool participates in updates.
+#[cfg(target_os = "linux")]
+mod desktop_icon;
 mod install;
 mod net;
 #[cfg(test)]
@@ -71,7 +73,22 @@ pub struct Updates {
     stop: tokio_util::sync::CancellationToken,
     busy: Arc<tokio::sync::Mutex<()>>,
 }
+impl Installation {
+    fn register_desktop_icon(&self) {
+        #[cfg(target_os = "linux")]
+        if let Err(error) = desktop_icon::register(&self.root()) {
+            crate::stderr::say(&format!("Could not register the desktop icon: {error}"));
+        }
+    }
+}
+
 impl Updates {
+    pub fn register_desktop_icon(&self) {
+        if let Some(installation) = &self.installation {
+            installation.register_desktop_icon();
+        }
+    }
+
     pub fn new(diagnostics: Arc<crate::diagnostics::Diagnostics>) -> Arc<Self> {
         let exe = std::env::current_exe().unwrap_or_default();
         let installation = Installation::detect(&exe);
@@ -208,9 +225,9 @@ fn confirm(yes: bool) -> Result<bool> {
     Ok(matches!(answer.trim(), "y" | "Y" | "yes"))
 }
 
-pub async fn cli(args: &crate::config::Cli) -> Result<bool> {
+pub async fn cli(args: &crate::config::Cli, desktop: bool) -> Result<bool> {
     if let Some(bin) = &args.install_dir {
-        if !matches!(env!("ROOMKIT_RELEASE_BUILD"), "1" | "desktop") {
+        if env!("ROOMKIT_RELEASE_BUILD") != "1" {
             return Err(
                 "Managed installation requires a distribution build; use the release installer"
                     .into(),
@@ -223,6 +240,9 @@ pub async fn cli(args: &crate::config::Cli) -> Result<bool> {
         let exe = std::env::current_exe()?;
         let hash = install::digest(&exe)?;
         installation.activate(&exe, CURRENT, &hash, None)?;
+        if desktop {
+            installation.register_desktop_icon();
+        }
         println!(
             "Installed RoomKit Code {CURRENT} in {}",
             installation.bin.display()

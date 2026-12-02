@@ -16,6 +16,9 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         (self.root / "Cargo.toml").write_text('[package]\nversion = "0.1.1"\n')
+        (self.root / "desktop").mkdir()
+        self.desktop = self.root / "desktop" / "Cargo.toml"
+        self.desktop.write_text('[package]\nversion = "0.1.1"\n[dependencies]\nroomkit-code = { version = "0.1.1" }\n')
         (self.root / "CHANGELOG.md").write_text(
             "# Changelog\n\n## Unreleased\n\nFuture work.\n\n## [0.1.1]\n\nInitial release.\n\n## [0.1.0]\n\nOld work.\n")
 
@@ -53,6 +56,11 @@ class ReleaseTests(unittest.TestCase):
         (self.root / "CHANGELOG.md").write_text("## Unreleased\nNo version notes.\n")
         with self.assertRaises(ValueError):
             release.notes("v0.1.1", self.root)
+
+    def test_desktop_must_match_the_tag(self):
+        self.desktop.write_text(self.desktop.read_text().replace("0.1.1", "0.1.0", 1))
+        with self.assertRaisesRegex(ValueError, "Desktop manifest"):
+            release.version("v0.1.1", self.root)
 
     def test_source_refuses_a_different_checkout_or_a_tag_outside_main(self):
         self.repository()

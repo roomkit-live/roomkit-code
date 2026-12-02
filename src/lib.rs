@@ -86,7 +86,7 @@ async fn run_frontend(desktop: Option<desktop::Desktop>) -> ExitCode {
 
 async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     let cli = config::Cli::parse();
-    if updates::cli(&cli).await? {
+    if updates::cli(&cli, desktop.is_some()).await? {
         return Ok(ExitCode::SUCCESS);
     }
     let mut settings = config::Settings::load(&cli)?;

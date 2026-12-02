@@ -10,8 +10,8 @@ It supports Google Gemini, OpenRouter, native Anthropic Messages, OpenAI-compati
 ChatGPT through Responses, with streamed answers, tool details,
 activity timing, mouse selection, configurable appearance and SQLite history.
 Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
-installs the terminal interface. To install both interfaces, run `make gui install`
-from a source checkout. See [Desktop interface](#desktop-interface) for window controls.
+installs both interfaces. Run `roomkit-code` for the terminal or `roomkit-code --gui`
+for the desktop. See [Desktop interface](#desktop-interface) for window controls.
 
 ## Run
 
@@ -1605,8 +1605,10 @@ the connection remembers the project. Select a model to create your agent.
 Gemini API usage counts toward the selected Cloud project's quota. Credentials
 are saved in the private local `auth/google/accounts.json` file. The connection
 stores the project ID and account reference. Reauthorize or sign out in the
-Google account menu. Distributions enable this option with their registered
-OAuth client as described in the [release guide](RELEASING.md).
+Google account menu. This sign-in requires a registered OAuth client. If the
+distribution has no bundled registration, set `ROOMKIT_GOOGLE_CLIENT_ID` and
+`ROOMKIT_GOOGLE_CLIENT_SECRET` for your own client, or add a Gemini API key
+in `/providers`. See the [release guide](RELEASING.md).
 
 ## Sign in with ChatGPT
 
@@ -2268,9 +2270,13 @@ in the session history; keep credentials out of instruction files.
 
 ## Binary installation and updates
 
-Releases provide terminal binaries for Linux x86-64/ARM64 (glibc 2.35 or newer)
+Starting with 0.6.0, releases include both frontends in one executable per platform
+for Linux x86-64/ARM64 (glibc 2.35 or newer)
 and macOS Intel/Apple Silicon (macOS 12 or newer). Rust and Cargo are not needed
-to use them. The [desktop edition](#desktop-interface) is built from source.
+to use them. The terminal works without a display. Start the [desktop interface](#desktop-interface)
+with `roomkit-code --gui`. To upgrade a source-built 0.5.0 desktop installation,
+run the release installer once or rebuild with `make gui install`. Subsequent
+managed updates keep both interfaces.
 The release workflow validates each native platform before publishing all four
 binaries together. macOS builds have an ad-hoc signature, not an Apple Developer
 ID signature or notarization. Distribution builds do not contain local profiles,

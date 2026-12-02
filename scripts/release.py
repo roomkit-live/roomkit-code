@@ -28,6 +28,9 @@ def version(tag, root=Path(".")):
     manifest = tomllib.loads((root / "Cargo.toml").read_text())
     if tag != "v" + manifest["package"]["version"]:
         raise ValueError("Release tag must match Cargo.toml")
+    desktop = tomllib.loads((root / "desktop" / "Cargo.toml").read_text())
+    if desktop["package"]["version"] != tag[1:] or desktop["dependencies"]["roomkit-code"]["version"] != tag[1:]:
+        raise ValueError("Desktop manifest and engine dependency must match the release tag")
     return tag[1:]
 
 

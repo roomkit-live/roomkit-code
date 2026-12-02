@@ -77,20 +77,33 @@ jobs:
           rustup toolchain install 1.94.0 --profile minimal
       - name: Verify application and terminal on the native platform
         run: make check && make msrv
-      - name: Build distribution binary
+      - name: Reclaim disk space after testing both Rust toolchains
+        run: cargo clean
+      - name: Install Linux desktop build and window test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dbus-x11 libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers xauth xdotool xvfb
+      - name: Build terminal and desktop distribution binary
         env:
           ROOMKIT_RELEASE_BUILD: '1'
           ROOMKIT_GOOGLE_CLIENT_ID: ${{ vars.ROOMKIT_GOOGLE_CLIENT_ID }}
           ROOMKIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ROOMKIT_GOOGLE_CLIENT_SECRET }}
           MACOSX_DEPLOYMENT_TARGET: '12.0'
-        run: cargo build --locked --release --target '${{ matrix.target }}'
+        run: cargo build --locked --release --manifest-path desktop/Cargo.toml --target-dir target --target '${{ matrix.target }}'
       - name: Apply ad-hoc signature on macOS
         if: runner.os == 'macOS'
         run: codesign --force --sign - 'target/${{ matrix.target }}/release/roomkit-code'
       - name: Package and exercise the managed installer
         run: |
           python3 scripts/package-release.py '${{ matrix.target }}'
-          python3 scripts/check-distribution.py 'target/${{ matrix.target }}/release/roomkit-code'
+          artifact="dist/roomkit-code-$RELEASE_TAG-${{ matrix.target }}"
+          python3 scripts/check-distribution.py "$artifact" --desktop
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- python3 scripts/check-release-window.py "$artifact"
+          else
+            python3 scripts/check-release-window.py "$artifact"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.target }}
@@ -101,6 +114,13 @@ jobs:
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
 
   audit:
+    strategy:
+      matrix:
+        include:
+          - manifest: Cargo.toml
+            policy: deny.toml
+          - manifest: desktop/Cargo.toml
+            policy: desktop/deny.toml
     needs: source
     runs-on: ubuntu-22.04
     steps:
@@ -112,6 +132,8 @@ jobs:
         env:
           CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
         with:
+          manifest-path: ${{ matrix.manifest }}
+          arguments: --all-features --locked --config ${{ matrix.policy }}
           credentials: ${{ secrets.ROOMKIT_DEPS_READ_CI != '' && format('https://x-access-token:{0}@github.com', secrets.ROOMKIT_DEPS_READ_CI) || '' }}
 
   draft:

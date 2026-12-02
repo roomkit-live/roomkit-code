@@ -307,18 +307,21 @@ pub(crate) fn valid_session_name(session: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
 }
 
-pub(crate) fn default_state_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")
+fn absolute_env(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
         .map(PathBuf::from)
-        .filter(|p| p.is_absolute());
+        .filter(|p| p.is_absolute())
+}
+
+pub(crate) fn xdg_data_home() -> Option<PathBuf> {
+    absolute_env("XDG_DATA_HOME").or_else(|| absolute_env("HOME").map(|p| p.join(".local/share")))
+}
+
+pub(crate) fn default_state_dir() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
-        home.map(|p| p.join("Library/Application Support/roomkit-code"))
+        absolute_env("HOME").map(|p| p.join("Library/Application Support/roomkit-code"))
     } else if cfg!(target_os = "linux") {
-        std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| home.map(|p| p.join(".local/share")))
-            .map(|p| p.join("roomkit-code"))
+        xdg_data_home().map(|p| p.join("roomkit-code"))
     } else {
         None
     }

@@ -136,7 +136,18 @@ sys.exit(1 if os.environ.get('FIXTURE_FORGED') else 0)
     external = root / 'external'; external.mkdir(); (external/'roomkit-code').write_text('external binary')
     bad = subprocess.run([str(fixture_binary), '--install-dir', str(external)], env=env, capture_output=True)
     assert bad.returncode != 0 and (external/'roomkit-code').read_text() == 'external binary'
-    assert not (home/'data').exists(), 'installer must not load providers or create sessions'
+    if '--desktop' in sys.argv[2:] and sys.platform == 'linux':
+        managed = bin_dir / '.roomkit-code' / 'desktop'
+        # A second installation must respect the existing desktop registration.
+        for destination, source in [('applications/live.roomkit.Code.desktop', 'live.roomkit.Code.desktop'),
+                                    ('icons/hicolor/scalable/apps/live.roomkit.Code.svg', 'roomkit-mark.svg')]:
+            link = home / 'data' / destination
+            assert link.is_symlink() and link.resolve() == managed / source and link.is_file()
+        assert not (home/'data'/'roomkit-code').exists(), 'installer created application state'
+    else:
+        assert not (home/'data').exists(), 'installer must not load providers or create sessions'
+    env.pop('DISPLAY', None)
+    env.pop('WAYLAND_DISPLAY', None)
 
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 140, 0, 0))

@@ -3768,7 +3768,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "async-stream",
  "base64 0.23.1",
@@ -3822,7 +3822,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code-desktop"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "roomkit-code",
  "roomkit-gui",

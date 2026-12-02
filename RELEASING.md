@@ -7,12 +7,14 @@ the installer and updater; drafts and prereleases are not.
 
 ## Prepare the source
 
-1. Change the application version in `Cargo.toml` and `Cargo.lock`. The hooks
+1. Update the package versions in both manifests and lockfiles, including the
+   engine dependency in `desktop/Cargo.toml`. The hooks
    crate has its own version and need not change with the application.
 2. Add a `## [X.Y.Z]` section to `CHANGELOG.md` with user-facing release notes,
    supported platforms and any migration or rollback limitations.
 3. Update the README and user guide when behavior or installation changes.
-4. Run `make check`, `make msrv` and `make audit`, review the changes and push
+4. Run `make check`, `make msrv`, `make audit`, `make gui-check` and
+   `make gui-audit`, review the changes and push
    the tested commit to `main`. Wait for Linux and macOS CI to pass before
    tagging. Tests use local fixtures, never model accounts.
 
@@ -40,8 +42,11 @@ the tag is checked again before the draft is created.
 | macOS Intel | `x86_64-apple-darwin` | macOS 12 |
 | macOS Apple Silicon | `aarch64-apple-darwin` | macOS 12 |
 
-Each platform runs `make check` and `make msrv`, builds a distribution binary
-with `ROOMKIT_RELEASE_BUILD=1`, and exercises its installer. macOS builds receive
+Each platform runs `make check` and `make msrv`, then builds the desktop
+workspace with `ROOMKIT_RELEASE_BUILD=1`. Its single executable contains both
+frontends. The workflow installs each packaged binary, opens the terminal
+without a display and checks that `--gui` opens a native window. Both
+workspaces must pass the dependency audit. macOS builds receive
 an ad-hoc signature before checksums are calculated. Developer ID signing and
 notarization are not configured; do not describe these binaries as notarized.
 

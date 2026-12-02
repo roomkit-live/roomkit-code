@@ -109,11 +109,10 @@ clean:
 # including when make schedules its goals in parallel.
 ifeq ($(sort $(filter gui install,$(MAKECMDGOALS))),gui install)
 gui:
-	ROOMKIT_RELEASE_BUILD=desktop cargo build --locked --release --manifest-path desktop/Cargo.toml --target-dir desktop/target
+	ROOMKIT_RELEASE_BUILD=1 cargo build --locked --release --manifest-path desktop/Cargo.toml --target-dir desktop/target
 
 install: gui
 	"desktop/target/release/roomkit-code" --install-dir "$(BIN_DIR)"
-	@sh scripts/desktop-icon.sh install "$(BIN_DIR)"
 else
 gui: gui-debug
 
@@ -125,7 +124,7 @@ endif
 uninstall:
 	@entry="$(BIN_DIR)/roomkit-code"; \
 	if [ "$$(readlink "$$entry" 2>/dev/null)" = ".roomkit-code/current/roomkit-code" ]; then \
-		sh scripts/desktop-icon.sh remove "$(BIN_DIR)" && \
+		sh scripts/remove-desktop-icon.sh "$(BIN_DIR)" && \
 		rm -f "$$entry" && rm -rf "$(BIN_DIR)/.roomkit-code" && \
 		echo "Removed RoomKit Code from $(BIN_DIR); application data is kept."; \
 	elif [ -e "$$entry" ] || [ -L "$$entry" ]; then \

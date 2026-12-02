@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "roomkit-code-desktop"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -14,7 +14,7 @@ name = "roomkit-code"
 path = "src/main.rs"
 
 [dependencies]
-roomkit-code = { path = "..", version = "0.5.0" }
+roomkit-code = { path = "..", version = "0.6.0" }
 roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "8bfce1bf91d7f7ae024d3ce111a5931c34827a17" }
 
 # Rune requires consumers to use its matching platform and renderer revisions.

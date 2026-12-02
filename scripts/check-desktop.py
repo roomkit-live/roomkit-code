@@ -413,7 +413,7 @@ def main():
                 "--base-url", model.url, "--model", "fixture", "--no-update-check", "--no-auto-title",
                 "--mode", "ask", "--no-herdr"]
         try:
-            seed_history(binary, args, env, model)
+            seed_history(Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else binary, args, env, model)
             seed_connections(root / "state" / "connections.json")
             desktop(binary, args, env, project, model)
             resume(binary, args, env)

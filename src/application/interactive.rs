@@ -112,6 +112,8 @@ async fn show_view(
     signals: &signals::Signals,
 ) -> Option<Returned> {
     if let Some(view) = desktop {
+        // An older updater only activates the new binary. Register its icon on first use too.
+        app.services.updates.register_desktop_icon();
         let listener = signals.clone();
         let host = adapter.clone();
         let shutdown = tokio::spawn(async move {
