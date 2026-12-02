@@ -1,5 +1,5 @@
 //! The `--config` file: what each of its tables holds, and its defaults.
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::{Color, Palette, Result};
 use crate::permissions::Mode;
@@ -90,32 +90,32 @@ pub(super) struct Provider {
 
 /// The configured model's list price per million tokens, for a server whose
 /// model the kit's catalogue does not price.
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Pricing {
-    pub(super) input_per_million: f64,
-    pub(super) output_per_million: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) cache_read_per_million: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) cache_write_per_million: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) currency: Option<String>,
-    /// The day the rates were read, as `YYYY-MM-DD`.
-    pub(super) verified: String,
-}
+#[derive(Deserialize)]
+#[serde(transparent)]
+pub(super) struct Pricing(toml::Table);
 
 impl Pricing {
     /// The kit's price, its rates checked as the kit checks its catalogue's.
     pub(super) fn read(self) -> Result<roomkit_ai::ModelPricing> {
-        serde_json::to_value(self)
-            .ok()
-            .and_then(|fields| serde_json::from_value(fields).ok())
-            .ok_or_else(|| {
-                "[provider.pricing] needs rates of 0 or more per million tokens and \
-                 verified = \"YYYY-MM-DD\""
-                    .into()
-            })
+        // The catalogue accepts more fields than the application exposes.
+        const FIELDS: &[&str] = &[
+            "input_per_million",
+            "output_per_million",
+            "cache_read_per_million",
+            "cache_write_per_million",
+            "currency",
+            "verified",
+        ];
+        if self.0.keys().any(|key| !FIELDS.contains(&key.as_str())) {
+            return Err(
+                "Unknown field in [provider.pricing]. See roomkit-code.example.toml".into(),
+            );
+        }
+        self.0.try_into().map_err(|_| {
+            "Invalid [provider.pricing]. Check that rates are finite and nonnegative, \
+             currency is nonempty, and verified is a date in YYYY-MM-DD format."
+                .into()
+        })
     }
 }
 

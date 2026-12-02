@@ -4,6 +4,7 @@ use crate::CommandHook;
 
 /// Cleanup budget for remaining output and reaping after a handler exits or is killed.
 pub const OUTPUT_DRAIN_MILLIS: u64 = 250;
+const MAX_INPUT_BYTES: usize = 1_048_576;
 
 /// Bounded subprocess outcome, separate from a policy decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,27 +60,29 @@ pub async fn run(
     input: &serde_json::Value,
 ) -> Report {
     let started = std::time::Instant::now();
-    let mut bytes = serde_json::to_vec(input).unwrap_or_default();
-    bytes.push(b'\n');
-    if bytes.len() > 1_048_576
-        || !input.is_object()
+    let failed = || Report {
+        status: RunStatus::Failed,
+        stdout: String::new(),
+        stderr: String::new(),
+        elapsed: started.elapsed(),
+    };
+    if !input.is_object()
         || !(1..=30).contains(&hook.timeout)
         || hook.kind != "command"
         || hook.command.trim().is_empty()
         || hook.command.len() > 8192
         || hook.command.contains('\0')
     {
-        return Report {
-            status: RunStatus::Failed,
-            stdout: String::new(),
-            stderr: String::new(),
-            elapsed: started.elapsed(),
-        };
+        return failed();
     }
-    #[cfg(unix)]
-    let result = unix::execute(hook, cwd, inherit_env, &bytes).await;
-    #[cfg(not(unix))]
-    let result = (RunStatus::Failed, Vec::new(), Vec::new());
+    let Ok(mut bytes) = serde_json::to_vec(input) else {
+        return failed();
+    };
+    if bytes.len() >= MAX_INPUT_BYTES {
+        return failed();
+    }
+    bytes.push(b'\n');
+    let result = execute(hook, cwd, inherit_env, &bytes).await;
     Report {
         status: result.0,
         stdout: decoded(&result.1),
@@ -96,3 +99,16 @@ fn decoded(bytes: &[u8]) -> String {
 
 #[cfg(unix)]
 mod unix;
+
+#[cfg(unix)]
+use unix::execute;
+
+#[cfg(not(unix))]
+async fn execute(
+    _: &CommandHook,
+    _: &Path,
+    _: &[String],
+    _: &[u8],
+) -> (RunStatus, Vec<u8>, Vec<u8>) {
+    (RunStatus::Failed, Vec::new(), Vec::new())
+}

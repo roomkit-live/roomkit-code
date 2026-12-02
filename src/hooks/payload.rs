@@ -1,6 +1,22 @@
 //! What a hook is told of a tool call, and how text is bounded and shown.
 use super::*;
 
+impl Context {
+    pub(super) fn handler_payload(
+        &self,
+        event: HookEvent,
+        id: &str,
+        mode: crate::permissions::Mode,
+    ) -> Value {
+        let mut payload = self.payload.clone();
+        payload["session_id"] = json!(self.room);
+        payload["permission_mode"] = json!(mode.value());
+        payload["hook_event_name"] = json!(event.name());
+        payload["roomkit"]["hook_id"] = json!(id);
+        payload
+    }
+}
+
 pub(super) fn tool_payload(payload: &mut Value, event: &ToolCallEvent) {
     payload["tool_name"] = json!(event.name);
     payload["tool_use_id"] = json!(event.tool_call_id);

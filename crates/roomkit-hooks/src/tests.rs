@@ -1,4 +1,7 @@
-#![allow(clippy::unwrap_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "Fixture setup and assertions fail the test directly"
+)]
 use super::*;
 use serde_json::json;
 use std::time::Duration;
@@ -14,10 +17,33 @@ fn hook(command: &str) -> CommandHook {
 }
 
 /// The host variables the test commands need.
+#[cfg(unix)]
 fn env() -> Vec<String> {
     vec!["PATH".into(), "HOME".into()]
 }
 
+#[tokio::test]
+async fn invalid_hook_input_is_rejected_before_launch() {
+    let root = tempfile::tempdir().unwrap();
+    let hook = hook("echo ran > ran");
+    for input in [json!([]), json!({"text": "x".repeat(1_048_576)})] {
+        let report = run(&hook, root.path(), &[], &input).await;
+        assert_eq!(report.status, RunStatus::Failed);
+        assert!(report.stdout.is_empty() && report.stderr.is_empty());
+        assert!(!root.path().join("ran").exists());
+    }
+}
+
+#[cfg(not(unix))]
+#[tokio::test]
+async fn command_execution_fails_on_non_unix() {
+    let root = tempfile::tempdir().unwrap();
+    let report = run(&hook("echo ran > ran"), root.path(), &[], &json!({})).await;
+    assert_eq!(report.status, RunStatus::Failed);
+    assert!(!root.path().join("ran").exists());
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn a_command_receives_only_the_listed_host_variables() {
     let root = tempfile::tempdir().unwrap();
@@ -81,6 +107,7 @@ fn permission_output_never_silently_accepts_unsupported_rewrites() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn command_receives_literal_json_without_shell_interpolation() {
     let root = tempfile::tempdir().unwrap();
@@ -96,6 +123,7 @@ async fn command_receives_literal_json_without_shell_interpolation() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn captures_both_streams_without_deadlock_and_enforces_bounds() {
     let root = tempfile::tempdir().unwrap();
@@ -116,6 +144,7 @@ async fn captures_both_streams_without_deadlock_and_enforces_bounds() {
     assert!(interpret(Event::PostToolUse, &report).is_err());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn timeout_and_future_drop_stop_descendants() {
     let root = tempfile::tempdir().unwrap();
@@ -132,6 +161,7 @@ async fn timeout_and_future_drop_stop_descendants() {
     assert!(!root.path().join("leaked").exists());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn normal_exit_stops_background_jobs_without_holding_output_pipes() {
     let root = tempfile::tempdir().unwrap();

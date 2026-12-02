@@ -6,6 +6,23 @@
 use super::*;
 
 #[test]
+fn a_hook_receives_the_session_and_mode_used_for_its_policy() {
+    let context = Context {
+        room: "review".into(),
+        payload: json!({"session_id": null, "permission_mode": "yolo", "prompt": "Hello"}),
+        entries: Vec::new(),
+    };
+    let payload = context.handler_payload(
+        HookEvent::UserPromptSubmit,
+        "fixture",
+        crate::permissions::Mode::Plan,
+    );
+    assert_eq!(payload["session_id"], "review");
+    assert_eq!(payload["permission_mode"], "plan");
+    assert_eq!(payload["prompt"], "Hello");
+}
+
+#[test]
 fn a_reviewed_command_shows_its_control_characters() {
     assert_eq!(reviewed("echo ok\n\tdone", 100), "echo ok\n\tdone");
     assert_eq!(
@@ -62,6 +79,7 @@ fn turn(hooks: &Hooks, operation: &str, ending: bool) -> Key {
     let key: Key = ("room".into(), "agent".into(), operation.into());
     let turn = Arc::new(Turn {
         context: Context {
+            room: key.0.clone(),
             payload: json!({}),
             entries: Vec::new(),
         },
@@ -116,6 +134,7 @@ async fn closing_waits_for_a_turn_the_engine_is_finishing() {
 fn engine_turn(hooks: &Hooks, answers: &str) -> engine_turns::Seat {
     let seat = ("room".to_owned(), "agent".to_owned());
     let context = Context {
+        room: seat.0.clone(),
         payload: json!({}),
         entries: Vec::new(),
     };

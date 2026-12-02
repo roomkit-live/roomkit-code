@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Provider pricing rejects non-finite cache rates in TOML, including `nan` and `inf`.
+
 - The desktop composer completes slash commands, recalls earlier inputs, identifies shell commands and images, and supports the send-now shortcut. Markdown links open or copy, delegated approvals link to their conversation, finished reasoning folds, and session details retain the last measured context after a refusal.
 
 - `make gui install` installs both frontends from source as `roomkit-code`. Run `roomkit-code --gui` to open the window or `roomkit-code` to open the terminal.

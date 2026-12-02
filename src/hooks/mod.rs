@@ -37,6 +37,7 @@ const CONFIGURATION_ERRORS: &str =
 
 #[derive(Clone)]
 struct Context {
+    room: String,
     payload: Value,
     entries: Vec<Entry>,
 }
@@ -211,14 +212,14 @@ impl Hooks {
 
     fn context(&self, session: &Session, agent: &str, turn: Option<&str>) -> Context {
         let mut payload = json!({
-            "session_id": session.room, "cwd": self.workspace,
-            "permission_mode": self.policy.state(&session.room).selected,
+            "cwd": self.workspace,
             "roomkit": {"version":1, "execution_id":session.execution, "agent_id":agent, "origin":"agent"},
         });
         if let Some(turn) = turn {
             payload["roomkit"]["turn_id"] = json!(turn);
         }
         Context {
+            room: session.room.clone(),
             payload,
             entries: self.state().catalogue.selected(),
         }

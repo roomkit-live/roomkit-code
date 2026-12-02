@@ -25,7 +25,6 @@ impl Hooks {
 
     #[expect(
         clippy::cognitive_complexity,
-        clippy::too_many_lines,
         reason = "Debt recorded when the limit was set: split it, never grow it"
     )]
     pub(super) async fn dispatch(
@@ -34,7 +33,7 @@ impl Hooks {
         matcher: &str,
         context: &Context,
     ) -> Decision {
-        let room = context.payload["session_id"].as_str().unwrap_or_default();
+        let room = context.room.as_str();
         let mut decision = Decision::Continue;
         for entry in &context.entries {
             if entry.event != event || !entry.group.matches(matcher) {
@@ -44,10 +43,7 @@ impl Hooks {
             if mode == crate::permissions::Mode::Plan && !entry.hook.roomkit.run_in_plan {
                 continue;
             }
-            let mut payload = context.payload.clone();
-            payload["hook_event_name"] = json!(event.name());
-            payload["permission_mode"] = json!(self.policy.state(room).selected);
-            payload["roomkit"]["hook_id"] = json!(entry.id);
+            let payload = context.handler_payload(event, &entry.id, mode);
             let id = uuid::Uuid::new_v4().to_string();
             let receipt = Receipt {
                 id: id.clone(),

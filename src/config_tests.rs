@@ -515,13 +515,43 @@ fn a_configured_price_is_read_and_a_wrong_one_refused() {
         "input_per_million = -1.0\noutput_per_million = 1.0\nverified = \"2026-11-06\"",
         "input_per_million = 1.0\noutput_per_million = 1.0\nverified = \"tomorrow\"",
         "input_per_million = 1.0\noutput_per_million = 1.0\ncache_reads_per_million = 0.1\nverified = \"2026-11-06\"",
+        "input_per_million = 1.0\noutput_per_million = 1.0\nimage_input_per_million = 2.0\nverified = \"2026-11-06\"",
+        "input_per_million = 1.0\noutput_per_million = 1.0\nprivate-value = 2.0\nverified = \"2026-11-06\"",
+        "input_per_million = 1.0\noutput_per_million = 1.0\ncache_read_per_million = \"private-value\"\nverified = \"2026-11-06\"",
         "input_per_million = 1.0\noutput_per_million = 1.0",
     ] {
         write(wrong);
-        assert!(Settings::load(&cli).is_err(), "{wrong}");
+        let error = Settings::load(&cli).err().unwrap().to_string();
+        assert!(!error.contains("private-value"), "{error}");
     }
     std::fs::write(&config, "[provider]\n").unwrap();
     assert!(Settings::load(&cli).unwrap().pricing.is_none());
+}
+
+#[test]
+fn configured_cache_prices_must_be_finite_and_nonnegative() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cli = cli(root.path());
+    let config = root.path().join("options.toml");
+    cli.config = Some(config.clone());
+    let base = "[provider.pricing]\ninput_per_million = 0\noutput_per_million = 1\nverified = \"2026-11-06\"\n";
+    for field in ["cache_read_per_million", "cache_write_per_million"] {
+        for rate in ["nan", "inf", "-inf", "-1.0"] {
+            std::fs::write(&config, format!("{base}{field} = {rate}\n")).unwrap();
+            assert!(Settings::load(&cli).is_err(), "{field} = {rate}");
+        }
+    }
+    std::fs::write(
+        &config,
+        format!("{base}cache_write_per_million = 0.25\ncurrency = \"EUR\"\n"),
+    )
+    .unwrap();
+    let price = Settings::load(&cli).unwrap().pricing.unwrap();
+    assert_eq!(
+        price.cache_write_per_million.map(f64::to_bits),
+        Some(0.25_f64.to_bits())
+    );
+    assert_eq!(price.currency, "EUR");
 }
 
 #[test]

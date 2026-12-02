@@ -18,5 +18,5 @@ pub use runner::{OUTPUT_DRAIN_MILLIS, Report, RunStatus, run};
 pub const SOURCE_DEADLINE_MILLIS: u64 = SOURCE_BUDGET_SECONDS * 1000
     + SOURCE_BUDGET_SECONDS / MIN_HANDLER_SECONDS * OUTPUT_DRAIN_MILLIS;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;
