@@ -53,6 +53,7 @@ pub(crate) async fn active_rooms(
 pub(crate) async fn create(
     kit: &RoomKit<SqliteStore>,
     leases: &crate::storage::SessionLeases,
+    profiles: &crate::profiles::Profiles,
     channel: &roomkit::model::ChannelId,
     agent: &roomkit::model::ChannelId,
     name: Option<&str>,
@@ -84,9 +85,18 @@ pub(crate) async fn create(
         Err(roomkit::RoomKitError::RoomNotFound(_)) => {}
         Err(error) => return Err(error.into()),
     }
+    // A named session can reuse an ID that an earlier release deleted
+    // without clearing its private files. Existing rooms returned above
+    // keep all of their data. Generated drafts start under fresh IDs.
+    let new_history = profiles.resources.compactions.removal(id.as_str()).await?;
+    if draft {
+        crate::sync::blocking(|| new_history.erase())?;
+    } else {
+        crate::sessions::artifacts::erase(profiles, &id, &new_history)?;
+    }
     let room = kit
         .create_room(CreateRoomOptions {
-            room_id: Some(id),
+            room_id: Some(id.clone()),
             metadata: if draft {
                 [(DRAFT_MARKER.into(), serde_json::Value::Bool(true))]
                     .into_iter()

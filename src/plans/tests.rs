@@ -321,3 +321,31 @@ async fn each_way_a_stored_file_is_wrong_names_itself() {
         assert!(error.contains(cause), "{field}: {error}");
     }
 }
+
+#[tokio::test]
+async fn deletion_purges_all_agents_plans_only_in_the_selected_room() {
+    let state = tempfile::tempdir().unwrap();
+    let plans = Plans::new(state.path().join("plans"));
+    let scopes = [
+        scope("one", "code"),
+        scope("one", "retired"),
+        scope("two", "code"),
+    ];
+    for owner in &scopes {
+        plans
+            .create(owner, &input("Saved plan"), &CancellationToken::new())
+            .await
+            .unwrap();
+    }
+    let unrelated = state.path().join("plans").join("other.json");
+    std::fs::write(&unrelated, b"unrelated").unwrap();
+    plans.erase("one").unwrap();
+    plans.erase("one").unwrap();
+    assert_eq!(std::fs::read(unrelated).unwrap(), b"unrelated");
+    for owner in &scopes {
+        assert_eq!(
+            plans.snapshot(owner).await.unwrap().plans.len(),
+            usize::from(owner.room_id == "two")
+        );
+    }
+}

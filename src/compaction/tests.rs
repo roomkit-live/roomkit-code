@@ -160,3 +160,31 @@ async fn compaction_that_still_fills_the_local_window_is_shown_and_logged() {
     assert_eq!(entry["estimated_request_tokens"], 17_020);
     assert_eq!(entry["context_capacity"], 16_384);
 }
+
+#[tokio::test]
+async fn removal_drains_an_admitted_compaction_and_excludes_its_successor() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = Arc::new(Compactions::new(dir.path()));
+    c.set_bounded("code", true);
+    c.turn_admitted("room");
+    assert_eq!(c.request("room", "code"), Requested::Queued);
+    assert!(c.removal("room").await.is_err());
+    let _ = c.take_forced("room", "code");
+    c.turn_finished("room");
+
+    let running = c.running("room");
+    let pending = c.removal("room");
+    tokio::pin!(pending);
+    assert!(
+        std::future::poll_fn(|cx| std::task::Poll::Ready(pending.as_mut().poll(cx)))
+            .await
+            .is_pending()
+    );
+    drop(running);
+    let guard = pending.await.unwrap();
+    assert_eq!(c.request("room", "code"), Requested::Running);
+    guard.erase().unwrap();
+    assert!(!c.take_forced("room", "code"));
+    drop(guard);
+    assert_eq!(c.request("room", "code"), Requested::Started);
+}

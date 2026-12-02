@@ -81,6 +81,10 @@ impl Journal {
         crate::sync::lock(&self.recent).insert(told.room.into(), (Instant::now(), line));
     }
 
+    pub(super) fn forget_room(&self, room: &str) {
+        crate::sync::lock(&self.recent).remove(room);
+    }
+
     /// The line the views of `room` are shown, while it is recent.
     pub fn recent(&self, room: &str) -> Option<Item> {
         crate::sync::lock(&self.recent)

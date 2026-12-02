@@ -13,6 +13,8 @@ use std::{
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+mod removal;
+
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
@@ -74,6 +76,13 @@ impl Plans {
             closed: Arc::default(),
         }
     }
+    fn path(&self, room: &str, agent: &str) -> std::io::Result<PathBuf> {
+        let key = serde_json::to_vec(&(room, agent))?;
+        Ok(self
+            .root
+            .join(format!("{}.json", crate::digest::sha256_hex(key))))
+    }
+
     pub fn subscribe(&self) -> watch::Receiver<()> {
         self.changes.subscribe()
     }
@@ -104,11 +113,9 @@ impl Plans {
                 return Err(ToolError::Cancelled);
             }
             cancelled(&cancel)?;
-            let key = serde_json::to_vec(&(&scope.room_id, &scope.caller_id))
-                .map_err(|_| unavailable("this conversation's scope cannot be encoded"))?;
             let path = this
-                .root
-                .join(format!("{}.json", crate::digest::sha256_hex(key)));
+                .path(&scope.room_id, &scope.caller_id)
+                .map_err(|_| unavailable("this conversation's scope cannot be encoded"))?;
             let mut doc = load(&path, &scope)?;
             let before = doc.clone();
             let output = apply(&mut doc)?;

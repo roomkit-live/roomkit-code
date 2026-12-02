@@ -107,9 +107,15 @@ def inspect_agents(find, process):
     find("Message", Atspi.Role.ENTRY)
 
 
-def inspect_details(find):
+def inspect_details(find, process, window):
+    find("Close details", Atspi.Role.PUSH_BUTTON)
+    xdo("windowsize", window, "620", "600")
+    wait_for(lambda: control("Close details", Atspi.Role.PUSH_BUTTON) is None,
+             "automatic details leave the narrow conversation visible", process)
+    find("Message", Atspi.Role.ENTRY)
+    xdo("windowsize", window, "1024", "740")
     button = Atspi.Role.PUSH_BUTTON
-    click(find("Details", button))
+    find("Close details", button)
     find("Agent / model", button)
     find("Effort", Atspi.Role.LABEL)
     find("20480 / 32768 tokens", Atspi.Role.LABEL)

@@ -123,6 +123,9 @@ uninstall:
 	fi
 
 # Native Linux rendering, accessibility and keyboard/mouse input on a private display.
-.PHONY: gui-check
+.PHONY: gui-check gui-audit
+gui-audit:
+	cargo deny $(DENY_FLAGS) --all-features --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
+
 gui-check: gui
 	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- /usr/bin/python3 scripts/check-desktop.py

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Permanent desktop deletion clears the room's saved summaries, plans and image attachments under its session lease. Compaction and deletion are serialized. Starting a new named session also clears any of these files left under its name by an earlier release.
+- A wide desktop window opens session details alongside a started conversation. The welcome screen and narrow windows keep the composer visible by default.
+- CI audits the standalone desktop lockfile for advisories, Git sources, licenses and duplicate crate versions. Run the same checks locally with `make gui-audit`. The desktop build omits unused Ogg playback codecs.
+
 - The desktop transcript shows reasoning in smaller italic text and groups consecutive tool calls with their intention and a styled output preview. Expand a group to inspect each call. The working indicator counts elapsed time, including while the model is silent.
 
 - New desktop conversations open with the RoomKit wordmark, application version and a centered composer with mode, agent, model, effort and command controls. The navigation rail switches directly between profile lists, and their Add buttons use a compact style.

@@ -16,6 +16,8 @@ pub(crate) use line::tokens;
 mod memory;
 mod parts;
 mod recorded;
+mod removal;
+pub(crate) use removal::Removal;
 mod runs;
 mod store;
 pub(crate) use store::Compacted;

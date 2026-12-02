@@ -78,6 +78,14 @@ jobs:
 
   dependencies:
     runs-on: ubuntu-latest
+    name: Dependency audit (${{ matrix.manifest }})
+    strategy:
+      matrix:
+        include:
+          - manifest: Cargo.toml
+            policy: deny.toml
+          - manifest: desktop/Cargo.toml
+            policy: desktop/deny.toml
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -86,4 +94,6 @@ jobs:
         env:
           CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
         with:
+          manifest-path: ${{ matrix.manifest }}
+          arguments: --all-features --locked --config ${{ matrix.policy }}
           credentials: ${{ secrets.ROOMKIT_DEPS_READ_CI != '' && format('https://x-access-token:{0}@github.com', secrets.ROOMKIT_DEPS_READ_CI) || '' }}

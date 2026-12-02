@@ -852,3 +852,5 @@ async fn a_failed_summary_compacts_nothing_and_its_next_tries_are_spaced() {
 }
 
 mod estimate;
+
+mod removal;

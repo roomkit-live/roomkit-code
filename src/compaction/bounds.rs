@@ -16,6 +16,10 @@ pub(super) struct Bounds {
 }
 
 impl Bounds {
+    pub(super) fn forget_room(&self, room: &str) {
+        crate::sync::lock(&self.fitted).retain(|(r, _), _| r != room);
+    }
+
     /// States whether `agent`'s memory compacts, as its agent is assembled.
     pub(super) fn set(&self, agent: &str, bounded: bool) {
         let mut agents = crate::sync::lock(&self.agents);

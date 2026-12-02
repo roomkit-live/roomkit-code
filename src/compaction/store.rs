@@ -153,6 +153,22 @@ impl Store {
         record.map_or(Ok(()), |record| self.write(room, &record))
     }
 
+    pub(super) fn erase(&self, room: &str) -> std::io::Result<()> {
+        let _saving = crate::sync::lock(&self.saving);
+        let mut rooms = crate::sync::lock(&self.rooms);
+        if crate::storage::directory_exists(&self.dir)? {
+            let path = self.path(room);
+            for file in [path.with_extension("json.unreadable"), path] {
+                match std::fs::remove_file(file) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    result => result?,
+                }
+            }
+        }
+        rooms.remove(room);
+        Ok(())
+    }
+
     /// Keeps every save waiting until the returned guard drops.
     #[cfg(test)]
     pub(super) fn hold_saves(&self) -> std::sync::MutexGuard<'_, ()> {

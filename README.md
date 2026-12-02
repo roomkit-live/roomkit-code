@@ -120,9 +120,12 @@ conversations. Search by title, session ID or message preview. In a narrow
 window, open **Conversations** to see the same list. Text drafts stay with
 their conversation while the window is open. Selecting a conversation preserves
 the list order and filter. The trash button asks for confirmation before permanently
-deleting its local message history. Deleting the displayed conversation opens a
-new draft. Use **Model** and **Effort** below the editor to change the settings
-for this conversation.
+deleting its local message history, saved summaries, plans and image attachments.
+If file cleanup fails, the conversation stays in the list so you can retry.
+Deleting the displayed conversation opens a new draft. Use **Model** and
+**Effort** below the editor to change the settings for this conversation. In a
+wide window, Details opens beside the conversation after the first message. In
+a narrow window, open it from the navigation rail.
 
 The window runs the engine in the same process. Close it and run the same
 command without `--gui` in a terminal to resume the conversation. Use the same

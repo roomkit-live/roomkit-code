@@ -54,6 +54,7 @@ async fn exit_report_sums_every_turn_and_lists_processes_closing_will_stop() {
     let draft = crate::sessions::create(
         &app.kit,
         &app.services.sessions,
+        &app.profiles,
         app.channel.id(),
         &app.view.agent,
         None,

@@ -83,3 +83,30 @@ pub(crate) fn fixture() -> crate::Result<ImageUpload> {
         1,
     ))
 }
+
+#[cfg(unix)]
+#[test]
+fn deletion_rejects_linked_directories_and_never_follows_linked_files() -> crate::Result<()> {
+    use std::os::unix::fs::symlink;
+    let state = tempfile::tempdir()?;
+    let other = tempfile::tempdir()?;
+    let marker = other.path().join("keep.png");
+    std::fs::write(&marker, b"keep")?;
+    let root = state.path().join("attachments");
+    let images = Images::new(root.clone());
+    let room = RoomId::new("room")?;
+    let dir = images.directory(&room);
+    symlink(other.path(), &root)?;
+    assert!(images.erase(&room).is_err());
+    std::fs::remove_file(&root)?;
+    private_directory(&root)?;
+    symlink(other.path(), &dir)?;
+    assert!(images.erase(&room).is_err());
+    std::fs::remove_file(&dir)?;
+    private_directory(&dir)?;
+    symlink(&marker, dir.join("image.png"))?;
+    images.erase(&room)?;
+    assert!(!dir.exists());
+    assert_eq!(std::fs::read(marker)?, b"keep");
+    Ok(())
+}

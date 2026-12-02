@@ -9,6 +9,10 @@ CI runs on Linux and macOS; tests must not require a real model or credentials.
 For native image paste on Linux, `make clipboard-check` additionally uses Xvfb
 and xclip on a dedicated display; it never touches the desktop clipboard.
 
+Run `make gui-audit` for the standalone desktop lockfile. Its policy in
+`desktop/deny.toml` checks advisories, sources, licenses and duplicate versions.
+Desktop-only exceptions identify the pinned dependencies and their holders.
+
 For the optional desktop edition, run `make gui-check` on Linux with Xvfb,
 xdotool, ImageMagick, dbus-run-session and Python GObject bindings for AT-SPI. The check
 opens a real Rune window, answers two permission requests, verifies the files,

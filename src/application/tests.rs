@@ -1390,6 +1390,7 @@ async fn unused_automatic_drafts_are_reused_without_adopting_named_sessions() {
     crate::sessions::create(
         &app.kit,
         &app.services.sessions,
+        &app.profiles,
         app.channel.id(),
         &app.view.agent,
         Some("named-empty"),
@@ -1477,6 +1478,7 @@ async fn resume_skips_empty_named_sessions_before_applying_the_catalogue_limit()
         current.room = crate::sessions::create(
             &app.kit,
             &app.services.sessions,
+            &app.profiles,
             app.channel.id(),
             &app.view.agent,
             Some(&format!("empty-{index}")),

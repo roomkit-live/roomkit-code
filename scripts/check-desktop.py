@@ -1,4 +1,5 @@
 """Drive the real desktop window on an isolated X display, then resume in a PTY."""
+import base64
 import fcntl
 import hashlib
 import json
@@ -97,25 +98,40 @@ def composer_settings(find):
     find("Effort · high", button)
 
 
-def filtered_delete_button(find, process, query, label):
+def filtered_history_button(find, process, query, label, *, delete=False):
     search_history(find, query)
 
     def only_match():
-        rows = [node for node in descendants(Atspi.get_desktop(0))
-                if node.get_role() == Atspi.Role.PUSH_BUTTON and node.get_name().startswith("Delete ")]
-        if len(rows) == 1 and rows[0].get_name() == f"Delete {label}":
-            return rows[0]
+        buttons = [node for node in descendants(Atspi.get_desktop(0))
+                   if node.get_role() == Atspi.Role.PUSH_BUTTON]
+        deletes = [node for node in buttons if node.get_name().startswith("Delete ")]
+        if len(deletes) == 1 and deletes[0].get_name() == f"Delete {label}":
+            return deletes[0] if delete else next((b for b in buttons if b.get_name() == label), None)
 
     return wait_for(only_match, f"filtered row for {label}", process)
+
+
+def saved_attachment(database, room):
+    # The same one-pixel PNG belongs independently to both fixture conversations.
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==")
+    root = database.parent / "attachments"
+    root.mkdir(mode=0o700, exist_ok=True)
+    folder = root / hashlib.sha256(room.encode()).hexdigest()
+    folder.mkdir(mode=0o700, exist_ok=True)
+    path = folder / (hashlib.sha256(png).hexdigest() + ".png")
+    path.write_bytes(png)
+    return path
 
 
 def verify_deletion(find, process, project):
     button = Atspi.Role.PUSH_BUTTON
     database, = (project.parent / "state").rglob("history.sqlite3")
+    attachment = saved_attachment(database, "history-1")
+    neighbor = saved_attachment(database, "desktop-check")
     locked = "history-2"
     lease_name = hashlib.sha256(locked.encode()).hexdigest() + ".lock"
 
-    compare = filtered_delete_button(find, process, locked, "Compare renderer options.")
+    compare = filtered_history_button(find, process, locked, "Compare renderer options.", delete=True)
     with (database.parent / "session-locks" / lease_name).open("a") as lease:
         fcntl.flock(lease, fcntl.LOCK_EX)
         click(compare)
@@ -124,9 +140,10 @@ def verify_deletion(find, process, project):
     click(find("Delete permanently", button))
     wait_for(lambda: control("Compare renderer options.", button) is None, "inactive row removed", process)
     target = "Update the setup guide."
-    click(filtered_delete_button(find, process, "history-1", target))
+    click(filtered_history_button(find, process, "history-1", target, delete=True))
     find("Delete conversation?")
     click(find("Cancel", button))
+    assert attachment.is_file()
     click(find(target, button))
     find("The earlier design is ready.", Atspi.Role.LABEL)
     click(find(f"Delete {target}", button))
@@ -134,13 +151,14 @@ def verify_deletion(find, process, project):
     find("Start a conversation", Atspi.Role.LABEL)
     wait_for(lambda: control("Delete permanently", button) is None and control(target, button) is None,
              "deleted conversation leaves the history", process)
+    assert not attachment.parent.exists() and neighbor.is_file()
     with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as db:
         for query in ["SELECT count(*) FROM rooms WHERE id IN (?, ?)",
                       "SELECT count(*) FROM events WHERE room_id IN (?, ?)"]:
             assert db.execute(query, ("history-1", locked)).fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM events WHERE room_id='desktop-check'").fetchone()[0] > 0
         draft, = db.execute("SELECT id FROM rooms WHERE id LIKE 'session-%'").fetchone()
-        click(filtered_delete_button(find, process, draft, "New session"))
+        click(filtered_history_button(find, process, draft, "New session", delete=True))
         # Exercise the accessible button action as well as the pointer path above.
         assert find("Delete permanently", button).do_action(0)
         wait_for(lambda: db.execute("SELECT 1 FROM rooms WHERE id = ?", (draft,)).fetchone() is None,
@@ -160,9 +178,7 @@ def verify_history(find, process, model):
     check_history_scroll(find, process)
     search_history(find, "no such conversation")
     find("No matching conversations.")
-    search_history(find, "design-notes")
-    prior = find("Review the sidebar design.", button)
-    click(prior)
+    click(filtered_history_button(find, process, "design-notes", "Review the sidebar design."))
     find("The earlier design is ready.", Atspi.Role.LABEL)
     other = find("Message", Atspi.Role.ENTRY)
     click(other)
@@ -171,8 +187,7 @@ def verify_history(find, process, model):
     click(find("Send", button))
     find("The sidebar draft is separate.", Atspi.Role.LABEL)
     assert find("Draft for design notes", Atspi.Role.LABEL).get_name() == "Draft for design notes"
-    search_history(find, "write the NOTE")
-    click(find("Write the note.", button))
+    click(filtered_history_button(find, process, "write the NOTE", "Write the note."))
     find("Desktop fixture finished.", Atspi.Role.LABEL)
     click(find("Send", button))
     find("The original draft is restored.", Atspi.Role.LABEL)
@@ -268,7 +283,7 @@ def desktop(binary, args, env, project, model):
             assert (project / "note.txt").read_text() == NOTE
             assert not (project / "denied.txt").exists()
             inspect_tool_activity(find)
-            inspect_details(find)
+            inspect_details(find, process, windows[0])
             verify_history(find, process, model)
             verify_deletion(find, process, project)
             xdo("windowsize", windows[0], "620", "600")

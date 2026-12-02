@@ -18,7 +18,7 @@ struct Project {
     organization: Option<String>,
 }
 
-pub(super) fn for_app(
+pub(crate) fn for_app(
     app: &Application,
     workspace: &Path,
     observer: SessionObserver,
@@ -96,6 +96,12 @@ impl Project {
     }
 
     async fn erase(&self, original: &Room) -> Result<(), String> {
+        let profiles = &self.sessions.profiles;
+        let compaction = profiles
+            .resources
+            .compactions
+            .removal(original.id.as_str())
+            .await?;
         let current = self.writable(&original.id).await?;
         if current.created_at != original.created_at
             || current.latest_index != original.latest_index
@@ -103,6 +109,8 @@ impl Project {
             return Err("The conversation changed. Review it before deleting it.".into());
         }
         self.check_idle(&original.id).await?;
+        // Leave the row available for a retry until its private files are gone.
+        crate::sessions::artifacts::erase(profiles, &original.id, &compaction)?;
         if !self
             .sessions
             .kit
@@ -158,7 +166,8 @@ impl Project {
                 "Close the session group connection before deleting its conversation.".into(),
             );
         }
-        if self.channel.is_busy(room)
+        if resources.compactions.compacting(room.as_str())
+            || self.channel.is_busy(room)
             || self.sessions.services.titles.generating(room)
             || resources
                 .tasks

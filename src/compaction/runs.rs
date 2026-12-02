@@ -39,6 +39,7 @@ pub(super) enum Asked {
 struct Room {
     /// The turns admitted and not finished yet.
     turns: usize,
+    removing: bool,
     /// The agent whose compaction waits for the turns to end.
     queued: Option<String>,
     /// The compactions running, and since when.
@@ -102,7 +103,7 @@ impl Runs {
     pub fn ask(self: &Arc<Self>, room: &str, agent: &str) -> Asked {
         let mut rooms = crate::sync::lock(&self.rooms);
         let state = rooms.entry(room.into()).or_default();
-        if state.running > 0 {
+        if state.removing || state.running > 0 {
             return Asked::Running;
         }
         if state.turns > 0 {
@@ -114,6 +115,25 @@ impl Runs {
         enter(state);
         drop(rooms);
         Asked::Start(self.started(room))
+    }
+
+    /// Reserve the idle conversation before awaiting the execution lock. A
+    /// scheduled compactor counts as running even before its task gets polled.
+    pub(super) fn reserve_removal(self: &Arc<Self>, room: &str) -> Option<Reservation> {
+        let mut rooms = crate::sync::lock(&self.rooms);
+        let state = rooms.entry(room.into()).or_default();
+        if state.removing || state.turns != 0 || state.queued.is_some() {
+            return None;
+        }
+        state.removing = true;
+        Some(Reservation {
+            runs: self.clone(),
+            room: room.into(),
+        })
+    }
+
+    pub(super) fn forget_room(&self, room: &str) {
+        crate::sync::lock(&self.fitted).retain(|(r, _), _| r != room);
     }
 
     /// A turn was admitted in `room`.
@@ -186,6 +206,19 @@ impl Runs {
         Running {
             runs: self.clone(),
             room: room.into(),
+        }
+    }
+}
+
+pub(super) struct Reservation {
+    runs: Arc<Runs>,
+    room: String,
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        if let Some(state) = crate::sync::lock(&self.runs.rooms).get_mut(&self.room) {
+            state.removing = false;
         }
     }
 }

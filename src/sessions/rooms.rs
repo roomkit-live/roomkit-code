@@ -68,6 +68,7 @@ impl Sessions {
         let room = create(
             &self.kit,
             &self.services.sessions,
+            &self.profiles,
             &self.channel,
             &current.agent,
             Some(&name[..48]),

@@ -37,6 +37,11 @@ pub(super) struct Asked {
 }
 
 impl Asked {
+    pub(super) fn forget_room(&self, room: &str) {
+        crate::sync::lock(&self.forced).retain(|(r, _)| r != room);
+        crate::sync::lock(&self.failures).retain(|(r, _), _| r != room);
+    }
+
     /// Asks `agent`'s next turn in `room` to compact; false when it was
     /// asked already.
     pub(super) fn force(&self, room: &str, agent: &str) -> bool {

@@ -2,6 +2,7 @@
 //! the engine's command channel, which also carries live permission decisions.
 
 mod removal;
+pub(crate) use removal::for_app as history_removal;
 
 use crate::application::Application;
 use roomkit_tui::{Client, SessionObserver, protocol::Choice};
@@ -51,7 +52,7 @@ impl Desktop {
         let tools = crate::tool_views::desktop(workspace);
         match self {
             Self::Workspace(view) => {
-                let removal = removal::for_app(app, workspace, observer.clone());
+                let removal = history_removal(app, workspace, observer.clone());
                 view(
                     client,
                     observer,

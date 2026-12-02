@@ -246,6 +246,7 @@ async fn first_view(
     let room = crate::sessions::create(
         kit,
         &services.sessions,
+        profiles,
         channel.id(),
         &agent_id,
         settings.session.as_deref(),

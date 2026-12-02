@@ -1,4 +1,6 @@
 //! Private, room-scoped author attachments. No workspace paths enter the protocol.
+mod removal;
+
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use roomkit::model::{CompositeContent, EventContent, MediaContent, RoomId, TextContent};
 use roomkit_ai::ImageResolver;
