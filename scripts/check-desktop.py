@@ -15,51 +15,13 @@ import tempfile
 import termios
 import time
 
-import gi
-gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi, GLib
-
+from desktop_profiles import (
+    edit_connection, inspect_agents, inspect_compact_details, inspect_details, inspect_provider_layout,
+    seed_connections,
+)
+from desktop_ui import Atspi, click, control, descendants, wait_for, xdo
 from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
-
-
-def wait_for(predicate, label, process, timeout=25):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            if value := predicate():
-                return value
-        except GLib.Error:
-            # An asynchronous screen change invalidated a node during traversal.
-            pass
-        if process.poll() is not None:
-            raise AssertionError(f"Exited with {process.returncode} while waiting for {label}")
-        time.sleep(0.1)
-    raise AssertionError(f"Timed out waiting for {label}")
-
-
-def descendants(node):
-    yield node
-    for index in range(node.get_child_count()):
-        child = node.get_child_at_index(index)
-        if child:
-            yield from descendants(child)
-
-
-def control(name, role=None):
-    for node in descendants(Atspi.get_desktop(0)):
-        if name in node.get_name() and (role is None or node.get_role() == role):
-            return node
-    return None
-
-
-def xdo(*args):
-    subprocess.run(["xdotool", *args], check=True)
-
-
-def click(node):
-    bounds = node.get_extents(Atspi.CoordType.SCREEN)
-    xdo("mousemove", str(bounds.x + bounds.width // 2), str(bounds.y + bounds.height // 2), "click", "1")
 
 
 def verify_permission_ink(node):
@@ -82,27 +44,6 @@ def choose_mode(find):
     click(find("Mode · Plan", button))
     click(find("Ask", button))
     find("Mode · Ask", button)
-
-
-def edit_connection(find):
-    button = Atspi.Role.PUSH_BUTTON
-    click(find("Providers", button))
-    click(find("Filter choices"))
-    xdo("type", "absent fixture provider")
-    find("No matching choices.")
-    xdo("key", "ctrl+a")
-    xdo("type", "Imported connection")
-    click(find("Imported connection", button))
-    click(find("Edit connection", button))
-    click(find("Provider type * · OpenAI-compatible", button))
-    click(find("Anthropic", button))
-    click(find("Provider type * · Anthropic", button))
-    click(find("OpenAI-compatible", button))
-    name = find("Name *", Atspi.Role.ENTRY)
-    click(name)
-    xdo("key", "ctrl+a")
-    xdo("type", "Desktop connection")
-    click(find("Save", button))
 
 
 def seed_history(binary, args, env, model):
@@ -263,6 +204,8 @@ def desktop(binary, args, env, project, model):
             click(editor)
             xdo("type", "Write the note.")
             choose_mode(find)
+            inspect_provider_layout(find, process, windows[0])
+            inspect_agents(find)
             edit_connection(find)
             composer_settings(find)
             release = threading.Event()
@@ -304,6 +247,7 @@ def desktop(binary, args, env, project, model):
             click(approved)
             find("I call write", Atspi.Role.LABEL)
             click(find("write · completed", Atspi.Role.PUSH_BUTTON))
+            inspect_details(find)
             verify_history(find, process, model)
             verify_deletion(find, process, project)
             xdo("windowsize", windows[0], "620", "600")
@@ -311,7 +255,9 @@ def desktop(binary, args, env, project, model):
                 node = control("Commands", Atspi.Role.PUSH_BUTTON)
                 if node and 0 < node.get_extents(Atspi.CoordType.SCREEN).width < 60:
                     return node
-            click(wait_for(compact_commands, "compact navigation rail", process))
+            wait_for(compact_commands, "compact navigation rail", process)
+            inspect_compact_details(find)
+            click(find("Commands", Atspi.Role.PUSH_BUTTON))
             click(find("Conversations", Atspi.Role.PUSH_BUTTON))
             search_history(find, "sidebar design")
             find("Review the sidebar design.", Atspi.Role.PUSH_BUTTON)
@@ -375,7 +321,10 @@ def main():
                        call("write", path="note.txt", content="approved"),
                        call("ask_user", questions=[{"question": "Which wording should the note use?",
                                                     "options": [{"label": "Short wording"}, {"label": "Long wording"}]}]),
-                       "Desktop fixture finished."], models=["fixture", "fixture-next"])
+                       "Desktop fixture finished."],
+                      models=["fixture", {"id": "fixture-next", "max_model_len": 32768},
+                              *(f"fixture-spare-{index}" for index in range(20))],
+                      usage={"prompt_tokens": 20430, "completion_tokens": 50, "total_tokens": 20480})
         env = model_fixture_env()
         env.update(HOME=str(root), XDG_DATA_HOME=str(root / "data"), ACCESSKIT_UNIX_ALWAYS_ON="1")
         env.pop("WAYLAND_DISPLAY", None)
@@ -384,11 +333,12 @@ def main():
                 "--mode", "ask", "--no-herdr"]
         try:
             seed_history(binary, args, env, model)
+            seed_connections(root / "state" / "connections.json")
             desktop(binary, args, env, project, model)
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions and terminal resume passed.")
+    print("Desktop profile menus, session details, history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions and terminal resume passed.")
 
 
 if __name__ == "__main__":

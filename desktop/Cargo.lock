@@ -3882,7 +3882,7 @@ dependencies = [
 [[package]]
 name = "roomkit-gui"
 version = "0.1.0"
-source = "git+https://github.com/roomkit-live/roomkit-gui?rev=3a06a122a6e7e78eac6a99f2da97e5bc6c598d00#3a06a122a6e7e78eac6a99f2da97e5bc6c598d00"
+source = "git+https://github.com/roomkit-live/roomkit-gui?rev=dbb9f9e11f89a38fa40cef6b578b292239fdd220#dbb9f9e11f89a38fa40cef6b578b292239fdd220"
 dependencies = [
  "base64 0.23.1",
  "roomkit-tui",

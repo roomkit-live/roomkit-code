@@ -1,0 +1,149 @@
+"""Exercise the profile catalogues and session inspector in the real desktop window."""
+import json
+
+from desktop_ui import Atspi, click, control, wait_for, xdo
+
+
+CONNECTIONS = ["Build farm", "Design lab", "Inference server", "Local models",
+               "Research lab", "Shared workspace", "Test cluster"]
+
+
+def seed_connections(path):
+    saved = json.loads(path.read_text())
+    imported, = saved["profiles"].values()
+    for index, label in enumerate(CONNECTIONS):
+        identity = f"lab-{index}"
+        saved["profiles"][identity] = dict(imported, id=identity, label=label)
+    path.write_text(json.dumps(saved))
+
+
+def inspect_provider_layout(find, process, window):
+    button = Atspi.Role.PUSH_BUTTON
+    labels = ["Imported connection", *CONNECTIONS]
+
+    def rectangles(names):
+        nodes = [control(name, button) for name in names]
+        if any(node is None for node in nodes):
+            return []
+        return [node.get_extents(Atspi.CoordType.SCREEN) for node in nodes]
+
+    def open_catalogue():
+        find("Message", Atspi.Role.ENTRY)
+        click(find("Providers", button))
+        find("Add provider", button)
+
+    def wide_grid():
+        cells = rectangles(labels)
+        return (len({cell.x for cell in cells}) == 3 and len({cell.y for cell in cells}) == 3
+                and all(0 < cell.width and 0 < cell.height and 0 <= cell.x <= 1240 - cell.width
+                        and 0 <= cell.y <= 820 - cell.height for cell in cells))
+
+    def single_column():
+        cells = rectangles(labels[:2])
+        if not cells:
+            return False
+        first, second = cells
+        return first.x == second.x and first.y < second.y and second.x + second.width <= 620
+
+    open_catalogue()
+    xdo("windowsize", window, "1240", "820")
+    wait_for(wide_grid, "all eight providers fit across the window", process)
+    click(find(CONNECTIONS[-1], button))
+    find(CONNECTIONS[-1], Atspi.Role.LABEL)
+    click(find("Close", button))
+    open_catalogue()
+    xdo("windowsize", window, "620", "600")
+    wait_for(single_column, "single column on a narrow window", process)
+    click(find("Filter choices", Atspi.Role.ENTRY))
+    xdo("type", CONNECTIONS[-1])
+    wait_for(lambda: control(labels[0], button) is None, "filtered narrow catalogue", process)
+    click(find(CONNECTIONS[-1], button))
+    find(CONNECTIONS[-1], Atspi.Role.LABEL)
+    click(find("Close", button))
+    find("Message", Atspi.Role.ENTRY)
+    xdo("windowsize", window, "1024", "740")
+    wait_for(lambda: find("Agents", button).get_extents(Atspi.CoordType.SCREEN).width > 100,
+             "expanded navigation rail", process)
+
+
+def inspect_agents(find):
+    button = Atspi.Role.PUSH_BUTTON
+    click(find("Agents", button))
+    find("Add agent", button)
+    find("Configured", Atspi.Role.LABEL)
+    active = find("Code", button)
+    assert "In use" in active.get_description()
+    click(active)
+    find("Select agent", button)
+    find("Delete agent", button)
+    click(find("Close", button))
+    click(find("Agents", button))
+    click(find("Add agent", button))
+    find("choose its connection", Atspi.Role.LABEL)
+    click(find("Imported connection", button))
+    find("choose its model", Atspi.Role.LABEL)
+    click(find("Filter choices", Atspi.Role.ENTRY))
+    xdo("type", "fixture-next")
+    click(find("fixture-next", button))
+    find("Agent profile", Atspi.Role.LABEL)
+    click(find("Name *", Atspi.Role.ENTRY))
+    xdo("key", "ctrl+a")
+    xdo("type", "Review assistant")
+    click(find("Save", button))
+    find("Model · fixture-next", button)
+    click(find("Agents", button))
+    assert "In use" in find("Review assistant", button).get_description()
+    original = find("Code", button)
+    assert "In use" not in original.get_description()
+    click(original)
+    click(find("Select agent", button))
+    find("Message", Atspi.Role.ENTRY)
+
+
+def inspect_details(find):
+    button = Atspi.Role.PUSH_BUTTON
+    click(find("Details", button))
+    find("Agent / model", button)
+    find("Effort", Atspi.Role.LABEL)
+    find("20480 / 32768 tokens", Atspi.Role.LABEL)
+    find("62.5% used", Atspi.Role.LABEL)
+    # Clicking the configured connection uses the same action as the rail.
+    click(find("Desktop connection", button))
+    find("Add provider", button)
+    click(find("Close", button))
+    click(find("Close details", button))
+
+
+def inspect_compact_details(find):
+    click(find("Details", Atspi.Role.PUSH_BUTTON))
+    close = find("Close details", Atspi.Role.PUSH_BUTTON)
+    assert control("Message", Atspi.Role.ENTRY) is None, "Compact details should occupy the content area"
+    click(close)
+    find("Message", Atspi.Role.ENTRY)
+
+
+def edit_connection(find):
+    button = Atspi.Role.PUSH_BUTTON
+    click(find("Providers", button))
+    find("Configured", Atspi.Role.LABEL)
+    find("Connection options", Atspi.Role.LABEL)
+    click(find("Add provider", button))
+    find("Provider connection", Atspi.Role.LABEL)
+    click(find("Close", button))
+    click(find("Providers", button))
+    click(find("Filter choices"))
+    xdo("type", "absent fixture provider")
+    find("No matching choices.")
+    xdo("key", "ctrl+a")
+    xdo("type", "Imported connection")
+    click(find("Imported connection", button))
+    click(find("Edit connection", button))
+    click(find("Provider type * · OpenAI-compatible", button))
+    click(find("Anthropic", button))
+    click(find("Provider type * · Anthropic", button))
+    click(find("OpenAI-compatible", button))
+    name = find("Name *", Atspi.Role.ENTRY)
+    click(name)
+    xdo("key", "ctrl+a")
+    xdo("type", "Desktop connection")
+    click(find("Save", button))

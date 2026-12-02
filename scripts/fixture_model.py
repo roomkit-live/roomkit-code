@@ -15,7 +15,7 @@ def call(name, text=None, **args):
 class Model:
     """One model reply per request, in order; every request is kept."""
 
-    def __init__(self, replies, *, models=None):
+    def __init__(self, replies, *, models=None, usage=None):
         self.replies, self.requests = replies, []
         model = self
 
@@ -27,7 +27,7 @@ class Model:
                 if models is None or self.path != "/v1/models":
                     self.send_error(404)
                     return
-                data = json.dumps({"data": [{"id": name} for name in models]}).encode()
+                data = json.dumps({"data": [{"id": entry} if isinstance(entry, str) else entry for entry in models]}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
@@ -53,6 +53,8 @@ class Model:
                     deltas, reason = [{"content": reply}], "stop"
                 chunks = [{"choices": [{"index": 0, "delta": delta}]} for delta in deltas]
                 chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]})
+                if usage is not None:
+                    chunks.append({"choices": [], "usage": usage})
                 body = ("".join("data: " + json.dumps(chunk) + "\n\n" for chunk in chunks) + "data: [DONE]\n\n").encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
