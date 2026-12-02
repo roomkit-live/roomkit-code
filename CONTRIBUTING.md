@@ -14,7 +14,8 @@ Run `make gui-audit` for the standalone desktop lockfile. Its policy in
 Desktop-only exceptions identify the pinned dependencies and their holders.
 
 For the optional desktop edition, run `make gui-check` on Linux with Xvfb,
-xdotool, ImageMagick, dbus-run-session and Python GObject bindings for AT-SPI. The check
+the XKB X11 runtime (`libxkbcommon-x11-0` on Ubuntu), xdotool, ImageMagick,
+dbus-run-session and Python GObject bindings for AT-SPI. The check
 opens a real Rune window, answers two permission requests, verifies the files,
 and resumes that conversation in a terminal on the same store.
 
