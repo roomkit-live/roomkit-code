@@ -6,7 +6,7 @@ use super::{
 use crate::sync::lock;
 use roomkit::turns::TurnRequest;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::{Arc, Mutex},
 };
 
@@ -30,6 +30,8 @@ struct Entry {
     title: String,
     req: Requirements,
     pinned: Option<String>,
+    refused: BTreeSet<String>,
+    submitting: bool,
     peer: Option<super::consultation::PeerTurn>,
     reason: String,
     placement: Option<String>,
@@ -50,7 +52,9 @@ pub(super) fn delegated_turn(request: &TurnRequest) -> bool {
 
 impl Entry {
     fn accepts(&self, w: &Worker) -> bool {
-        self.pinned.as_ref().is_none_or(|name| name == &w.name) && self.req.matches(w)
+        !self.refused.contains(&w.instance)
+            && self.pinned.as_ref().is_none_or(|name| name == &w.name)
+            && self.req.matches(w)
     }
     fn describe(&self, active: bool) -> String {
         let placement = match &self.placement {
@@ -105,7 +109,7 @@ impl Queue {
                 .unwrap_or_default()
                 .to_owned()
         };
-        let pinned = pinned(r).or(recorded);
+        let pinned = recorded.or_else(|| pinned(r));
         let entry = Entry {
             room: r.room_id.to_string(),
             parent: field("parent_room_id"),
@@ -120,6 +124,8 @@ impl Queue {
             peer: None,
             req,
             pinned,
+            refused: BTreeSet::new(),
+            submitting: false,
             reason: "checking workers".into(),
             placement: None,
         };
@@ -202,13 +208,17 @@ impl Ticket {
                 continue;
             }
             enough_ram = true;
-            if r.used >= w.slots
-                || state.active.range(..self.id).any(|(_, e)| {
-                    e.placement.is_none()
+            let earlier = state
+                .active
+                .range(..self.id)
+                .filter(|(_, e)| {
+                    !e.submitting
+                        && e.placement.is_none()
                         && e.accepts(w)
                         && e.req.min_ram_mib <= w.metrics.available_mib
                 })
-            {
+                .count();
+            if usize::from(r.used) + earlier >= usize::from(w.slots) {
                 continue;
             }
             ranked.push(w);
@@ -235,6 +245,17 @@ impl Ticket {
             .into();
         }
         ranked
+    }
+    pub fn submitting(&self) {
+        if let Some(e) = lock(&self.queue.state).active.get_mut(&self.id) {
+            e.submitting = true;
+        }
+    }
+    pub fn refused(&self, instance: &str) {
+        if let Some(e) = lock(&self.queue.state).active.get_mut(&self.id) {
+            e.submitting = false;
+            e.refused.insert(instance.to_owned());
+        }
     }
     pub fn assign(&self, placement: &str, worker: &str, turn: &str) {
         if let Some(e) = lock(&self.queue.state).active.get_mut(&self.id) {

@@ -37,7 +37,14 @@ impl Scheduler {
             return Ok(None);
         };
         let target = session_placement(&kit, room, &parent).await?;
-        let target = target.filter(|target| self.accepts_target(target));
+        if target
+            .as_ref()
+            .is_some_and(|target| !self.accepts_target(target))
+        {
+            return Err(
+                "This task belongs to another executor pool or has an invalid placement".into(),
+            );
+        }
         let worker = target.as_ref().and_then(|target| target.get("worker"));
         Ok(worker.and_then(Value::as_str).map(str::to_owned))
     }

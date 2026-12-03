@@ -59,7 +59,11 @@ impl Inventory {
         )?;
         let serving: std::collections::HashSet<_> = executors
             .into_iter()
-            .filter(|executor| executor.online)
+            .filter(|executor| {
+                executor
+                    .covers(crate::names::REMOTE_AGENT, &[], None)
+                    .unwrap_or(false)
+            })
             .map(|executor| executor.executor_id)
             .collect();
         let rows = rows

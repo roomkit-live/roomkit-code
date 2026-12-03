@@ -35,12 +35,13 @@ const WORKERS: &str = r#"
 local now = tonumber(redis.call('TIME')[1])
 local rows = {}
 for _,name in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], now-86400, '+inf')) do
-    local data = redis.call('GET', ARGV[1]..':worker:'..name)
-    if data then
+    local data = redis.pcall('GET', ARGV[1]..':worker:'..name)
+    if type(data) == 'string' then
         local read, w = pcall(cjson.decode, data)
         local used = 0
         if read and type(w) == 'table' and type(w.instance) == 'string' then
-            used = redis.call('ZCOUNT',ARGV[1]..':slots:'..w.instance,'('..now,'+inf')
+            used = redis.pcall('ZCOUNT',ARGV[1]..':slots:'..w.instance,'('..now,'+inf')
+            if type(used) ~= 'number' then used = 65535 end
         end
         local seen = tonumber(redis.call('ZSCORE',KEYS[1],name))
         table.insert(rows,{data,math.max(0,now-seen),used})
@@ -52,7 +53,8 @@ local now=tonumber(redis.call('TIME')[1])
 local row=redis.call('GET', KEYS[2])
 if not row then return 0 end
 local read,w=pcall(cjson.decode,row)
-if not read or type(w)~='table' or type(w.metrics)~='table' then return 0 end
+if not read or type(w)~='table' or type(w.metrics)~='table' or
+   type(w.metrics.available_mib)~='number' or type(w.slots)~='number' then return 0 end
 if w.instance~=ARGV[2] or w.metrics.available_mib<tonumber(ARGV[4]) or
    tonumber(redis.call('ZSCORE',KEYS[1],ARGV[1]) or 0)<=now-10 then return 0 end
 redis.call('ZREMRANGEBYSCORE',KEYS[3],'-inf',now)
@@ -149,16 +151,38 @@ impl Row {
 /// The row of one worker's `record`. None for a record that does not read:
 /// one worker of another version, or a damaged entry, is left out rather
 /// than stop the whole group's pool.
-fn row(record: &[u8], age: u64, used: u16) -> Option<Row> {
+fn row(record: &[u8], age: u64, used: u64) -> Option<Row> {
+    let worker: Worker = serde_json::from_slice(record).ok()?;
+    if !(1..=256).contains(&worker.slots)
+        || [&worker.name, &worker.os, &worker.arch]
+            .iter()
+            .any(|id| super::identifier(id).is_err())
+        || worker.instance.is_empty()
+        || worker.instance.len() > 256
+        || worker.instance.chars().any(char::is_control)
+        || worker
+            .host_os
+            .iter()
+            .chain(worker.labels.keys())
+            .chain(worker.labels.values())
+            .any(|id| super::identifier(id).is_err())
+        || worker.profiles.iter().any(|p| {
+            crate::profiles::profile_id(&p.id).is_err()
+                || p.label.chars().chain(p.model.chars()).any(char::is_control)
+        })
+        || worker.model.iter().any(|s| s.chars().any(char::is_control))
+    {
+        return None;
+    }
     Some(Row {
         serving: false,
-        worker: serde_json::from_slice(record).ok()?,
+        worker,
         age,
-        used,
+        used: u16::try_from(used).unwrap_or(u16::MAX),
     })
 }
 
-type WorkerRecord = (Vec<u8>, u64, u16);
+type WorkerRecord = (Vec<u8>, u64, u64);
 
 /// The rows of the `records` that read, and how many did not.
 fn listed(records: Vec<WorkerRecord>) -> (Vec<Row>, usize) {
@@ -210,7 +234,13 @@ impl Registry {
     async fn query<T: redis::FromRedisValue>(&self, cmd: &mut redis::Cmd) -> Result<T> {
         let conn = self
             .connection
-            .get_or_try_init(|| self.client.get_connection_manager())
+            .get_or_try_init(|| {
+                let config = redis::aio::ConnectionManagerConfig::new()
+                    .set_response_timeout(Some(std::time::Duration::from_secs(3)))
+                    .set_connection_timeout(Some(std::time::Duration::from_secs(2)))
+                    .set_number_of_retries(0);
+                self.client.get_connection_manager_with_config(config)
+            })
             .await
             .map_err(unavailable)?;
         cmd.query_async(&mut conn.clone())

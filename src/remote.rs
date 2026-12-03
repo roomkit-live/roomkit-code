@@ -69,6 +69,16 @@ fn validate_address(address: &str) -> std::result::Result<(), String> {
     if !matches!(url.scheme(), "redis" | "rediss") || url.host().is_none() {
         return Err("Use a redis:// or rediss:// executor URL with a host".into());
     }
+    if url.scheme() == "redis"
+        && (url.password().is_some() || !url.username().is_empty())
+        && !matches!(url.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+        && !matches!(url.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback())
+        && !url
+            .host_str()
+            .is_some_and(|host| host.eq_ignore_ascii_case("localhost"))
+    {
+        return Err("Use rediss:// for credentials sent to a remote Redis host".into());
+    }
     redis::Client::open(address).map_err(|_| "Invalid executor Redis URL")?;
     Ok(())
 }

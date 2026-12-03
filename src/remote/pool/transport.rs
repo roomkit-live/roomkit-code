@@ -58,13 +58,19 @@ impl Scheduler {
         ram: u64,
         ticket: &Arc<super::queue::Ticket>,
     ) -> Result<(super::Worker, Lease, Arc<dyn TurnLink>)> {
+        let mut refusal_deadline = None;
         loop {
-            // Each attempt owns its own lease, including while a previous release is in flight.
-            let claim = uuid::Uuid::new_v4().to_string();
-            let (worker, at) = self
-                .reserve(&claim, ram, ticket)
-                .await
-                .map_err(RoomKitError::Runtime)?;
+            let reserve = self.reserve(ram, ticket);
+            let reservation = if let Some(deadline) = refusal_deadline {
+                tokio::time::timeout_at(deadline, reserve)
+                    .await
+                    .map_err(|_| {
+                        RoomKitError::Runtime("No matching worker accepted the turn".into())
+                    })?
+            } else {
+                reserve.await
+            };
+            let (worker, at, claim) = reservation.map_err(RoomKitError::Runtime)?;
             let lease = Lease::start(
                 self.inventory.registry.clone(),
                 &worker.instance,
@@ -75,14 +81,16 @@ impl Scheduler {
             let executor = ExecutorInfo::new(&worker.instance, ExecutorInfoOptions::default());
             let result = tokio::select! {
                 biased;
+                () = self.closed.cancelled() => return Err(RoomKitError::Runtime("Executor pool closed".into())),
                 () = lease.lost.cancelled() => return Err(lost_slot()),
                 result = self.inventory.backend.submit_to(request.clone(), executor) => result,
             };
             match result {
                 Ok(link) => return Ok((worker, lease, link)),
                 Err(error) if refused_before_admission(&error, request.handed()) => {
+                    ticket.refused(&worker.instance);
                     drop(lease);
-                    sleep(super::inventory::REFRESH).await;
+                    refusal_deadline.get_or_insert_with(|| Instant::now() + UNREACHABLE_FOR);
                 }
                 Err(error) => return Err(error),
             }
@@ -94,14 +102,14 @@ impl Scheduler {
     /// does, until Redis has not answered for [`UNREACHABLE_FOR`].
     async fn reserve(
         &self,
-        turn: &str,
         ram: u64,
         ticket: &super::queue::Ticket,
-    ) -> std::result::Result<(super::Worker, Instant), String> {
+    ) -> std::result::Result<(super::Worker, Instant, String), String> {
         let mut unreachable: Option<Instant> = None;
         loop {
-            match self.claim_one(turn, ram, ticket).await {
-                Ok(Some(claimed)) => return Ok(claimed),
+            let claim = uuid::Uuid::new_v4().to_string();
+            match self.claim_one(&claim, ram, ticket).await {
+                Ok(Some((worker, at))) => return Ok((worker, at, claim)),
                 Ok(None) => unreachable = None,
                 Err(error) => {
                     let since = *unreachable.get_or_insert_with(Instant::now);
@@ -133,15 +141,20 @@ impl Scheduler {
         for worker in ticket.candidates(rows) {
             let sent = Instant::now();
             match tokio::time::timeout(CLAIM_WITHIN, registry.claim(worker, turn, ram)).await {
-                Ok(Ok(true)) => return Ok(Some((worker.clone(), sent))),
+                Ok(Ok(true)) => {
+                    ticket.submitting();
+                    return Ok(Some((worker.clone(), sent)));
+                }
                 Ok(Ok(false)) => {}
-                Ok(Err(error)) => return Err(error),
-                Err(_) => {
+                ambiguous => {
                     // Redis may have granted it without the answer arriving:
                     // give the slot back rather than hold it until it expires.
                     let release = registry.release(&worker.instance, turn);
                     let _ = tokio::time::timeout(CLAIM_WITHIN, release).await;
-                    return Err("Redis did not answer a slot claim in time".into());
+                    return Err(match ambiguous {
+                        Ok(Err(error)) => error,
+                        _ => "Redis did not answer a slot claim in time".into(),
+                    });
                 }
             }
         }
