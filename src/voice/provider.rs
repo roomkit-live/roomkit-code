@@ -30,13 +30,19 @@ impl Adapter {
         }
     }
 
-    pub fn for_connection(p: &Provider) -> Option<Self> {
-        match (&p.kind, &p.authentication) {
-            (
-                ProviderKind::OpenAi,
-                Authentication::Stored { .. } | Authentication::Environment { .. },
-            ) if p.subscription.is_none() => Some(Self::GptLive),
-            _ => None,
+    pub(super) fn for_connection(p: &Provider) -> Result<Self, &'static str> {
+        if matches!(p.authentication, Authentication::ChatGpt { .. }) {
+            return Err("ChatGPT sign-in is for coding. GPT-Live requires an API key connection.");
+        }
+        if p.subscription.is_some() {
+            return Err("This coding subscription does not provide a GPT-Live API connection.");
+        }
+        if p.kind != ProviderKind::OpenAi {
+            return Err("This connection has no supported realtime voice adapter.");
+        }
+        match p.authentication {
+            Authentication::Stored { .. } | Authentication::Environment { .. } => Ok(Self::GptLive),
+            _ => Err("GPT-Live requires API key authentication on this connection."),
         }
     }
 
@@ -67,43 +73,32 @@ impl Adapter {
     pub(super) fn build(
         self,
         saved: &VoiceAgent,
-        connection: Option<&Provider>,
+        p: &Provider,
     ) -> crate::Result<Arc<dyn RealtimeVoiceProvider>> {
         match self {
             Self::GptLive => {
-                let mut config = if let Some(p) = connection {
-                    p.check_credential_transport()?;
-                    let key = p.authentication.key()?;
-                    if key.trim().is_empty() {
-                        return Err("Set an API key for the voice connection in /providers".into());
+                p.check_credential_transport()?;
+                let key = p.authentication.key()?;
+                if key.trim().is_empty() {
+                    return Err("Set an API key for the voice connection in /providers".into());
+                }
+                let mut config = OpenAiLiveConfig::integrator(key);
+                // Keep custom endpoints and credentials on their original host and API base.
+                let mut url = url::Url::parse(&p.base_url)?;
+                let scheme = match url.scheme() {
+                    "https" => "wss",
+                    "http" => "ws",
+                    _ => {
+                        return Err("The voice connection needs an HTTP or HTTPS API base".into());
                     }
-                    let mut config = OpenAiLiveConfig::integrator(key);
-                    // Keep custom endpoints and credentials on their original host and API base.
-                    let mut url = url::Url::parse(&p.base_url)?;
-                    let scheme = match url.scheme() {
-                        "https" => "wss",
-                        "http" => "ws",
-                        _ => {
-                            return Err(
-                                "The voice connection needs an HTTP or HTTPS API base".into()
-                            );
-                        }
-                    };
-                    url.set_scheme(scheme)
-                        .map_err(|()| "Invalid voice endpoint")?;
-                    url.path_segments_mut()
-                        .map_err(|()| "Invalid voice API base")?
-                        .pop_if_empty()
-                        .extend(["live", "sessions"]);
-                    config.base_url = url.into();
-                    config
-                } else {
-                    let key = std::env::var("OPENAI_API_KEY")
-                        .ok()
-                        .filter(|k| !k.trim().is_empty())
-                        .ok_or("No OpenAI API key for voice. Add an API connection for https://api.openai.com/v1 in /providers, then choose it in /voice settings.")?;
-                    OpenAiLiveConfig::integrator(key)
                 };
+                url.set_scheme(scheme)
+                    .map_err(|()| "Invalid voice endpoint")?;
+                url.path_segments_mut()
+                    .map_err(|()| "Invalid voice API base")?
+                    .pop_if_empty()
+                    .extend(["live", "sessions"]);
+                config.base_url = url.into();
                 config.model.clone_from(&saved.model);
                 Ok(Arc::new(OpenAILiveProvider::new(config)?))
             }
@@ -114,24 +109,13 @@ impl Adapter {
 pub(super) fn resolve<'a>(
     saved: &VoiceAgent,
     connections: &'a Connections,
-) -> crate::Result<(Adapter, Option<&'a Provider>)> {
-    if let Some(id) = &saved.connection {
-        let p = connections.get(id).ok_or(
-            "The selected voice connection was removed. Choose another in /voice settings.",
-        )?;
-        let adapter = Adapter::for_connection(p).ok_or(
-            "This connection cannot serve realtime voice. Choose another in /voice settings.",
-        )?;
-        return Ok((adapter, Some(p)));
-    }
-    // Only choose an official endpoint automatically. A compatible proxy is an explicit choice.
-    let mut official = connections.values().filter(|p| {
-        Adapter::for_connection(p).is_some()
-            && p.base_url.trim_end_matches('/') == "https://api.openai.com/v1"
-    });
-    let first = official.next();
-    if official.next().is_some() {
-        return Err("Choose which OpenAI connection to use in /voice settings".into());
-    }
-    Ok((Adapter::GptLive, first))
+) -> crate::Result<(Adapter, &'a Provider)> {
+    let id = saved
+        .connection
+        .as_ref()
+        .ok_or("Choose a saved provider connection in /voice settings → Provider connection.")?;
+    let profile = connections
+        .get(id)
+        .ok_or("The selected voice connection was removed. Choose another in /voice settings.")?;
+    Ok((Adapter::for_connection(profile)?, profile))
 }

@@ -132,13 +132,15 @@ Choose **Microphone** and **Speaker or headphones** in the main voice settings
 menu. Each can follow the system default. Devices apply across voice agents
 and projects on this machine.
 
-The first adapter is OpenAI GPT-Live. Choose a stored API key or an environment
-reference in `/providers`. Automatic selection uses the sole OpenAI API
-connection at `https://api.openai.com/v1`. If there are several, select one.
-If there are none, the original `OPENAI_API_KEY` setup still works. A custom
-OpenAI-compatible connection must serve the GPT-Live protocol at
-`<API base>/live/sessions` and be explicitly selected. ChatGPT subscription
-credentials and text-only providers are unavailable for this voice adapter.
+To link the active voice agent to an existing connection, open **Provider
+connection** in the main voice settings menu and select its name. The choice
+applies to the next call. **+ Add API connection** opens the shared provider
+form and returns to voice setup after saving.
+
+GPT-Live requires an explicitly selected API connection. Use a stored key or
+the credential variable named in that connection. A custom OpenAI-compatible
+endpoint must serve the GPT-Live protocol at `<API base>/live/sessions`.
+ChatGPT subscription sign-in uses different credentials.
 
 Press **Ctrl+G** in the terminal to connect the selected microphone and speaker.
 Press it again to end the voice session. The shortcut keeps your current draft.

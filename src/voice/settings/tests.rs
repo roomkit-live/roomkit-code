@@ -19,8 +19,7 @@ fn connection(id: &str, kind: ProviderKind, base: &str) -> Provider {
 }
 
 #[test]
-fn only_realtime_connections_are_offered_and_an_explicit_selection_never_falls_back()
--> crate::Result<()> {
+fn voice_requires_an_explicit_compatible_connection_and_never_falls_back() -> crate::Result<()> {
     let official = connection(
         "official",
         ProviderKind::OpenAi,
@@ -37,13 +36,13 @@ fn only_realtime_connections_are_offered_and_an_explicit_selection_never_falls_b
         .map(|p| (p.id.clone(), p))
         .collect();
     let mut prefs = VoiceAgent::default();
-    assert_eq!(
-        provider::resolve(&prefs, &all)?.1.map(|p| p.id.as_str()),
-        Some("official")
-    );
+    assert!(provider::resolve(&prefs, &all).is_err());
+    prefs.connection = Some("official".into());
+    assert_eq!(provider::resolve(&prefs, &all)?.1.id, "official");
     let mut another = official;
     another.id = "second".into();
     all.insert(another.id.clone(), another);
+    prefs.connection = None;
     assert!(provider::resolve(&prefs, &all).is_err());
     prefs.connection = Some("gemini".into());
     assert!(provider::resolve(&prefs, &all).is_err());
@@ -119,6 +118,36 @@ fn named_profiles_use_agent_lists_and_preserve_devices_and_legacy_settings() -> 
 }
 
 #[test]
+fn the_home_picker_links_an_existing_provider_without_opening_provider_management()
+-> crate::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let api = connection("api", ProviderKind::OpenAi, "https://api.openai.com/v1");
+    let mut chat = connection("chat", ProviderKind::OpenAi, "https://api.openai.com/v1");
+    chat.authentication = Authentication::ChatGpt {
+        account: uuid::Uuid::new_v4().to_string(),
+    };
+    let profiles = Connections::from([(api.id.clone(), api), (chat.id.clone(), chat)]);
+    crate::storage::write_atomic(
+        &dir.join("connections.json"),
+        &serde_json::to_vec(&serde_json::json!({"schema":1,"profiles":profiles}))?,
+    )?;
+    let mut editor = Editor::open(dir, "main")?;
+    let home = editor.home();
+    let picker = choose(&mut editor, dir, home, "Provider connection")?;
+    let reason = choose(&mut editor, dir, picker, "Unavailable · Connection chat")?;
+    assert!(matches!(&reason,Event::Choices {title,..} if title.contains("API key")));
+    let view = choose(&mut editor, dir, reason, "Connection api")?;
+    assert!(
+        matches!(view,Event::Choices {title,..} if title.contains("Voice connection selected"))
+    );
+    let settings = Settings::load(dir)?.value;
+    assert_eq!(settings.active()?.connection.as_deref(), Some("api"));
+    assert_eq!(settings.active()?.voice, "marin");
+    Ok(())
+}
+
+#[test]
 fn deleting_an_active_profile_requires_confirmation_and_concurrent_edits_are_rejected()
 -> crate::Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -143,7 +172,7 @@ fn deleting_an_active_profile_requires_confirmation_and_concurrent_edits_are_rej
     };
     let manage = choices
         .iter()
-        .find(|c| c.label == "Manage provider connections")
+        .find(|c| c.label == "+ Add API connection")
         .ok_or("Missing provider manager")?;
     assert!(first.choose(dir, &manage.value)?.is_none());
     Ok(())
@@ -201,7 +230,7 @@ async fn gpt_live_dials_the_selected_connections_api_base_with_its_stored_key() 
     assert_eq!(headers["authorization"], "Bearer test-key");
     let stopped = timeout(Duration::from_secs(5), call.events.recv()).await?;
     assert!(
-        matches!(stopped, Some(crate::voice::audio::Heard::Ended(ref s)) if s.contains("HTTP 401") && s.contains("/providers"))
+        matches!(stopped, Some(crate::voice::audio::Heard::Ended(ref s)) if s.contains("Voice could not start (gpt-live-1.1 · sillage)") && s.contains("HTTP 401") && s.contains("/providers"))
     );
     call.close().await;
     server.abort();

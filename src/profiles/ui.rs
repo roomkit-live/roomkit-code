@@ -15,6 +15,7 @@ pub(super) struct Pending {
 impl Pending {
     fn submitted(
         &self,
+        store: &ProfileStore,
         room: &str,
         name: &str,
         form: &str,
@@ -27,6 +28,9 @@ impl Pending {
         if values.len() != fields.len() || fields.iter().any(|f| values.get(&f.name).is_none()) {
             return Err("The form fields changed; cancel and reopen it".into());
         }
+        if self.changed(store) {
+            return Err("Profiles changed in another instance; reopen the form".into());
+        }
         Ok(self.target.clone())
     }
 
@@ -35,6 +39,8 @@ impl Pending {
     fn changed(&self, store: &ProfileStore) -> bool {
         match &self.target {
             Target::Agent(_) => self.revisions.agents_changed(store),
+            #[cfg(feature = "voice")]
+            Target::VoiceProvider(_) => self.revisions.providers_changed(store),
             Target::Provider(_) | Target::Subscription { .. } => {
                 self.revisions.providers_changed(store)
             }
@@ -48,6 +54,8 @@ impl Pending {
 #[derive(Clone)]
 enum Target {
     Provider(Option<String>),
+    #[cfg(feature = "voice")]
+    VoiceProvider(uuid::Uuid),
     /// A subscription's connection with a pasted key, new or `original`.
     Subscription {
         subscription: &'static super::subscriptions::Subscription,
@@ -230,6 +238,8 @@ impl Profiles {
             Action::Model(id) => self.model(kit, state, current, id).await,
             Action::Providers => Ok(provider_choices(&state.store, &current)),
             Action::OpenProvider(id) => Ok(provider_menu(&current, id, &provider(&state, id)?)),
+            #[cfg(feature = "voice")]
+            Action::AddVoiceProvider(menu) => voice_provider_form(&mut state, &current, menu),
             Action::AddProvider => connection_form(&mut state, &current, None),
             Action::EditProvider(id) => connection_form(&mut state, &current, Some(id)),
             Action::AddSubscription(id) => subscription_form(&mut state, &current, id),
@@ -319,10 +329,7 @@ impl Profiles {
         let Some(PendingUi::Profile(pending)) = &state.pending else {
             return Err("This form is no longer open".into());
         };
-        let target = pending.submitted(next.room.as_str(), name, form, values)?;
-        if pending.changed(&state.store) {
-            return Err("Profiles changed in another instance; reopen the form".into());
-        }
+        let target = pending.submitted(&state.store, next.room.as_str(), name, form, values)?;
         let mut created = None;
         match &target {
             Target::Hub(dest, after) => {
@@ -369,6 +376,12 @@ impl Profiles {
                     .await?;
                 created = Some(profile);
             }
+            #[cfg(feature = "voice")]
+            Target::VoiceProvider(menu) => {
+                return self
+                    .save_voice_connection(kit, &mut state, &next, values, *menu)
+                    .await;
+            }
             Target::Provider(original) => {
                 let profile = parse_provider(values, original.as_deref(), &state.store)?;
                 created = original.is_none().then(|| profile.clone());
@@ -395,15 +408,13 @@ impl Profiles {
         state.pending = None;
         // A new connection the current agent does not use offers its
         // models; one it uses, recreated, refreshes its view.
-        let current_uses = |p: &Provider| {
-            state
-                .store
-                .agent(next.agent.as_str())
-                .is_some_and(|a| a.provider == p.id)
-        };
-        if let Some(provider) =
-            created.filter(|p| matches!(target, Target::GoogleProject { .. }) || !current_uses(p))
-        {
+        if let Some(provider) = created.filter(|p| {
+            matches!(target, Target::GoogleProject { .. })
+                || state
+                    .store
+                    .agent(next.agent.as_str())
+                    .is_none_or(|a| a.provider != p.id)
+        }) {
             // The edit is committed. Only this view may receive its listing.
             state.pending = Some(PendingUi::ProviderModels(form.to_owned()));
             drop(edit_lease);
@@ -413,6 +424,32 @@ impl Profiles {
         }
         self.settle_in(kit, &mut state, &mut next).await;
         Ok(CommandResult::Switch(Box::new(next)))
+    }
+
+    #[cfg(feature = "voice")]
+    async fn save_voice_connection(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        state: &mut State,
+        current: &SessionConfig,
+        values: &FormValues,
+        menu: uuid::Uuid,
+    ) -> Result<CommandResult, String> {
+        let provider = parse_provider(values, None, &state.store)?;
+        crate::voice::check_connection(&provider)?;
+        let action = choice(
+            format!("settings:{menu}:saved:{}", provider.id),
+            format!("Use {}", provider.label),
+            "Continue setting up the voice agent",
+        );
+        self.save_connection(kit, state, current, provider).await?;
+        state.pending = None;
+        Ok(choices(
+            current,
+            "voice",
+            "Provider connection saved",
+            vec![action],
+        ))
     }
 
     /// A slow lookup may update the screen while its originating view

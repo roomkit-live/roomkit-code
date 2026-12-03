@@ -648,6 +648,12 @@ machine. **Ctrl+G** starts or ends a call in the current conversation. The codin
 agent selected in **/agents** handles project requests. GPT-Live is the first
 supported voice adapter.
 
+**Provider connection** in **/voice settings** lists the saved connections directly.
+Selecting a compatible connection links it to the active voice agent. **+ Add API
+connection** saves a shared provider and offers to use it immediately. GPT-Live
+reads the selected connection's authentication. Profiles previously set to
+Automatic keep their voice, model and devices and need a connection selection.
+
 **/providers** manages connections shared across your projects. Add a name, provider type, API
 base URL, timeout and authentication: no key, a stored key, or a named environment
 variable. Stored keys live in a private local file (0600), not an OS keychain;

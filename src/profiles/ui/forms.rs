@@ -38,6 +38,32 @@ pub(super) fn connection_form(
     Ok(open_form(state, current, form, target))
 }
 
+/// Use the shared provider form and store; return to the voice picker on save.
+#[cfg(feature = "voice")]
+pub(super) fn voice_provider_form(
+    state: &mut State,
+    current: &SessionConfig,
+    menu: uuid::Uuid,
+) -> Result<CommandResult, String> {
+    state.store.providers().check_room()?;
+    let preset = Provider {
+        id: next_id("openai", |id| state.store.provider(id).is_some()),
+        label: "OpenAI API".into(),
+        kind: ProviderKind::OpenAi,
+        subscription: None,
+        base_url: "https://api.openai.com/v1".into(),
+        authentication: Authentication::Stored { key: String::new() },
+        timeout_seconds: 600,
+    };
+    let form = provider_form(
+        Some(&preset),
+        &state.store,
+        uuid::Uuid::new_v4().to_string(),
+    )
+    .with_description("Save a shared API connection, then use it for the voice agent.");
+    Ok(open_form(state, current, form, Target::VoiceProvider(menu)))
+}
+
 /// Opens the form of a new connection to subscription `id`, one whose
 /// credential is a pasted key.
 pub(super) fn subscription_form(

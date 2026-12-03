@@ -103,6 +103,59 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
     app.close().await.unwrap();
 }
 
+#[tokio::test]
+async fn a_recoverable_provider_error_keeps_the_call_usable_until_a_terminal_error() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings, "").await;
+    provider.simulate_error(&session, "invalid_request_error", "private test content");
+    loop {
+        if let Event::Notice { text, .. } = event(&client).await
+            && text.contains("invalid_request_error")
+        {
+            assert!(!text.contains("private test content"));
+            break;
+        }
+    }
+    assert_eq!(
+        session.state(),
+        voice_engine::voice::VoiceSessionState::Active
+    );
+    provider
+        .simulate_transcription(
+            &session,
+            "Still here.",
+            SimulateTranscriptionOptions {
+                role: TranscriptionRole::User,
+                is_final: true,
+            },
+        )
+        .await
+        .unwrap();
+    while !matches!(event(&client).await, Event::Item {item: Item::Message(m), ..} if m.text=="Still here.")
+    {
+    }
+    session
+        .set_state(voice_engine::voice::VoiceSessionState::Ended)
+        .unwrap();
+    provider.simulate_error(&session, "connection_closed", "private test content");
+    loop {
+        if let Event::Notice { text, .. } = event(&client).await
+            && text.contains("Voice interrupted")
+        {
+            assert!(text.contains("marin") && text.contains("connection_closed"));
+            break;
+        }
+    }
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
 async fn assert_delegation_result(provider: &MockRealtimeProvider) {
     tokio::time::timeout(Duration::from_secs(8), async {
         while provider.delegation_outputs().is_empty() {

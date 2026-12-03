@@ -39,6 +39,10 @@ use tokio::sync::mpsc;
 
 type Kit = roomkit::RoomKit<SqliteStore>;
 
+pub(crate) fn check_connection(p: &crate::profiles::model::Provider) -> Result<(), &'static str> {
+    provider::Adapter::for_connection(p).map(|_| ())
+}
+
 pub(crate) fn connect(
     engine: Client,
     kit: Kit,
@@ -223,10 +227,10 @@ impl Bridge {
                             Ok(())
                         }
                         Ok(None) => {
-                            self.editor = None;
+                            let Some(editor) = &self.editor else { return };
                             request.command = Command::Invoke {
                                 name: "providers".into(),
-                                arguments: String::new(),
+                                arguments: format!("add-voice:{}", editor.menu_id()),
                             };
                             self.commands.push_back(request);
                             return;
@@ -504,6 +508,7 @@ impl Bridge {
     async fn heard(&mut self, event: Heard) {
         match event {
             Heard::Listening => self.status("Mic · listening"),
+            Heard::Warning(why) => self.notice(why),
             Heard::Ended(why) => {
                 let _ = self.control("stop").await;
                 self.notice(why);

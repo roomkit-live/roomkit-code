@@ -30,6 +30,7 @@ pub(super) type Recorded = watch::Sender<Option<std::result::Result<u64, String>
 
 pub(super) enum Heard {
     Listening,
+    Warning(String),
     User { text: String, recorded: Recorded },
     Delegate(Answer),
     Caption(Caption),
@@ -243,6 +244,30 @@ pub(crate) struct Call {
     task: Option<tokio::task::JoinHandle<()>>,
 }
 
+async fn serve_connected(
+    session: &voice_engine::voice::VoiceSession,
+    provider: &dyn RealtimeVoiceProvider,
+    failed: &CancellationToken,
+    updates: &mut mpsc::Receiver<String>,
+) {
+    let mut tick = tokio::time::interval(Duration::from_millis(200));
+    loop {
+        tokio::select! {
+            biased;
+            () = failed.cancelled() => break,
+            _ = tick.tick() => if session.state() == VoiceSessionState::Ended { break; },
+            text = updates.recv() => {
+                let Some(text) = text else { break };
+                let options = roomkit_realtime::InjectTextOptions {role: "user".into(), silent: true};
+                tokio::select! {
+                    () = failed.cancelled() => break,
+                    _ = provider.inject_text(session, &text, &options) => {},
+                }
+            }
+        }
+    }
+}
+
 impl Drop for Call {
     fn drop(&mut self) {
         self.stop.cancel();
@@ -302,7 +327,8 @@ impl Call {
         dialogue.subscribe(&*provider, events_tx.clone(), preview_tx, output.clone());
         let stop = CancellationToken::new();
         let failed = stop.child_token();
-        let reason = super::failure::observe(provider.as_ref(), failed.clone());
+        let reason = super::failure::observe(provider.as_ref(), failed.clone(), events_tx.clone());
+        let profile = format!("{} · {voice}", provider.model_name());
         let channel = RealtimeVoiceChannel::new(
             ChannelId::new(adapter.id())?,
             provider.clone(),
@@ -331,37 +357,33 @@ impl Call {
             );
             let call = tokio::select! {
                 biased;
-                () = failed.cancelled() => Err("Voice disconnected".to_owned()),
+                () = cancel.cancelled() => Err(None),
                 s = channel.start_session(room, person, Arc::new(()), opts) =>
-                    s.map_err(|e| super::failure::describe("", &e.to_string())),
+                    s.map_err(|e| Some(e.to_string())),
+                () = failed.cancelled() => Err(None),
             };
             let message = match call {
                 Ok(session) => {
                     let _ = events_tx.send(Heard::Listening).await;
-                    let mut tick = tokio::time::interval(Duration::from_millis(200));
-                    loop {
-                        tokio::select! {
-                            biased;
-                            () = failed.cancelled() => break,
-                            _ = tick.tick() => if session.state() == VoiceSessionState::Ended { break; },
-                            text = updates.recv() => {
-                                let Some(text) = text else { break };
-                                let options = roomkit_realtime::InjectTextOptions {role: "user".into(), silent: true};
-                                tokio::select! {
-                                    () = failed.cancelled() => break,
-                                    _ = provider.inject_text(&session, &text, &options) => {},
-                                }
-                            }
-                        }
-                    }
+                    serve_connected(&session, provider.as_ref(), &failed, &mut updates).await;
+                    let failure = reason.borrow().clone();
                     channel.end_session(&session).await;
-                    "Voice disconnected".to_owned()
+                    failure.map_or_else(
+                        || "Voice disconnected".to_owned(),
+                        |why| format!("Voice interrupted ({profile}). {why}"),
+                    )
                 }
-                Err(reason) => reason,
+                Err(start) => {
+                    let why = start
+                        .filter(|s| s != "voice session ended during connection")
+                        .map(|s| super::failure::describe("", &s))
+                        .or_else(|| reason.borrow().clone())
+                        .unwrap_or_else(|| "Connection cancelled.".to_owned());
+                    format!("Voice could not start ({profile}). {why}")
+                }
             };
             channel.close().await;
             if !cancel.is_cancelled() {
-                let message = reason.borrow().clone().unwrap_or(message);
                 let _ = events_tx.send(Heard::Ended(message)).await;
             }
         });
