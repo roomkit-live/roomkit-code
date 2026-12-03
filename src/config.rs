@@ -58,6 +58,8 @@ pub(crate) struct Settings {
     /// Nobody watches this launch (`--prompt`): no person can answer an
     /// approval, so agents get no tool that waits for one.
     pub unattended: bool,
+    /// An editor supplies the workspace and creates a fresh room per session.
+    pub acp: bool,
 }
 
 impl Settings {
@@ -139,6 +141,7 @@ impl Settings {
             ui: ui_options(cli, file.ui)?,
             max_tool_rounds,
             unattended: cli.prompt.is_some(),
+            acp: cli.acp,
         })
     }
 }

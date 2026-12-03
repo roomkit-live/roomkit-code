@@ -12,6 +12,7 @@ use roomkit_tui_engine::{ConversationChannel, LocalSession, SessionConfig};
 
 use crate::{Result, config::Settings, profiles::Profiles, services::Services, storage::Storage};
 
+pub(crate) mod acp;
 mod gate;
 pub(crate) mod headless;
 mod integrations;
@@ -255,7 +256,7 @@ async fn first_view(
         channel.id(),
         &agent_id,
         settings.session.as_deref(),
-        settings.session.is_none(),
+        settings.session.is_none() && !settings.acp,
     )
     .await?;
     let mut view = SessionConfig::new(room, agent_id, crate::names::PERSON);

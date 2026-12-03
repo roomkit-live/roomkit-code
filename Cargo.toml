@@ -24,6 +24,9 @@ voice-engine = { package = "roomkit", git = "https://github.com/roomkit-live/roo
 roomkit-realtime = { git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb", optional = true }
 gpt-live = { package = "roomkit-providers-openai", git = "https://github.com/roomkit-live/roomkit-providers", rev = "b7dcf659ce28c42317b9073a7a4a6960d3938c71", features = ["live"], optional = true }
 roomkit-providers-local-audio = { git = "https://github.com/roomkit-live/roomkit-providers", rev = "b7dcf659ce28c42317b9073a7a4a6960d3938c71", features = ["webrtc-aec"], optional = true }
+
+# Match the ACP v1 schema of the RoomKit client used for interoperability tests.
+agent-client-protocol = { version = "~5.0.0", features = ["stdio"] }
 roomkit-hooks = { path = "crates/roomkit-hooks", version = "0.1.0" }
 roomkit-auth = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-auth", rev = "46e6aa3810cd6a30c165ff8c124cba67385f2be3" }
 # Keep the engine source identical to the CLI and tools adapters.
@@ -86,6 +89,7 @@ rustix = { version = "1", features = ["fs", "system", "process"] }
 ignore = "0.4.34"
 
 [dev-dependencies]
+roomkit-acp = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "5a91d0e255a65dda18252d9b833f7f8d0915182b" }
 # Redirect the fixed Gemini endpoint to a loopback fixture in tests.
 roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "bb1cfd6705b8ae57e3fcb1cf28688d747a75dc1e", features = ["replay"] }
 axum = "0.8"

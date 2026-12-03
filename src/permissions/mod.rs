@@ -16,6 +16,8 @@ mod card;
 mod modes;
 mod rules;
 
+pub(crate) const CALL_ID_SUFFIX: &str = "\nTool call ID: ";
+
 pub(crate) use modes::{ENTER as PLAN_ENTER, EXIT as PLAN_EXIT, ModeTools, approve_exit};
 
 /// The mode tools' names.
@@ -89,6 +91,7 @@ const MAX_DELEGATION_DEPTH: usize = 16;
 #[derive(Clone)]
 pub(crate) struct Policy {
     initial: Mode,
+    pub(crate) identify_calls: bool,
     /// The mode of a conversation no view opened: the launch's, or Ask in a
     /// launch someone watches whose own mode is Yolo ([`Self::of_launch`]).
     unopened: Mode,
@@ -104,6 +107,7 @@ impl Policy {
     pub fn new(initial: Mode) -> Self {
         Self {
             initial,
+            identify_calls: false,
             unopened: initial,
             modes: Arc::default(),
             parents: Arc::default(),
@@ -271,17 +275,22 @@ impl Policy {
         if let Some(asker) = asker {
             request.title = format!("{asker} asks: {}", request.title);
         }
-        Ok(self.answered_in_conversation(room_of(event), request))
+        Ok(self.answered_in_conversation(event, request))
     }
 
-    /// `request`, which any view of `room`'s conversation answers, whichever
-    /// of its rooms it shows.
+    /// Route this request to views of the conversation containing the tool call.
     pub(super) fn answered_in_conversation(
         &self,
-        room: &str,
-        request: PermissionRequest,
+        event: &ToolCallEvent,
+        mut request: PermissionRequest,
     ) -> PermissionRequest {
-        match self.conversation(room) {
+        if self.identify_calls {
+            // The host permission has its own decision ID. Carry the engine
+            // call ID as a separate line for frontends linking it to the tool.
+            let id = serde_json::Value::String(event.tool_call_id.clone());
+            request.detail.push_str(&format!("{CALL_ID_SUFFIX}{id}"));
+        }
+        match self.conversation(room_of(event)) {
             Some((conversation, _)) => request.with_group(conversation),
             None => request,
         }

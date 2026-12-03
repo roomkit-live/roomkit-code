@@ -43,6 +43,7 @@ struct Change {
 #[derive(Default)]
 pub(crate) struct Service {
     memory_server: Option<String>,
+    session: std::sync::OnceLock<(String, BTreeMap<String, Connection>)>,
     pub(super) connections: Mutex<BTreeMap<String, Connection>>,
     pub(super) operation: Mutex<()>,
     pub(super) stop: CancellationToken,
@@ -148,49 +149,81 @@ impl Service {
                 server.close().await;
             }
         }
+        if let Some((_, servers)) = self.session.get() {
+            for entry in servers.values() {
+                if let Some(server) = &entry.server {
+                    server.close().await;
+                }
+            }
+        }
         self.retiring.wait().await;
     }
 
-    pub async fn selected(&self, profile: &model::Agent) -> Result<Vec<McpTools>, String> {
+    pub fn has_session_tools(&self, room: &str) -> bool {
+        self.session.get().is_some_and(|(scope, _)| scope == room)
+    }
+
+    pub async fn selected(
+        &self,
+        profile: &model::Agent,
+        room: Option<&str>,
+    ) -> Result<Vec<McpTools>, String> {
         let connections = self.connections.lock().await;
         let mut selected = Vec::new();
         for (id, names) in &profile.mcp {
-            let Some(entry) = connections.get(id) else {
-                continue;
-            };
-            let Some(server) = entry.server.as_ref().filter(|s| s.connected()) else {
-                continue;
-            };
-            // A reconnected server may remove tools. Never silently select new ones.
-            // A listing that fails is said: an agent assembled without the
-            // tools it selected would run without anyone knowing why.
-            let listed = server.get_tools().map_err(|_| {
-                format!("MCP server {id} did not list its tools; reconnect it in /mcp")
-            })?;
-            let tools: Vec<AiTool> = listed
-                .into_iter()
-                .filter(|tool| !self.reserved(id, &tool.name))
-                .filter(|tool| names.contains(&tool.name))
-                .map(|tool| AiTool {
-                    name: alias(id, &tool.name),
-                    ..tool
-                })
-                .collect();
-            if tools.is_empty() {
-                continue;
+            if let Some(entry) = connections.get(id) {
+                selected.extend(
+                    entry.tools(id, |name| !self.reserved(id, name) && names.contains(name))?,
+                );
             }
-            let handler = server
-                .as_tool_handler(AsToolHandlerOptions::default())
-                .map_err(|_| "Invalid MCP tool selection")?;
-            let served = tools.iter().map(|tool| tool.name.clone()).collect();
-            selected.push(McpTools {
-                label: id.clone(),
-                instructions: server.instructions().ok().flatten(),
-                tools,
-                handler: only(served, handler, entry.consumers.subscribe()),
-            });
+        }
+        if let Some((scope, servers)) = self.session.get()
+            && room == Some(scope.as_str())
+        {
+            for (id, entry) in servers {
+                selected.extend(entry.tools(id, |_| true)?);
+            }
         }
         Ok(selected)
+    }
+}
+
+impl Connection {
+    fn tools(
+        &self,
+        id: &str,
+        selected: impl Fn(&String) -> bool,
+    ) -> Result<Option<McpTools>, String> {
+        let Some(server) = self.server.as_ref().filter(|s| s.connected()) else {
+            return Ok(None);
+        };
+        // A reconnected server may remove tools. Never silently select new ones.
+        // A listing that fails is said: an agent assembled without the
+        // tools it selected would run without anyone knowing why.
+        let listed = server
+            .get_tools()
+            .map_err(|_| format!("MCP server {id} did not list its tools; reconnect it in /mcp"))?;
+        let tools: Vec<AiTool> = listed
+            .into_iter()
+            .filter(|tool| selected(&tool.name))
+            .map(|tool| AiTool {
+                name: alias(id, &tool.name),
+                ..tool
+            })
+            .collect();
+        if tools.is_empty() {
+            return Ok(None);
+        }
+        let handler = server
+            .as_tool_handler(AsToolHandlerOptions::default())
+            .map_err(|_| "Invalid MCP tool selection")?;
+        let served = tools.iter().map(|tool| tool.name.clone()).collect();
+        Ok(Some(McpTools {
+            label: id.to_owned(),
+            instructions: server.instructions().ok().flatten(),
+            tools,
+            handler: only(served, handler, self.consumers.subscribe()),
+        }))
     }
 }
 
@@ -543,3 +576,5 @@ impl Profiles {
         note
     }
 }
+
+mod session;

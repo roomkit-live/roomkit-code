@@ -180,12 +180,13 @@ impl Profiles {
         };
         let skills =
             skills::Service::open(settings.workspace.clone(), settings.state_dir.clone()).await?;
-        let policy = crate::permissions::Policy::of_launch(settings.mode, settings.unattended);
+        let mut policy = crate::permissions::Policy::of_launch(settings.mode, settings.unattended);
+        policy.identify_calls = settings.acp;
         resources
             .roster
             .enable_pool(settings.executor_pool.is_some());
         // Nobody can answer a question in a launch nobody watches.
-        let asking = (!settings.unattended)
+        let asking = (!settings.unattended && !settings.acp)
             .then(crate::ask_user::handler)
             .transpose()
             .map_err(|error| error.to_string())?;

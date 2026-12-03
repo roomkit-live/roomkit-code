@@ -170,6 +170,13 @@ Switching conversations also closes the microphone. For another project, run
 `python3 scripts/try-voice.py /path/to/project`. The launcher builds the pinned
 terminal UI with this branch's composer patch in Cargo's target directory.
 
+### Use RoomKit Code in an ACP editor
+
+Configure the editor to launch `roomkit-code` with `["--acp"]`. Each thread
+opens a Code conversation in the editor’s project. Tool calls, one-time
+approvals and cancellation are available in the editor.
+See the [Zed configuration example](USER_GUIDE.md#acp-editors).
+
 ### Desktop window
 
 The installed release opens a window with `roomkit-code --gui`. On Linux the

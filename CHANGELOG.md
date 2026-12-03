@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Editors can launch `roomkit-code --acp` as an ACP v1 agent. Each thread has its own conversation and can supply stdio MCP servers. Tool approvals and cancellation work from the editor.
+
 ## [0.6.0]
 
 RoomKit Code now ships one executable for the terminal and native desktop on
