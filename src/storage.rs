@@ -139,12 +139,38 @@ pub(crate) struct SessionLeases {
 pub(crate) struct SessionClaim {
     id: String,
     lease: Option<FileLease>,
+    _admission: FileLease,
 }
 
 impl SessionLeases {
     /// Claim before reading state that can cause a write. None means occupied.
     /// An uncommitted claim is released on errors or task cancellation.
     pub fn claim(&self, id: &str) -> io::Result<Option<SessionClaim>> {
+        self.reserve(id, false)
+    }
+
+    pub(crate) fn claim_removal(&self, id: &str) -> io::Result<Option<SessionClaim>> {
+        self.reserve(id, true)
+    }
+
+    fn reserve(&self, id: &str, removal: bool) -> io::Result<Option<SessionClaim>> {
+        let admission = self.open_lock(
+            &format!("admit-{}.lock", crate::digest::sha256_hex(id)),
+            OFlags::RDWR | OFlags::CREATE,
+        )?;
+        let locked = if removal {
+            FileExt::try_lock_exclusive(&admission)
+        } else {
+            FileExt::try_lock_shared(&admission)
+        };
+        if let Err(error) = locked {
+            return if error.kind() == io::ErrorKind::WouldBlock {
+                Ok(None)
+            } else {
+                Err(error)
+            };
+        }
+        let admission = FileLease(admission);
         let leases = self
             .leases
             .lock()
@@ -156,6 +182,7 @@ impl SessionLeases {
             return Ok(Some(SessionClaim {
                 id: id.into(),
                 lease: None,
+                _admission: admission,
             }));
         }
         let name = format!("{}.lock", crate::digest::sha256_hex(id));
@@ -163,9 +190,16 @@ impl SessionLeases {
             Ok(lease) => Ok(Some(SessionClaim {
                 id: id.into(),
                 lease: Some(lease),
+                _admission: admission,
             })),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
             Err(error) => Err(error),
+        }
+    }
+
+    pub(crate) fn removed(&self, claim: SessionClaim) {
+        if let Some(held) = crate::sync::lock(&self.leases).as_mut() {
+            held.remove(&claim.id);
         }
     }
 
@@ -227,6 +261,9 @@ impl SessionLeases {
         let leases = held
             .as_ref()
             .ok_or_else(|| io::Error::other("Application is closed"))?;
+        if self.lock_held(&format!("admit-{}.lock", crate::digest::sha256_hex(id)))? {
+            return Ok(true);
+        }
         if leases.contains_key(id) {
             return Ok(false);
         }
@@ -353,6 +390,15 @@ mod tests {
         Ok(())
     }
 
+    fn removal_claim(leases: &SessionLeases) -> Result<()> {
+        let removal = leases.claim_removal("one")?.ok_or("removal unavailable")?;
+        assert!(leases.busy("one")?);
+        assert!(leases.claim("one")?.is_none());
+        assert!(leases.claim_removal("one")?.is_none());
+        drop(removal);
+        Ok(())
+    }
+
     #[test]
     fn persistence_is_private_and_lock_releases_with_owner() -> Result<()> {
         let root = tempfile::tempdir()?;
@@ -386,6 +432,7 @@ mod tests {
         assert!(!second.sessions.accepts_messages("one")?);
         let claim = storage.sessions.claim("one")?.ok_or("Missing claim")?;
         storage.sessions.keep(claim)?;
+        removal_claim(&storage.sessions)?;
         assert!(!storage.sessions.busy("one")?);
         assert!(second.sessions.busy("one")?);
         assert!(second.sessions.claim("one")?.is_none());
@@ -402,6 +449,13 @@ mod tests {
             .ok_or("missing")?
             .0
             .try_clone()?;
+        let removal = storage.sessions.claim_removal("one")?.ok_or("busy")?;
+        assert!(second.sessions.claim("one")?.is_none());
+        storage.sessions.removed(removal);
+        assert!(second.sessions.claim("one")?.is_some());
+        // A successful removal also releases inherited copies of the lease.
+        let claim = storage.sessions.claim("one")?.ok_or("busy")?;
+        storage.sessions.keep(claim)?;
         storage.sessions.close();
         assert!(second.sessions.claim("one")?.is_some());
         drop(transient_duplicate);

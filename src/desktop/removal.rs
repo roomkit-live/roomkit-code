@@ -53,11 +53,11 @@ impl Project {
             return Err("Invalid conversation ID".into());
         }
         let room = RoomId::new(id).map_err(|_| "Invalid conversation ID")?;
-        let _claim = self
+        let claim = self
             .sessions
             .services
             .sessions
-            .claim(id)
+            .claim_removal(id)
             .map_err(|_| "Could not check conversation ownership")?
             .ok_or(crate::storage::SESSION_BUSY)?;
         let original = self.writable(&room).await?;
@@ -85,6 +85,7 @@ impl Project {
         if result.is_ok() {
             messages.forget_inbox(&room);
             self.sessions.services.titles.forget(&room);
+            self.sessions.services.sessions.removed(claim);
         } else if listening {
             messages.listen(
                 &room,
