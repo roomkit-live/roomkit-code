@@ -73,7 +73,25 @@ pub struct Updates {
     stop: tokio_util::sync::CancellationToken,
     busy: Arc<tokio::sync::Mutex<()>>,
 }
+/// Run synchronous update work on the blocking pool and propagate its errors.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tokio::task::spawn_blocking(work).await?
+}
+
 impl Installation {
+    async fn activate_download(
+        self,
+        exe: PathBuf,
+        release: &Release,
+        file: tempfile::TempPath,
+        checksum: String,
+    ) -> Result<()> {
+        let version = release.number().to_owned();
+        blocking(move || self.activate(&file, &version, &checksum, Some(&exe))).await
+    }
+
     fn register_desktop_icon(&self) {
         #[cfg(target_os = "linux")]
         if let Err(error) = desktop_icon::register(&self.root()) {
@@ -85,13 +103,13 @@ impl Installation {
 impl Updates {
     pub fn register_desktop_icon(&self) {
         if let Some(installation) = &self.installation {
-            installation.register_desktop_icon();
+            crate::sync::blocking(|| installation.register_desktop_icon());
         }
     }
 
     pub fn new(diagnostics: Arc<crate::diagnostics::Diagnostics>) -> Arc<Self> {
         let exe = std::env::current_exe().unwrap_or_default();
-        let installation = Installation::detect(&exe);
+        let installation = crate::sync::blocking(|| Installation::detect(&exe));
         Arc::new(Self {
             diagnostics,
             exe,
@@ -132,11 +150,11 @@ impl Updates {
             .and_then(|b| serde_json::from_slice::<Cache>(&b).ok())
             .unwrap_or_default()
     }
-    fn save_cache(&self, release: Option<Release>) {
+    async fn save_cache(&self, release: Option<Release>) {
         let Some(path) = self.cache() else {
             return;
         };
-        let save = || -> Result<()> {
+        let _ = blocking(move || {
             let cache = Cache {
                 checked_at: now(),
                 release,
@@ -145,14 +163,14 @@ impl Updates {
                 &path,
                 &serde_json::to_vec(&cache)?,
             )?)
-        };
-        let _ = save();
+        })
+        .await;
     }
     pub fn start(self: &Arc<Self>, enabled: bool) {
         if !enabled || self.installation.is_none() || env!("ROOMKIT_RELEASE_BUILD") != "1" {
             return;
         }
-        let cache = self.read_cache();
+        let cache = crate::sync::blocking(|| self.read_cache());
         if let Some(release) = cache.release.filter(|r| r.validate().is_ok()) {
             self.state().release = Some(release);
         }
@@ -163,29 +181,39 @@ impl Updates {
         {
             return;
         }
+        let Ok(guard) = self.busy.clone().try_lock_owned() else {
+            return;
+        };
         let this = self.clone();
         self.spawn(async move {
-            let Ok(_guard) = this.busy.clone().try_lock_owned() else {
-                return;
-            };
+            let _guard = guard;
             let check = async { GitHub::new().await?.latest().await };
-            let result: Result<Option<Release>> =
-                tokio::select! { r = check => r, () = this.stop.cancelled() => return };
-            match result {
-                Ok(release) => {
-                    this.save_cache(release.clone());
-                    this.state().release = release;
-                }
-                Err(error) => {
-                    this.record_failure(error.as_ref());
-                    this.save_cache(this.state().release.clone());
-                }
+            if let Some(result) = this.stop.run_until_cancelled(check).await {
+                this.finish_check(result).await;
             }
-            this.changes.send_replace(());
         });
     }
+
+    async fn finish_check(&self, result: Result<Option<Release>>) {
+        match result {
+            Ok(release) => {
+                self.save_cache(release.clone()).await;
+                self.state().release = release;
+            }
+            Err(error) => {
+                self.record_failure(error.as_ref());
+                let previous = self.state().release.clone();
+                self.save_cache(previous).await;
+            }
+        }
+        self.changes.send_replace(());
+    }
+
     fn spawn(&self, future: impl std::future::Future<Output = ()> + Send + 'static) {
-        *crate::sync::lock(&self.task) = Some(tokio::spawn(future));
+        let mut task = crate::sync::lock(&self.task);
+        if !self.stop.is_cancelled() {
+            *task = Some(tokio::spawn(future));
+        }
     }
     pub async fn close(&self) {
         self.stop.cancel();
@@ -224,44 +252,55 @@ fn confirm(yes: bool) -> Result<bool> {
 }
 
 pub async fn cli(args: &crate::config::Cli, desktop: bool) -> Result<bool> {
-    if let Some(bin) = &args.install_dir {
-        if env!("ROOMKIT_RELEASE_BUILD") != "1" {
-            return Err(
-                "Managed installation requires a distribution build; use the release installer"
-                    .into(),
+    if let Some(bin) = args.install_dir.clone() {
+        blocking(move || {
+            if env!("ROOMKIT_RELEASE_BUILD") != "1" {
+                return Err(
+                    "Managed installation requires a distribution build; use the release installer"
+                        .into(),
+                );
+            }
+            std::fs::create_dir_all(&bin)?;
+            let installation = Installation {
+                bin: bin.canonicalize()?,
+            };
+            let exe = std::env::current_exe()?;
+            let hash = install::digest(&exe)?;
+            installation.activate(&exe, CURRENT, &hash, None)?;
+            if desktop {
+                installation.register_desktop_icon();
+            }
+            println!(
+                "Installed RoomKit Code {CURRENT} in {}",
+                installation.bin.display()
             );
-        }
-        std::fs::create_dir_all(bin)?;
-        let installation = Installation {
-            bin: bin.canonicalize()?,
-        };
-        let exe = std::env::current_exe()?;
-        let hash = install::digest(&exe)?;
-        installation.activate(&exe, CURRENT, &hash, None)?;
-        if desktop {
-            installation.register_desktop_icon();
-        }
-        println!(
-            "Installed RoomKit Code {CURRENT} in {}",
-            installation.bin.display()
-        );
+            Ok(())
+        })
+        .await?;
         return Ok(true);
     }
     if !args.self_update && !args.rollback && !args.update_check {
         return Ok(false);
     }
-    let exe = std::env::current_exe()?;
-    let installation = Installation::detect(&exe).ok_or("This executable is not a managed installation. Use the release installer; Cargo and package-manager binaries are never replaced")?;
-    installation.ensure_current(&exe)?;
+    let (exe, installation) = blocking(|| {
+        let exe = std::env::current_exe()?;
+        let installation = Installation::detect(&exe).ok_or("This executable is not a managed installation. Use the release installer; Cargo and package-manager binaries are never replaced")?;
+        installation.ensure_current(&exe)?;
+        Ok((exe, installation))
+    }).await?;
+    let yes = args.yes;
     if args.rollback {
-        let previous = installation.previous()?;
-        println!(
-            "Restore RoomKit Code {previous}? Current version: {CURRENT}. Application data is preserved."
-        );
-        if confirm(args.yes)? {
-            installation.rollback(&exe, &previous)?;
-            println!("Restored. Start RoomKit Code again to use the previous version.");
-        }
+        blocking(move || {
+            let previous = installation.previous()?;
+            println!(
+                "Restore RoomKit Code {previous}? Current version: {CURRENT}. Application data is preserved."
+            );
+            if confirm(yes)? {
+                installation.rollback(&exe, &previous)?;
+                println!("Restored. Start RoomKit Code again to use the previous version.");
+            }
+            Ok(())
+        }).await?;
     } else {
         let github = GitHub::new().await?;
         let Some(release) = github.latest().await? else {
@@ -273,10 +312,11 @@ pub async fn cli(args: &crate::config::Cli, desktop: bool) -> Result<bool> {
             return Ok(true);
         }
         println!("Installed: {CURRENT}; latest stable: {}", release.number());
-        if args.self_update && version(release.number())? > version(CURRENT)? && confirm(args.yes)?
-        {
+        if args.self_update && blocking(move || confirm(yes)).await? {
             let (file, checksum) = github.download(&release).await?;
-            installation.activate(file.path(), release.number(), &checksum, Some(&exe))?;
+            installation
+                .activate_download(exe, &release, file, checksum)
+                .await?;
             println!(
                 "Updated. Start RoomKit Code again. Use --rollback to return to the previous binary."
             );

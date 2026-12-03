@@ -1,7 +1,7 @@
 //! GitHub release metadata and bounded, integrity-checked binary downloads.
 use super::*;
 use sha2::{Digest, Sha256};
-use std::io::Write;
+use tokio::io::AsyncWriteExt;
 
 #[derive(Debug)]
 pub(super) struct ServiceError {
@@ -286,7 +286,7 @@ impl GitHub {
         }
     }
 
-    pub async fn download(&self, release: &Release) -> Result<(tempfile::NamedTempFile, String)> {
+    pub async fn download(&self, release: &Release) -> Result<(tempfile::TempPath, String)> {
         release.validate()?;
         let binary = release.asset(false)?;
         let checksum = release.asset(true)?;
@@ -315,7 +315,8 @@ impl GitHub {
         let mut response = self
             .get(&format!("releases/assets/{}", binary.id), true)
             .await?;
-        let mut file = tempfile::NamedTempFile::new()?;
+        let (file, path) = blocking(|| Ok(tempfile::NamedTempFile::new()?.into_parts())).await?;
+        let mut file = tokio::fs::File::from_std(file);
         let mut hash = Sha256::new();
         let mut size = 0;
         while let Some(chunk) = response
@@ -328,13 +329,14 @@ impl GitHub {
                 return Err("Release binary exceeds expected size".into());
             }
             hash.update(&chunk);
-            file.write_all(&chunk)?;
+            file.write_all(&chunk).await?;
         }
         if size != binary.size || crate::digest::hex(&hash.finalize()) != expected {
             return Err("Release checksum mismatch; installation unchanged".into());
         }
-        file.as_file().sync_all()?;
-        Ok((file, expected))
+        file.flush().await?;
+        file.sync_all().await?;
+        Ok((path, expected))
     }
 }
 

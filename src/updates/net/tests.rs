@@ -303,7 +303,7 @@ async fn github_fixture_checks_pair_size_integrity_and_never_follows_untrusted_r
     let found = github.latest().await.unwrap().unwrap();
     let (file, got) = github.download(&found).await.unwrap();
     assert_eq!(got, hash);
-    assert_eq!(std::fs::read(file.path()).unwrap(), data);
+    assert_eq!(std::fs::read(&file).unwrap(), data);
     let mut wrong = found.clone();
     wrong.assets[0].size += 1;
     assert!(github.download(&wrong).await.is_err());
