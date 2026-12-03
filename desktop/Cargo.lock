@@ -5962,7 +5962,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-anthropic"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "reqwest 0.13.5",
  "roomkit",
@@ -5976,7 +5976,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-client"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "futures-core",
  "jiff 0.2.46",
@@ -5997,7 +5997,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-gemini"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -6016,7 +6016,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-http"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "openssl-probe",
  "rustls",
@@ -6029,7 +6029,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-llamacpp"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "flate2",
  "futures-util",
@@ -6051,7 +6051,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-local-audio"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "bytes",
  "cpal 0.17.3",
@@ -6065,7 +6065,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-openai"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -6088,7 +6088,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-redis"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "redis",
  "roomkit",
@@ -6100,7 +6100,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-sqlite"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "roomkit",
  "roomkit-core",
@@ -6115,12 +6115,13 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-uzu"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=8608ab0964101c6938e8ae861e92045a3f553759#8608ab0964101c6938e8ae861e92045a3f553759"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=cb3af5cd25468a3436ead8cf3681a463078b0bb6#cb3af5cd25468a3436ead8cf3681a463078b0bb6"
 dependencies = [
  "objc2 0.6.5",
  "roomkit-ai",
  "roomkit-providers-client",
  "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
  "tracing",

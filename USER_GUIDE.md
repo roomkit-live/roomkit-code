@@ -681,9 +681,11 @@ cargo run --locked --features uzu --manifest-path desktop/Cargo.toml -- --gui
 ```
 
 Open **/providers → + Add provider → Local Uzu**, leave the URL empty and
-select **No key**. Save, choose a model and create the agent. The first message
-downloads the selected weights if needed. Later sessions reuse the Mirai cache
-in `~/.cache/mirai`. Use **/model** to browse compatible models.
+select **No key**. Save, choose a model and create the agent. The first reply
+waits for any missing files in the selected model revision to download.
+A large model can require several gigabytes even for a short greeting. Later
+sessions reuse that revision from `~/.cache/mirai`. A new revision can require
+a fresh download. Use **/model** to browse compatible models.
 
 For a new project, `--provider uzu` selects the provider's default model,
 `trymirai/Qwen3.5-0.8B-M`. Use `--model` for a different Mirai model ID.
