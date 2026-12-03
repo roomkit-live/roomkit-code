@@ -161,35 +161,56 @@ impl Profiles {
     /// leaves the agent's turns there refused, with the reason, rather than
     /// run on another model.
     pub(super) async fn fit(&self, state: &mut State, room: &str, id: &str) {
-        let Some(slot) = state.slots.get(id).cloned() else {
-            return;
-        };
         let key = (room.to_owned(), id.to_owned());
-        let compactions = &self.resources.compactions;
-        // What an earlier configuration registered for the conversation.
-        compactions.forget_in(room, id);
-        state.unfitted.remove(&key);
-        let kept = state
-            .agent(id)
-            .zip(state.running.get(&key).cloned())
-            .filter(|(profile, running)| own(profile) != *running);
-        let Some((mut profile, running)) = kept else {
-            slot.unfit(room);
-            return;
+        let prepared = self
+            .prepare_fit(state, room, id, state.running.get(&key))
+            .await;
+        self.install_fit(state, room, id, prepared);
+    }
+
+    async fn prepare_fit(
+        &self,
+        state: &State,
+        room: &str,
+        id: &str,
+        running: Option<&Running>,
+    ) -> Result<Option<PreparedAgent>, String> {
+        let Some((mut profile, running)) = state.agent(id).zip(running) else {
+            return Ok(None);
         };
-        state.apply_running(&mut profile, &running);
+        if own(&profile) == *running || !state.slots.contains_key(id) {
+            return Ok(None);
+        }
+        state.apply_running(&mut profile, running);
         let assembled = match state.providers.value.profiles.get(&profile.provider) {
             Some(provider) => self.assemble_for(&profile, provider, Some(room)).await,
             None => Err("Configure the agent's provider with /agents".into()),
         };
-        match assembled {
-            Ok((runtime, _)) => slot.fit(room, Ok(runtime.install())),
-            Err(error) => {
-                compactions.forget_in(room, id);
-                let reason = format!(
-                    "This conversation's model, {}, cannot be used: {error}. Choose one with /model",
-                    running.model
-                );
+        assembled.map(|(agent, _)| Some(agent)).map_err(|error| {
+            format!(
+                "This conversation's model, {}, cannot be used: {error}. Choose one with /model",
+                running.model
+            )
+        })
+    }
+
+    fn install_fit(
+        &self,
+        state: &mut State,
+        room: &str,
+        id: &str,
+        prepared: Result<Option<PreparedAgent>, String>,
+    ) {
+        let Some(slot) = state.slots.get(id) else {
+            return;
+        };
+        self.resources.compactions.forget_in(room, id);
+        let key = (room.to_owned(), id.to_owned());
+        state.unfitted.remove(&key);
+        match prepared {
+            Ok(None) => slot.unfit(room),
+            Ok(Some(runtime)) => slot.fit(room, Ok(runtime.install())),
+            Err(reason) => {
                 slot.fit(room, Err(reason.clone()));
                 state.unfitted.insert(key, reason);
             }
@@ -388,28 +409,16 @@ impl Profiles {
                     .into(),
             );
         }
-        let key = (room.to_owned(), id.to_owned());
-        let before = state.running.insert(key.clone(), running.clone());
-        self.fit(state, room, id).await;
-        // A model or an effort the agent cannot run with, or that cannot be
-        // kept, changes nothing.
-        let refused = match state.unfitted.get(&key) {
-            Some(reason) => Some(reason.clone()),
-            None => crate::sessions::keep(kit, &current.room, |settings| {
-                settings.agents.insert(id.to_owned(), running);
-            })
-            .await
-            .err()
-            .map(|_| "Could not keep this conversation's model and effort".to_owned()),
-        };
-        if let Some(reason) = refused {
-            match before {
-                Some(before) => state.running.insert(key, before),
-                None => state.running.remove(&key),
-            };
-            self.fit(state, room, id).await;
-            return Err(reason);
-        }
+        let prepared = self.prepare_fit(state, room, id, Some(&running)).await?;
+        crate::sessions::keep(kit, &current.room, |settings| {
+            settings.agents.insert(id.to_owned(), running.clone());
+        })
+        .await
+        .map_err(|_| "Could not keep this conversation's model and effort")?;
+        state
+            .running
+            .insert((room.to_owned(), id.to_owned()), running);
+        self.install_fit(state, room, id, Ok(prepared));
         let mut next = current;
         state.view(&mut next);
         Ok(CommandResult::Switch(Box::new(next)))
