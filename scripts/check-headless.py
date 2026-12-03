@@ -245,7 +245,7 @@ def interrupted(root, model, sig=signal.SIGINT):
             break
     process.send_signal(sig)
     rest, err = process.communicate(timeout=30)
-    assert process.returncode == 130, (process.returncode, err)
+    assert process.returncode == 128 + sig, (process.returncode, err)
     assert time.monotonic() - started < 20, "the sleep was not cut"
     outcomes = [json.loads(line)["outcome"] for line in rest.splitlines() if json.loads(line)["kind"] == "run_finished"]
     assert outcomes == ["interrupted"], outcomes

@@ -9,6 +9,8 @@ use std::{collections::VecDeque, future::poll_fn};
 pub(super) struct Completions {
     processes: JobEnds,
     shells: JobEnds,
+    processes_closed: bool,
+    shells_closed: bool,
     recent: VecDeque<Event>,
 }
 
@@ -17,6 +19,8 @@ impl Completions {
         Self {
             processes,
             shells,
+            processes_closed: false,
+            shells_closed: false,
             recent: VecDeque::new(),
         }
     }
@@ -26,11 +30,17 @@ impl Completions {
     }
 
     pub(super) async fn receive(&mut self, view: &SessionConfig, viewer: &ChannelId) -> bool {
-        let end = tokio::select! {
-            end = poll_fn(|cx| std::pin::Pin::new(&mut self.processes).poll_next(cx)) => end,
-            end = poll_fn(|cx| std::pin::Pin::new(&mut self.shells).poll_next(cx)) => end,
+        let end = loop {
+            let (end, closed) = tokio::select! {
+                end = poll_fn(|cx| std::pin::Pin::new(&mut self.processes).poll_next(cx)), if !self.processes_closed => (end, &mut self.processes_closed),
+                end = poll_fn(|cx| std::pin::Pin::new(&mut self.shells).poll_next(cx)), if !self.shells_closed => (end, &mut self.shells_closed),
+                else => return false,
+            };
+            if let Some(end) = end {
+                break end;
+            }
+            *closed = true;
         };
-        let Some(end) = end else { return false };
         if let Some(text) = description(&end, view.room.as_str()) {
             // A watch receiver may miss intermediate batches. Stable item IDs
             // let the session reconcile recently reported endings on each read.

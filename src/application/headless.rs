@@ -7,7 +7,7 @@
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
@@ -79,6 +79,7 @@ pub(crate) async fn run(settings: Settings, prompt: Prompt) -> Result<ExitCode> 
     // Listen first: a signal while the application opens keeps the message
     // from being sent, and the launch still closes what it opened.
     let signals = listen()?;
+    let signal_exit = signals.exit.clone();
     let (app, first) = open(&settings, settings.initial_authentication()).await?;
     // A panic leaves its record in the diagnostic log here too, not only
     // where a terminal's screen hides it.
@@ -124,7 +125,7 @@ pub(crate) async fn run(settings: Settings, prompt: Prompt) -> Result<ExitCode> 
     Ok(match outcome.ending {
         Ending::Completed => ExitCode::SUCCESS,
         Ending::Failed => ExitCode::FAILURE,
-        Ending::Interrupted => ExitCode::from(INTERRUPTED),
+        Ending::Interrupted => ExitCode::from(signal_exit.load(Ordering::SeqCst)),
     })
 }
 
@@ -286,32 +287,38 @@ fn apply(client: &Client, output: &Output, steps: Vec<Step>) -> Result<()> {
 /// exits at once, should the cut or the close never end.
 struct Signals {
     pending: Arc<AtomicBool>,
+    exit: Arc<AtomicU8>,
 }
 
 fn listen() -> Result<Signals> {
     use tokio::signal::unix::{SignalKind, signal};
     let pending = Arc::new(AtomicBool::new(false));
     let received = Arc::new(AtomicU32::new(0));
+    let exit = Arc::new(AtomicU8::new(INTERRUPTED));
     // Under `nohup` the launch goes on when its terminal closes.
     let hangup = (!super::hangup_ignored()).then(SignalKind::hangup);
     let kinds = [SignalKind::interrupt(), SignalKind::terminate()];
     for kind in kinds.into_iter().chain(hangup) {
+        let code = 128 + kind.as_raw_value() as u8;
+        let first_exit = exit.clone();
         let mut signals = signal(kind)?;
         let (pending, received) = (pending.clone(), received.clone());
         tokio::spawn(async move {
             while signals.recv().await.is_some() {
                 match received.fetch_add(1, Ordering::SeqCst) {
-                    0 => pending.store(true, Ordering::SeqCst),
+                    0 => {
+                        first_exit.store(code, Ordering::SeqCst);
+                        pending.store(true, Ordering::SeqCst);
+                    }
                     1 => say("Closing; signal once more to stop without waiting."),
                     _ => {
-                        say("Stopped without waiting for the turn to close.");
-                        std::process::exit(i32::from(INTERRUPTED));
+                        std::process::exit(i32::from(code));
                     }
                 }
             }
         });
     }
-    Ok(Signals { pending })
+    Ok(Signals { pending, exit })
 }
 
 /// The exit report of the launch's conversation, while the store and the
@@ -327,5 +334,10 @@ async fn summarize(
     let priced = super::priced(app, room, agent).await;
     let processes = &app.profiles.resources.processes;
     let shown = Some((room.clone(), command));
-    Some(crate::exit_summary::collect(&app.kit, processes, shown, priced).await)
+    let mut summary =
+        crate::exit_summary::collect(&app.kit, processes, shown, priced.clone()).await;
+    if let Some(config) = priced {
+        super::interactive::add_delegated(app, &config, &mut summary).await;
+    }
+    Some(summary)
 }

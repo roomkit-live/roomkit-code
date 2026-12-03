@@ -18,6 +18,7 @@ pub(crate) struct Processes {
     manager: ProcessSession,
     shell: ShellTool,
     panel: watch::Sender<Option<Panel>>,
+    navigation: tokio::sync::Mutex<()>,
     sidebar: watch::Sender<(uuid::Uuid, SidebarSection)>,
 }
 
@@ -34,6 +35,7 @@ impl Processes {
             manager,
             shell,
             panel: watch::channel(None).0,
+            navigation: tokio::sync::Mutex::default(),
             sidebar: watch::channel((uuid::Uuid::nil(), sidebar(&[]))).0,
         })
     }

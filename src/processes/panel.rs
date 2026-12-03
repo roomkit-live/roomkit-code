@@ -46,6 +46,7 @@ impl Processes {
         current: &SessionConfig,
         arguments: &str,
     ) -> Result<CommandResult, String> {
+        let _navigation = self.navigation.lock().await;
         let jobs = self.jobs(kit, viewer, current).await;
         let mut panel = match crate::panel_action::addressed(arguments) {
             None => open(current, arguments, &jobs)?,

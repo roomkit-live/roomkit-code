@@ -98,7 +98,8 @@ impl Compactions {
             .iter()
             .any(|row| row.index > estimate.after && ended(row))
         {
-            self.forget(room.as_str(), agent.as_str(), &estimate);
+            let _writing = self.begin_record().await?;
+            crate::sync::blocking(|| self.forget(room.as_str(), agent.as_str(), &estimate));
             return None;
         }
         Some(estimate)

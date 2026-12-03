@@ -115,7 +115,6 @@ pub(super) fn listen() -> Result<Signals> {
                     unset
                 });
                 if count.fetch_add(1, Ordering::SeqCst) + 1 >= EXIT_AT {
-                    crate::stderr::say("Stopped without waiting for the close to end.");
                     std::process::exit(128 + i32::from(signalled.number()));
                 }
             }

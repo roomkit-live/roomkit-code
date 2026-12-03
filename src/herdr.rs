@@ -396,7 +396,7 @@ async fn call(
     if stop.is_cancelled() {
         return Err("stopped");
     }
-    let seq = sequence.reserve().map_err(|_| "sequence_unavailable")?;
+    let seq = crate::sync::blocking(|| sequence.reserve()).map_err(|_| "sequence_unavailable")?;
     args.splice(
         2..2,
         [endpoint.pane.clone(), "--seq".into(), seq.to_string()],

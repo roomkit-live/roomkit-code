@@ -61,7 +61,7 @@ pub(crate) fn plaintext_to_remote(address: &str) -> bool {
             let first = ip.segments()[0];
             let unique_local = first & 0xfe00 == 0xfc00;
             let link_local = first & 0xffc0 == 0xfe80;
-            !(ip.is_loopback() || unique_local || link_local)
+            !(ip.is_loopback() || ip.is_unspecified() || unique_local || link_local)
         }
         Some(url::Host::Domain(name)) => {
             let name = name.trim_end_matches('.').to_ascii_lowercase();
@@ -92,6 +92,7 @@ mod tests {
             "http://127.0.0.1:8000/v1",
             "http://localhost:11434/v1",
             "http://[::1]:8000/v1",
+            "http://[::]:8000/v1",
             "http://192.168.1.20:8000/v1",
             "http://10.0.0.4/v1",
             "http://gpu-box:8000/v1",
