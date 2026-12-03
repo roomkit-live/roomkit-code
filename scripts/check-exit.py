@@ -178,6 +178,8 @@ try:
         app.wait("[Yolo]")
         offset = app.send("Start the server\r")
         app.wait("Exit fixture first.", offset)
+        # The answer streams before the provider reports usage and the host commits the turn.
+        app.wait("Execution Completed", offset)
         pid = process_pid(app, project)
         assert alive(pid), "The fixture process must run before exit"
         # The badge follows the exit warning: once it shows, Ctrl+D must ask first.
@@ -205,6 +207,7 @@ try:
         app.wait("Start the server")
         offset = app.send("Continue\r")
         app.wait("Exit fixture second.", offset)
+        app.wait("Execution Completed", offset)
         lines = app.quit()
         assert f"Session: {session}" in lines, lines
         assert "Token usage: total=390 input=300 (+ 600 cached) output=90 · 2 turns" in lines, lines
