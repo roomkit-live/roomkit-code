@@ -123,7 +123,7 @@ index aab8419..3e22bad 100644
      lines.extend((0..rows.padding).map(|_| blank()));
      lines
 diff --git a/crates/roomkit-tui/src/render/message.rs b/crates/roomkit-tui/src/render/message.rs
-index 1ce8f38..0d77ded 100644
+index 1ce8f38..764a539 100644
 --- a/crates/roomkit-tui/src/render/message.rs
 +++ b/crates/roomkit-tui/src/render/message.rs
 @@ -20,9 +20,24 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
@@ -138,7 +138,7 @@ index 1ce8f38..0d77ded 100644
 +        let cut = message.text.starts_with("⏸ ");
 +        if cut || message.text.starts_with("🔊 ") {
 +            let mut header = vec![
-+                span(" ·∣│∣· ", Tone::Muted),
++                span(" ⠲∣⠖ ", Tone::Muted),
 +                span("GPT-Live · audio", Tone::Accent),
 +            ];
 +            if cut {
@@ -208,7 +208,7 @@ index 1ce8f38..0d77ded 100644
          }
          lines.push(text);
 diff --git a/crates/roomkit-tui/src/tests/composer.rs b/crates/roomkit-tui/src/tests/composer.rs
-index 43c0a93..c2fcff4 100644
+index 43c0a93..8bc5f5b 100644
 --- a/crates/roomkit-tui/src/tests/composer.rs
 +++ b/crates/roomkit-tui/src/tests/composer.rs
 @@ -375,3 +375,165 @@ fn composer_renders_attachment_labels_without_payloads() {
@@ -328,20 +328,20 @@ index 43c0a93..c2fcff4 100644
 +            .unwrap()
 +    };
 +    let header = at("Je regarde.") - 1;
-+    assert!(initial.lines[header].contains("·∣│∣· GPT-Live · audio"));
++    assert!(initial.lines[header].contains("⠲∣⠖ GPT-Live · audio"));
 +    assert!(
 +        initial.spans[header]
 +            .iter()
-+            .any(|part| part.tone == render::Tone::Muted && part.text.trim() == "·∣│∣·")
++            .any(|part| part.tone == render::Tone::Muted && part.text.trim() == "⠲∣⠖")
 +    );
 +    assert!(
-+        initial.lines[at("La première étape") - 1].contains("·∣│∣· GPT-Live · audio · interrupted")
++        initial.lines[at("La première étape") - 1].contains("⠲∣⠖ GPT-Live · audio · interrupted")
 +    );
 +    assert_eq!(
 +        initial
 +            .lines
 +            .iter()
-+            .filter(|line| line.contains("·∣│∣·"))
++            .filter(|line| line.contains("⠲∣⠖"))
 +            .count(),
 +        2
 +    );

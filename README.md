@@ -132,7 +132,7 @@ italics inside the composer, alongside any text you type. GPT-Live's response
 appears as it streams and keeps its place when the coding agent answers. The
 terminal uses its accent color for voice. A quiet, fixed `Voice` label at the right
 edge of the composer indicates an open voice session. In narrow terminals it
-becomes a single dot. A static waveform beside `GPT-Live · audio` marks replies
+becomes a single dot. A compact text waveform beside `GPT-Live · audio` marks replies
 played through the speaker.
 When you speak over GPT-Live, the reply is marked `interrupted`.
 Your words and the next part of the conversation follow it
