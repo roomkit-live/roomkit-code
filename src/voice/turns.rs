@@ -128,10 +128,12 @@ impl Turns {
             _ => {}
         }
     }
-    pub fn rejected(&mut self, id: RequestId, reason: String) {
-        if let Some(p) = self.requests.remove(&id) {
-            p.answer.send_replace(Some(reason));
-        }
+    pub fn reject(&mut self, id: RequestId, reason: &str) -> bool {
+        let Some(p) = self.requests.remove(&id) else {
+            return false;
+        };
+        p.answer.send_replace(Some(reason.to_owned()));
+        true
     }
 }
 

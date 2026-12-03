@@ -58,6 +58,15 @@ struct Utterance {
     job: Arc<Job>,
 }
 
+impl Utterance {
+    fn finish_empty(&mut self) {
+        self.finalized = true;
+        self.job.recorded.send_replace(Some(Err(
+            "The voice turn ended without a transcript".into()
+        )));
+    }
+}
+
 #[derive(Default)]
 struct Job {
     recorded: Recorded,
@@ -124,7 +133,13 @@ impl Dialogue {
                 Ok(())
             })
         }));
+        let dialogue = self.clone();
         provider.on_speech_end(Arc::new(move |_| {
+            let mut user = crate::sync::lock(&dialogue.user);
+            // GPT-Live ends a silent turn without a final transcription callback.
+            if !user.finalized && user.words.trim().is_empty() {
+                user.finish_empty();
+            }
             talking.send_replace(false);
             Box::pin(async { Ok(()) })
         }));
@@ -197,9 +212,13 @@ impl Dialogue {
             *user = Utterance::default();
         }
         if done {
-            user.finalized = true;
             preview.send_replace(String::new());
-            return (!text.trim().is_empty()).then(|| Heard::User {
+            if text.trim().is_empty() {
+                user.finish_empty();
+                return None;
+            }
+            user.finalized = true;
+            return Some(Heard::User {
                 text,
                 recorded: user.job.recorded.clone(),
             });
@@ -413,7 +432,7 @@ impl Call {
         self.speaking = speaking;
         let talking = *self.talking.borrow_and_update();
         let words = self.preview.borrow_and_update();
-        if talking || !words.is_empty() {
+        if talking || !words.trim().is_empty() {
             let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(210))..];
             return Some(format!("Mic › {recent}"));
         }
@@ -424,18 +443,45 @@ impl Call {
         })
     }
 
-    pub async fn close(mut self) {
+    /// Stop capture and drain callbacks while the provider tears down. A sender
+    /// waiting for space in the event queue must be able to finish its callback.
+    pub(super) async fn closing_event(&mut self) -> Option<Heard> {
         self.stop.cancel();
-        self.events.close();
-        if let Some(task) = self.task.take() {
-            let _ = task.await;
+        if let Some(task) = &mut self.task {
+            tokio::select! {
+                biased;
+                _ = task => self.task = None,
+                event = self.events.recv() => return event,
+            }
         }
+        self.events.close();
+        self.events.recv().await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_blank_final_releases_its_delegation_without_running_the_coding_agent() {
+        let (events, mut received) = mpsc::channel(1);
+        let dialogue = Dialogue {
+            user: Default::default(),
+            delegations: Default::default(),
+            events,
+        };
+        let job = crate::sync::lock(&dialogue.user).job.clone();
+        let preview = watch::Sender::default();
+        dialogue.user_words("maybe".into(), false, &preview);
+        assert!(dialogue.user_words(" ".into(), true, &preview).is_none());
+        assert!(preview.borrow().is_empty());
+        assert!(matches!(
+            tokio::time::timeout(Duration::from_secs(1), dialogue.delegate(&job)).await,
+            Ok(Err(_))
+        ));
+        assert!(received.try_recv().is_err());
+    }
 
     #[test]
     fn local_calls_cancel_echo_and_keep_the_microphone_open() -> Result<()> {

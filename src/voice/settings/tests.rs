@@ -92,6 +92,10 @@ fn named_profiles_use_agent_lists_and_preserve_devices_and_legacy_settings() -> 
     };
     let values: FormValues = [("name", "French studio")].into_iter().collect();
     assert!(editor.submit(dir, "stale", &values).is_err());
+    let lease = crate::profiles::profile_edit_lease(&dir.join("connections.json"))?;
+    assert!(editor.submit(dir, &form.id, &values).is_err());
+    assert_eq!(Settings::load(dir)?.value.agents.len(), 1);
+    drop(lease);
     let agents = editor.submit(dir, &form.id, &values)?;
     let saved = Settings::load(dir)?.value;
     let active = saved.active()?;
@@ -232,7 +236,7 @@ async fn gpt_live_dials_the_selected_connections_api_base_with_its_stored_key() 
     assert!(
         matches!(stopped, Some(crate::voice::audio::Heard::Ended(ref s)) if s.contains("Voice could not start (gpt-live-1.1 · sillage)") && s.contains("HTTP 401") && s.contains("/providers"))
     );
-    call.close().await;
+    while call.closing_event().await.is_some() {}
     server.abort();
     Ok(())
 }

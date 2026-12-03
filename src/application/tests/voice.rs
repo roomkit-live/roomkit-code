@@ -310,6 +310,97 @@ async fn hang_up(
 }
 
 #[tokio::test]
+async fn hanging_up_preserves_the_last_final_question_before_its_reply() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings, "").await;
+    provider.simulate_response_start(&session).await.unwrap();
+    for (role, words) in [
+        (TranscriptionRole::User, "Can you hear me?"),
+        (TranscriptionRole::Assistant, "Yes, clearly."),
+    ] {
+        provider
+            .simulate_transcription(
+                &session,
+                words,
+                SimulateTranscriptionOptions {
+                    role,
+                    is_final: true,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    // Stop in the same tick as the provider callbacks, before the bridge polls them.
+    hang_up(&client, &session, "stop").await;
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    let messages = reopened_messages(&app, state.path()).await;
+    let words: Vec<_> = messages.iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(words, ["Can you hear me?", "Yes, clearly."]);
+    assert!(mock.requests.lock().unwrap().is_empty());
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_room_switch_keeps_already_finalized_speech_in_the_previous_room() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings, "").await;
+    let words = "This belongs to the first room.";
+    provider
+        .simulate_transcription(
+            &session,
+            words,
+            SimulateTranscriptionOptions {
+                role: TranscriptionRole::User,
+                is_final: true,
+            },
+        )
+        .await
+        .unwrap();
+    command(
+        &client,
+        5,
+        "main",
+        Command::Invoke {
+            name: "new".into(),
+            arguments: "fresh".into(),
+        },
+    );
+    loop {
+        if let Event::Snapshot(next) = event(&client).await
+            && next.conversation.as_str() != "main"
+        {
+            assert!(
+                !next
+                    .items
+                    .iter()
+                    .any(|i| matches!(i, Item::Message(m) if m.text == words))
+            );
+            break;
+        }
+    }
+    assert_eq!(
+        session.state(),
+        voice_engine::voice::VoiceSessionState::Ended
+    );
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    let previous = reopened_messages(&app, state.path()).await;
+    assert_eq!(previous.iter().filter(|m| m.text == words).count(), 1);
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn toggling_voice_off_leaves_the_pending_approval_and_keyboard_attached() {
     let project = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

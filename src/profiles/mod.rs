@@ -21,6 +21,7 @@ mod subscriptions;
 mod targets;
 mod ui;
 mod views;
+pub(crate) mod voice;
 mod worker;
 
 use roomkit::model::{Access, ChannelId};
@@ -46,9 +47,9 @@ use pending::PendingUi;
 pub(crate) use provider::GEMINI_SERVER;
 use runtime::AgentRuntime;
 use slot::AgentSlot;
-#[cfg(feature = "voice")]
-pub(crate) use store::voice_connections;
 use store::{ProfileStore, Scope};
+#[cfg(feature = "voice")]
+pub(crate) use store::{profile_edit_lease, voice_connections};
 pub(crate) use worker::profile_id;
 
 pub(crate) struct Profiles {

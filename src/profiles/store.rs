@@ -38,10 +38,7 @@ impl Revisions {
 impl ProfileStore {
     /// Serialize mutations spanning files across independent application instances.
     pub(super) fn edit_lease(&self) -> Result<FileLease, String> {
-        FileLease::exclusive(edit_file(
-            &self.providers.path().with_file_name("profiles.lock"),
-        )?)
-        .map_err(|_| "Profiles are being edited elsewhere; retry shortly".into())
+        profile_edit_lease(self.providers.path())
     }
 
     pub(super) fn revisions(&self, global: bool) -> Revisions {
@@ -163,6 +160,17 @@ impl ProfileStore {
             .filter(|agent| agent.provider == id)
             .map(|agent| format!("{} ({}), a global agent", agent.label, agent.id))
             .collect();
+        let voice = Document::<super::voice::Settings>::load(
+            self.providers.path().with_file_name("voice.json"),
+        )?;
+        references.extend(
+            voice
+                .value
+                .agents
+                .iter()
+                .filter(|(_, agent)| agent.connection.as_deref() == Some(id))
+                .map(|(id, agent)| format!("{} ({id}), a voice agent", agent.name)),
+        );
         let projects = catalog::project_files(&self.providers.path().with_file_name("projects"))
             .map_err(|error| format!("{error}; this provider's references cannot be verified"))?;
         for project in &projects {
@@ -195,6 +203,11 @@ impl ProfileStore {
         }
         Ok(())
     }
+}
+
+pub(crate) fn profile_edit_lease(document: &Path) -> Result<FileLease, String> {
+    FileLease::exclusive(edit_file(&document.with_file_name("profiles.lock"))?)
+        .map_err(|_| "Profiles are being edited elsewhere; retry shortly".into())
 }
 
 async fn load_lease(root: &Path) -> Result<FileLease, String> {

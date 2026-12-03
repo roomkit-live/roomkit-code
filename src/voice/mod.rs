@@ -71,9 +71,10 @@ pub(crate) fn connect_with(
 ) -> (Client, tokio::task::JoinHandle<()>) {
     let (client, view) = connection(capacity);
     let task = tokio::spawn(async move {
+        let mut engine = engine;
         let mut bridge = Bridge::new(kit, state_dir, open);
-        bridge.serve(engine, view).await;
-        bridge.hang_up().await;
+        bridge.serve(&mut engine, view).await;
+        bridge.detach(&mut engine).await;
     });
     (client, task)
 }
@@ -123,31 +124,11 @@ impl Bridge {
     }
     // Bounded batches in both directions keep the audio, keyboard and host
     // responsive even if the screen is temporarily slower than a tool stream.
-    async fn serve(&mut self, engine: Client, view: Host) {
+    async fn serve(&mut self, engine: &mut Client, view: Host) {
         let mut tick = tokio::time::interval(Duration::from_millis(10));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tick.tick().await;
-            for _ in 0..64 {
-                if self.events.len() >= 128 || self.commands.len() >= 64 {
-                    break;
-                }
-                match view.try_recv() {
-                    Ok(request) => self.request(request).await,
-                    Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => return,
-                }
-            }
-            while let Some(request) = self.commands.pop_front() {
-                match engine.try_send(request) {
-                    Ok(()) => {}
-                    Err(TrySendError::Full(request)) => {
-                        self.commands.push_front(request);
-                        break;
-                    }
-                    Err(TrySendError::Disconnected(_)) => return,
-                }
-            }
             for _ in 0..64 {
                 if self.events.len() >= 128 {
                     break;
@@ -161,6 +142,19 @@ impl Bridge {
             if self.events.len() < 128 && self.commands.len() < 64 {
                 self.listen().await;
             }
+            for _ in 0..64 {
+                if self.events.len() >= 128 || self.commands.len() >= 64 {
+                    break;
+                }
+                match view.try_recv() {
+                    Ok(request) => self.request(request).await,
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => return,
+                }
+            }
+            if !self.send_commands(engine) {
+                return;
+            }
             while let Some(event) = self.events.pop_front() {
                 match view.try_send(*event) {
                     Ok(()) => {}
@@ -172,6 +166,38 @@ impl Bridge {
                 }
             }
         }
+    }
+
+    fn send_commands(&mut self, engine: &Client) -> bool {
+        while let Some(request) = self.commands.pop_front() {
+            match engine.try_send(request) {
+                Ok(()) => {}
+                Err(TrySendError::Full(request)) => {
+                    self.commands.push_front(request);
+                    break;
+                }
+                Err(TrySendError::Disconnected(_)) => return false,
+            }
+        }
+        true
+    }
+
+    async fn detach(&mut self, engine: &mut Client) {
+        self.hang_up().await;
+        // The terminal has already closed. Finish admissions for accepted speech
+        // while the host is attached, without starting any queued coding work.
+        self.commands.retain(|r| self.recording.contains_key(&r.id));
+        while !self.recording.is_empty() && self.send_commands(engine) {
+            match engine.try_recv() {
+                Ok(Event::Reply { request, error }) if self.recording.contains_key(&request) => {
+                    self.reply(request, error.as_ref()).await;
+                }
+                Ok(_) => {}
+                Err(TryRecvError::Disconnected) => break,
+                Err(TryRecvError::Empty) => tokio::time::sleep(Duration::from_millis(10)).await,
+            }
+        }
+        self.finish_captions(true).await;
     }
 
     fn emit(&mut self, event: Event) {
@@ -197,16 +223,25 @@ impl Bridge {
     }
     async fn hang_up(&mut self) {
         if let Some(mut call) = self.call.take() {
-            while let Ok(event) = call.events.try_recv() {
-                if let Heard::Caption(event) = event {
-                    self.caption_event(event).await;
+            while let Some(event) = call.closing_event().await {
+                match event {
+                    Heard::User { text, recorded } => self.record_user(text, recorded),
+                    Heard::Caption(event) => self.caption_event(event).await,
+                    _ => {}
                 }
             }
-            self.finish_captions(true).await;
-            call.close().await;
+            self.transcript.end_call(|user| {
+                self.recording
+                    .values()
+                    .any(|(_, pending)| user.same_channel(pending))
+            });
+            self.finish_captions(false).await;
         }
+        // Once capture has stopped, only work already submitted to the host continues.
+        self.commands.retain(|r| {
+            r.id.get() <= self.next_voice || !matches!(r.command, Command::Answer { .. })
+        });
         self.turns = Default::default();
-        self.recording.clear();
         self.voice_label.clear();
     }
     async fn request(&mut self, mut request: Request) {
@@ -397,6 +432,12 @@ impl Bridge {
         // Reattach only on an explicit /voice in the newly selected room.
         if self.room != s.conversation.as_str() || self.agent != s.selected_agent {
             self.hang_up().await;
+            // Callbacks received after the host switched cannot be admitted under
+            // the previous role. Never forward them to the newly selected agent.
+            self.commands
+                .retain(|r| !self.recording.contains_key(&r.id));
+            self.finish_captions(true).await;
+            self.recording.clear();
             self.editor = None;
             self.original_status = None;
             self.transcript = Default::default();
@@ -418,7 +459,9 @@ impl Bridge {
         request: RequestId,
         error: Option<&roomkit_tui::protocol::Rejection>,
     ) {
-        if let Some((op, recorded)) = self.recording.remove(&request) {
+        let pending = self.recording.remove(&request);
+        let was_recording = pending.is_some();
+        if let Some((op, recorded)) = pending {
             recorded.send_replace(Some(match error {
                 Some(e) => Err(e.message.clone()),
                 None => self.recorded_index(&op).await.map_err(|e| e.to_string()),
@@ -428,8 +471,9 @@ impl Bridge {
             self.show_open_captions();
         }
         self.finish_captions(false).await;
-        if let Some(error) = error {
-            self.turns.rejected(request, error.message.clone());
+        if let Some(error) = error
+            && (was_recording || self.turns.reject(request, &error.message))
+        {
             self.notice(format!("Voice message declined: {}", error.message));
         }
     }
@@ -513,22 +557,7 @@ impl Bridge {
                 let _ = self.control("stop").await;
                 self.notice(why);
             }
-            Heard::User { text, recorded } => {
-                self.transcript.link_user(&recorded);
-                let id = RequestId::new(self.next_voice);
-                self.next_voice -= 1;
-                let operation = OperationId::new(format!("voice-heard-{}", uuid::Uuid::new_v4()));
-                self.recording.insert(id, (operation.clone(), recorded));
-                self.commands.push_back(Request::new(
-                    id,
-                    operation,
-                    self.room.clone(),
-                    Command::Invoke {
-                        name: "voice".into(),
-                        arguments: text,
-                    },
-                ));
-            }
+            Heard::User { text, recorded } => self.record_user(text, recorded),
             Heard::Delegate(answer) => {
                 let id = RequestId::new(self.next_voice);
                 self.next_voice -= 1;
@@ -546,6 +575,23 @@ impl Bridge {
             Heard::Caption(event) => self.caption_event(event).await,
         }
         self.finish_captions(false).await;
+    }
+
+    fn record_user(&mut self, text: String, recorded: audio::Recorded) {
+        self.transcript.link_user(&recorded);
+        let id = RequestId::new(self.next_voice);
+        self.next_voice -= 1;
+        let operation = OperationId::new(format!("voice-heard-{}", uuid::Uuid::new_v4()));
+        self.recording.insert(id, (operation.clone(), recorded));
+        self.commands.push_back(Request::new(
+            id,
+            operation,
+            self.room.clone(),
+            Command::Invoke {
+                name: "voice".into(),
+                arguments: text,
+            },
+        ));
     }
 
     async fn caption_event(&mut self, event: Caption) {

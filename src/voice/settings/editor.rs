@@ -1,7 +1,7 @@
 //! The same choice lists and named profiles as /agents. A draft is private to one editor.
 use super::{Device, Settings, VoiceAgent};
 use crate::{
-    profiles::voice_connections,
+    profiles::{profile_edit_lease, voice_connections},
     storage::document::Document,
     voice::provider::{self, Adapter, Connections},
 };
@@ -346,6 +346,7 @@ impl Editor {
     }
 
     fn save_agent(&mut self, dir: &Path) -> crate::Result<Event> {
+        let _lease = profile_edit_lease(self.saved.path())?;
         let (id, agent) = self.draft.as_ref().ok_or("Reopen the voice agent")?;
         let (adapter, _) = provider::resolve(agent, &voice_connections(dir)?)?;
         agent.validate(adapter)?;

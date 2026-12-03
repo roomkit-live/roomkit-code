@@ -222,6 +222,21 @@ impl Transcript {
         }
     }
 
+    pub fn end_call(&mut self, awaiting_admission: impl Fn(&Recorded) -> bool) {
+        for draft in &mut self.captions {
+            draft.done = true;
+            // A partial input will never receive a final after hangup. Keep anchors
+            // for finalized utterances until their normal admission comes back.
+            if draft
+                .user
+                .as_ref()
+                .is_some_and(|u| u.borrow().is_none() && !awaiting_admission(u))
+            {
+                draft.user = None;
+            }
+        }
+    }
+
     pub fn open(&self) -> impl Iterator<Item = Message> + '_ {
         self.captions.iter().map(Draft::message)
     }
