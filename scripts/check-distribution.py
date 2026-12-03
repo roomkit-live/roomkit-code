@@ -29,8 +29,12 @@ with tempfile.TemporaryDirectory(prefix='roomkit-distribution-') as directory:
     root = Path(directory)
     fixture_binary = root / 'release-binary'
     shutil.copy2(binary, fixture_binary)
-    subprocess.run(['strip', '-S', str(fixture_binary)], check=True)
-    if sys.platform == 'darwin': subprocess.run(['codesign', '--force', '--sign', '-', str(fixture_binary)], check=True)
+    if len(sys.argv) == 1:
+        # Keep the local debug fixture within the installer's release size limit.
+        # An explicit release artifact goes through the installer byte-for-byte.
+        subprocess.run(['strip', str(fixture_binary)], check=True)
+        if sys.platform == 'darwin':
+            subprocess.run(['codesign', '--force', '--sign', '-', str(fixture_binary)], check=True)
     home, bin_dir, fake, project = (root / name for name in ['home', 'bin', 'fake', 'project'])
     for path in [home, fake, project]: path.mkdir()
     gh = fake / 'gh'
@@ -167,6 +171,10 @@ sys.exit(1 if os.environ.get('FIXTURE_FORGED') else 0)
             if select.select([master],[],[],0.05)[0]: output.extend(os.read(master,65536))
     try:
         wait(f'v{version}')
+        offset=len(output); os.write(master,b'/voice settings\r')
+        wait('Speaker or headphones', offset)
+        offset=len(output); os.write(master,b'\x1b')
+        wait('Tab commands', offset)
         offset=len(output); os.write(master,b'/update rollback\r')
         wait('Could not complete this operation',offset)
         offset=len(output); os.write(master,b'\x1b')
@@ -181,4 +189,4 @@ sys.exit(1 if os.environ.get('FIXTURE_FORGED') else 0)
     finally:
         if process.poll() is None: process.kill(); process.wait()
         os.close(master); os.close(slave)
-print(f'Distribution checks passed: anonymous curl and authenticated gh installs, latest version, repeat install, corruption, {signatures}, external binary protection, welcome version, rollback error and terminal restoration.')
+print(f'Distribution checks passed: anonymous curl and authenticated gh installs, latest version, repeat install, corruption, {signatures}, external binary protection, welcome version, voice settings, rollback error and terminal restoration.')
