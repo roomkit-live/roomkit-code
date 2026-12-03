@@ -11,7 +11,6 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let mut state = self.state.lock().await;
         state.pending = None;
-        state.pending_delete = None;
         self.reread(kit, &mut state).await?;
         let profile = active(&state, current)?;
         if !state.uses_llama_cpp(&profile) {

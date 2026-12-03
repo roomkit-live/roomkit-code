@@ -498,8 +498,9 @@ impl Profiles {
             .then(|| store::edit_lease(&self.state_dir))
             .transpose()?;
         // A skill edit invalidates the forms already issued.
-        state.pending = None;
-        state.pending_delete = None;
+        if !matches!(action, Action::Close) {
+            state.pending = None;
+        }
         state.reload_agents()?;
         state.reload_providers()?;
         if state.providers.value.schema != 1 {

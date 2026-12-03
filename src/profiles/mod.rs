@@ -8,6 +8,7 @@ mod executors;
 pub(crate) mod mcp;
 pub(crate) mod model;
 mod model_choice;
+mod pending;
 mod provider;
 mod reasoning;
 mod runtime;
@@ -43,6 +44,7 @@ use crate::{
 pub(crate) use discovery::SUBSCRIPTION_SERVER;
 pub(crate) use mcp::McpTools;
 use model::{Agent, Authentication, PROJECT_SCHEMA, Project, Provider, Providers, TOOLS};
+use pending::PendingUi;
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;
 use runtime::AgentRuntime;
@@ -84,15 +86,11 @@ pub(crate) struct Profiles {
 struct State {
     runtime: AgentRuntime,
     mcp: Document<mcp::Servers>,
-    pending_mcp: Option<mcp::Pending>,
-    executor_form: Option<executors::Pending>,
     providers: Document<Providers>,
     project: Document<Project>,
     /// Agents shared by every project, beside the shared connections.
     global: Document<Project>,
-    pending: Option<ui::Pending>,
-    pending_delete: Option<deletion::Pending>,
-    pending_gguf_removal: Option<ui::downloads::Removal>,
+    pending: Option<PendingUi>,
     /// The price the configuration states for one server and model.
     configured_price: Option<ConfiguredPrice>,
 }
@@ -231,14 +229,11 @@ impl Profiles {
             state: Mutex::new(State {
                 runtime,
                 mcp,
-                pending_mcp: None,
-                executor_form: None,
                 providers,
                 project,
                 global,
                 pending: None,
-                pending_delete: None,
-                pending_gguf_removal: None,
+
                 configured_price: settings.pricing.clone().map(|pricing| ConfiguredPrice {
                     kind: settings.provider,
                     base_url: settings.base_url.clone(),

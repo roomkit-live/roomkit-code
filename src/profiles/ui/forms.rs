@@ -102,11 +102,11 @@ pub(super) fn open_form(
     form: FormSpec,
     target: Target,
 ) -> CommandResult {
-    state.pending = Some(Pending {
+    state.pending = Some(PendingUi::Profile(Pending {
         room: current.room.to_string(),
         form: form.clone(),
         target,
-    });
+    }));
     CommandResult::Events(vec![Event::Form {
         conversation: current.room.as_str().into(),
         form,

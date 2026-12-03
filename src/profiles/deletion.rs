@@ -17,6 +17,15 @@ pub(super) struct Pending {
     global: bool,
 }
 
+impl Pending {
+    fn matches(&self, current: &SessionConfig, command: &str, token: &str) -> bool {
+        self.token == token
+            && self.command == command
+            && self.room == current.room.as_str()
+            && self.selected == current.agent.as_str()
+    }
+}
+
 impl Profiles {
     /// Asks to confirm the deletion of connection or agent `id`, as
     /// `command` tells which. The confirmation holds for this view and for
@@ -29,7 +38,6 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let mut state = self.state.lock().await;
         state.pending = None;
-        state.pending_delete = None;
         state.reload_providers()?;
         state.reload_agents()?;
         let (label, description) = if command == "providers" {
@@ -38,7 +46,7 @@ impl Profiles {
             agent_deletion(&state, id, &current)?
         };
         let token = uuid::Uuid::new_v4().to_string();
-        state.pending_delete = Some(Pending {
+        state.pending = Some(PendingUi::DeleteProfile(Pending {
             token: token.clone(),
             command: command.into(),
             id: id.into(),
@@ -48,7 +56,7 @@ impl Profiles {
             project_revision: state.project.revision(),
             global_revision: state.global.revision(),
             global: command == "agents" && state.scope(id) == Some(catalog::Scope::Global),
-        });
+        }));
         // Both are read back by the command they are offered in.
         let cancel = if command == "agents" {
             Action::OpenAgent(id)
@@ -81,18 +89,11 @@ impl Profiles {
         current: SessionConfig,
     ) -> Result<CommandResult, String> {
         let mut state = self.state.lock().await;
-        state.pending = None;
-        let pending = state
-            .pending_delete
-            .take()
-            .ok_or("Reopen the profile to confirm deletion")?;
-        if pending.token != token
-            || pending.command != command
-            || pending.room != current.room.as_str()
-            || pending.selected != current.agent.as_str()
-        {
-            return Err("This confirmation does not belong to the current view".into());
-        }
+        let Some(PendingUi::DeleteProfile(pending)) = state.pending.take_if(|pending| {
+            matches!(pending, PendingUi::DeleteProfile(p) if p.matches(&current, command, token))
+        }) else {
+            return Err("Reopen the profile to confirm deletion".into());
+        };
         let _lease = store::edit_lease(&self.state_dir)?;
         state.reload_providers()?;
         state.reload_agents()?;

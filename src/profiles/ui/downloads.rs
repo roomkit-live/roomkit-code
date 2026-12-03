@@ -10,6 +10,12 @@ pub(in crate::profiles) struct Removal {
     file: ModelFile,
 }
 
+impl Removal {
+    fn belongs_to(&self, current: &SessionConfig) -> bool {
+        self.room == current.room.as_str() && self.agent == current.agent.as_str()
+    }
+}
+
 impl Profiles {
     pub(crate) async fn manage_downloads(
         &self,
@@ -17,16 +23,26 @@ impl Profiles {
         current: SessionConfig,
         args: &str,
     ) -> Result<CommandResult, String> {
-        let confirmation = self
-            .state
-            .lock()
-            .await
-            .pending_gguf_removal
-            .take_if(|p| p.room == current.room.as_str() && p.agent == current.agent.as_str());
+        if let Some(token) = args.strip_prefix("confirm-remove ") {
+            let pending = self.state.lock().await.pending.take_if(|p| {
+                matches!(p, PendingUi::RemoveModel(removal) if removal.belongs_to(&current) && removal.token == token)
+            });
+            let Some(PendingUi::RemoveModel(removal)) = pending else {
+                return Err("Open the model and confirm its removal again".into());
+            };
+            let cache = Cache::locate()?;
+            self.remove_model(&cache, &removal.file).await?;
+            self.local_models.downloads.forget(&removal.file);
+            return Ok(installed(&current, &cache));
+        }
         let downloads = &self.local_models.downloads;
         if args == "close" {
+            self.state.lock().await.pending.take_if(
+                |p| matches!(p, PendingUi::RemoveModel(removal) if removal.belongs_to(&current)),
+            );
             return Ok(CommandResult::Events(Vec::new()));
         }
+        self.state.lock().await.pending = None;
         if args.is_empty() {
             return Ok(panel(&current, downloads.panel()));
         }
@@ -38,14 +54,6 @@ impl Profiles {
         if action == "cancel" {
             downloads.cancel(value)?;
             return Ok(panel(&current, downloads.panel()));
-        }
-        if action == "confirm-remove" {
-            let pending = confirmation
-                .filter(|p| p.token == value)
-                .ok_or("Open the model and confirm its removal again")?;
-            self.remove_model(&cache, &pending.file).await?;
-            downloads.forget(&pending.file);
-            return Ok(installed(&current, &cache));
         }
         self.installed_action(kit, current, &cache, action, value)
             .await
@@ -70,12 +78,12 @@ impl Profiles {
             "remove" => {
                 let token = uuid::Uuid::new_v4().to_string();
                 let result = panel(&current, model_panel(&file, Some(&token)));
-                self.state.lock().await.pending_gguf_removal = Some(Removal {
+                self.state.lock().await.pending = Some(PendingUi::RemoveModel(Removal {
                     room: current.room.to_string(),
                     agent: current.agent.to_string(),
                     file,
                     token,
-                });
+                }));
                 Ok(result)
             }
             "use" => {

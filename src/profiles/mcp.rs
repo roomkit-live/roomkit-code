@@ -15,7 +15,6 @@ use roomkit_tui::protocol::{Command, Request};
 use roomkit_tui_engine::CommandResult;
 pub(crate) use runtime::McpTools;
 pub(crate) use runtime::Service;
-pub(super) use ui::Pending;
 
 impl Service {
     /// Refuses to delete server `id` while this application holds a
@@ -61,12 +60,18 @@ impl Profiles {
         if let Action::ConfirmDelete { id, token } = action {
             return self.delete_server(&mut state, &current, id, token).await;
         }
-        state.pending_mcp = None;
         // Closing the panel reads nothing: a damaged mcp.json must not keep
         // it open.
         if action == Action::Close {
+            state.pending.take_if(|p| match p {
+                PendingUi::McpForm { room, .. } | PendingUi::DeleteMcp { room, .. } => {
+                    room == current.room.as_str()
+                }
+                _ => false,
+            });
             return Ok(CommandResult::Events(Vec::new()));
         }
+        state.pending = None;
         state.mcp.reload()?;
         state.mcp.value.validate()?;
         state.reload_agents()?;
@@ -185,8 +190,6 @@ impl Profiles {
         selection: Selection<'_>,
     ) -> Result<CommandResult, String> {
         let id = server.id.as_str();
-        state.pending = None;
-        state.pending_delete = None;
         let mut agent = state
             .agent(current.agent.as_str())
             .ok_or("Configure an agent first")?
