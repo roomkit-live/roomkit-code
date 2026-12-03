@@ -400,6 +400,20 @@ mod tests {
     }
 
     #[test]
+    fn successful_removal_releases_the_retained_session() -> Result<()> {
+        let state = tempfile::tempdir()?;
+        let root = tempfile::tempdir()?;
+        let first = Storage::open(state.path(), root.path())?.sessions;
+        let second = Storage::open(state.path(), root.path())?.sessions;
+        first.keep(first.claim("saved")?.ok_or("busy")?)?;
+        let removal = first.claim_removal("saved")?.ok_or("busy")?;
+        assert!(second.claim("saved")?.is_none());
+        first.removed(removal);
+        assert!(second.claim("saved")?.is_some());
+        Ok(())
+    }
+
+    #[test]
     fn persistence_is_private_and_lock_releases_with_owner() -> Result<()> {
         let root = tempfile::tempdir()?;
         let state = tempfile::tempdir()?;
@@ -449,13 +463,6 @@ mod tests {
             .ok_or("missing")?
             .0
             .try_clone()?;
-        let removal = storage.sessions.claim_removal("one")?.ok_or("busy")?;
-        assert!(second.sessions.claim("one")?.is_none());
-        storage.sessions.removed(removal);
-        assert!(second.sessions.claim("one")?.is_some());
-        // A successful removal also releases inherited copies of the lease.
-        let claim = storage.sessions.claim("one")?.ok_or("busy")?;
-        storage.sessions.keep(claim)?;
         storage.sessions.close();
         assert!(second.sessions.claim("one")?.is_some());
         drop(transient_duplicate);
