@@ -52,7 +52,6 @@ impl Segment {
 /// A silent device callback or PCM discarded on interruption is no playback proof.
 pub(crate) struct Output {
     current: Mutex<Segment>,
-    pub(super) microphone: Meter,
     pub(super) speaker: Meter,
     events: mpsc::Sender<Heard>,
     speaking: watch::Sender<Option<Uuid>>,
@@ -65,7 +64,6 @@ impl Output {
     ) -> Arc<Self> {
         Arc::new(Self {
             current: Mutex::default(),
-            microphone: Meter::default(),
             speaker: Meter::default(),
             events,
             speaking,

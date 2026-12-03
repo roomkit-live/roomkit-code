@@ -1,5 +1,5 @@
 diff --git a/crates/roomkit-tui/src/render/chrome.rs b/crates/roomkit-tui/src/render/chrome.rs
-index 3ffb383..ef0978c 100644
+index 3ffb383..a842ace 100644
 --- a/crates/roomkit-tui/src/render/chrome.rs
 +++ b/crates/roomkit-tui/src/render/chrome.rs
 @@ -228,7 +228,14 @@ fn labels(view: &View<'_>, cols: usize, more_below: bool) -> Vec<(String, bool)>
@@ -7,9 +7,9 @@ index 3ffb383..ef0978c 100644
          if available >= 8 {
              let label = if available >= 24 {
 -                format!(" {} · F6 ", status.label)
-+                let label = if super::voice_activity(view, "Mic").is_some() {
++                let label = if status.command == "voice" && status.label.starts_with("Mic › ") {
 +                    "Mic · listening"
-+                } else if super::voice_activity(view, "Voice").is_some() {
++                } else if super::voice_playback(view).is_some() {
 +                    "GPT-Live · speaking"
 +                } else {
 +                    &status.label
@@ -19,7 +19,7 @@ index 3ffb383..ef0978c 100644
                  " Jobs F6 ".into()
              };
 diff --git a/crates/roomkit-tui/src/render/composer.rs b/crates/roomkit-tui/src/render/composer.rs
-index aab8419..f4a7d36 100644
+index aab8419..c7f9716 100644
 --- a/crates/roomkit-tui/src/render/composer.rs
 +++ b/crates/roomkit-tui/src/render/composer.rs
 @@ -25,6 +25,8 @@ struct Input {
@@ -27,37 +27,34 @@ index aab8419..f4a7d36 100644
      width: usize,
      hidden_prefix: usize,
 +    preview_start: Option<(usize, usize)>,
-+    voice: bool,
++    right_margin: &'static str,
  }
 
  /// Rows given to the composer once the rest of the screen is placed.
-@@ -291,7 +293,16 @@ fn input(view: &View<'_>, cols: usize) -> Input {
-         || view.options.input_prompt.clone(),
+@@ -292,14 +294,34 @@ fn input(view: &View<'_>, cols: usize) -> Input {
          |action| action.prefix.to_string(),
      );
--    let gutter = input_gutter(&prompt);
-+    let microphone = super::voice_activity(view, "Mic");
-+    let voice = action.is_none() && session.background().is_some_and(|s| s.command == "voice");
-+    let gutter = if voice && cols >= 22 {
-+        let icon = microphone.map_or(super::VOICE_SQUARE, |(icon, _)| icon);
-+        format!("Mic {icon} ")
-+    } else if voice {
-+        "Mic ".into()
-+    } else {
-+        input_gutter(&prompt)
+     let gutter = input_gutter(&prompt);
+-    let width = cols - 4 - gutter.width();
++    let status = super::voice_status(view);
++    // A narrow editor can fit a dot inside its existing two-column margin.
++    let right_margin = match status {
++        None => "  ",
++        Some(_) if cols >= 22 => " Voice  ",
++        Some(_) => "· ",
 +    };
-     let width = cols - 4 - gutter.width();
++    let width = cols - 2 - gutter.width() - right_margin.width();
      // Keep the prefix in the editable draft/history, but show it once as the
      // mode marker. Layout and caret positions use the remaining visible text.
-@@ -299,7 +310,20 @@ fn input(view: &View<'_>, cols: usize) -> Input {
+     let hidden_prefix = action.map_or(0, |action| action.prefix.len_utf8());
      let text = &session.editor.text()[hidden_prefix..];
      let cursor = session.editor.cursor().saturating_sub(hidden_prefix);
      let before = wrap(&sanitize(text.get(..cursor).unwrap_or_default()), width);
 -    let mut lines = wrap(&sanitize(text), width);
 +    let text = sanitize(text);
 +    let mut lines = wrap(&text, width);
-+    let preview_start = microphone
-+        .map(|(_, words)| words)
++    let preview_start = status
++        .and_then(|label| label.strip_prefix("Mic › "))
 +        .filter(|words| !words.is_empty())
 +        .map(|words| {
 +            let start = (
@@ -71,16 +68,16 @@ index aab8419..f4a7d36 100644
      let mut caret = (
          before.last().map_or(0, |line| line.width()),
          before.len().saturating_sub(1),
-@@ -316,6 +340,8 @@ fn input(view: &View<'_>, cols: usize) -> Input {
+@@ -316,6 +338,8 @@ fn input(view: &View<'_>, cols: usize) -> Input {
          gutter,
          width,
          hidden_prefix,
 +        preview_start,
-+        voice,
++        right_margin,
      }
  }
 
-@@ -360,7 +386,7 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
+@@ -360,7 +384,7 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
              lines.push(blank());
              continue;
          };
@@ -89,7 +86,7 @@ index aab8419..f4a7d36 100644
              (view.options.input_placeholder.as_str(), Tone::Placeholder)
          } else {
              (text.as_str(), Tone::Input)
-@@ -370,12 +396,29 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
+@@ -370,12 +394,28 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
          } else {
              " ".repeat(input.gutter.width())
          };
@@ -99,12 +96,7 @@ index aab8419..f4a7d36 100644
 -            span(pad(text, input.width), tone),
 -            span("  ", Tone::Input),
 -        ]);
-+        let gutter_tone = if input.voice {
-+            Tone::Placeholder
-+        } else {
-+            Tone::InputPrompt
-+        };
-+        let mut line = vec![span("  ", Tone::Input), span(gutter, gutter_tone)];
++        let mut line = vec![span("  ", Tone::Input), span(gutter, Tone::InputPrompt)];
 +        let padded = pad(text, input.width);
 +        if let (Some(index), Some((start, bytes))) = (index, input.preview_start)
 +            && index >= start
@@ -120,13 +112,17 @@ index aab8419..f4a7d36 100644
 +        } else {
 +            line.push(span(padded, tone));
 +        }
-+        line.push(span("  ", Tone::Input));
++        if row == rows.centering {
++            line.push(span(input.right_margin, Tone::Placeholder));
++        } else {
++            line.push(span(" ".repeat(input.right_margin.width()), Tone::Input));
++        }
 +        lines.push(line);
      }
      lines.extend((0..rows.padding).map(|_| blank()));
      lines
 diff --git a/crates/roomkit-tui/src/render/message.rs b/crates/roomkit-tui/src/render/message.rs
-index 1ce8f38..1562ec5 100644
+index 1ce8f38..c890964 100644
 --- a/crates/roomkit-tui/src/render/message.rs
 +++ b/crates/roomkit-tui/src/render/message.rs
 @@ -20,9 +20,27 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
@@ -140,7 +136,7 @@ index 1ce8f38..1562ec5 100644
 +    } else if voice {
 +        let cut = message.text.starts_with("⏸ ");
 +        if cut || message.text.starts_with("🔊 ") {
-+            let icon = super::voice_activity(view, "Voice")
++            let icon = super::voice_playback(view)
 +                .filter(|(_, reply)| !cut && *reply == message.id.as_str())
 +                .map_or(super::VOICE_SQUARE, |(icon, _)| icon);
 +            let mut header = vec![
@@ -214,30 +210,32 @@ index 1ce8f38..1562ec5 100644
          }
          lines.push(text);
 diff --git a/crates/roomkit-tui/src/render/mod.rs b/crates/roomkit-tui/src/render/mod.rs
-index e7285a7..fc0be47 100644
+index e7285a7..3f7a0bf 100644
 --- a/crates/roomkit-tui/src/render/mod.rs
 +++ b/crates/roomkit-tui/src/render/mod.rs
-@@ -42,6 +42,26 @@ use unicode_width::UnicodeWidthStr;
+@@ -42,6 +42,28 @@ use unicode_width::UnicodeWidthStr;
  use crate::{ColorMode, Session, UiOptions};
  use text::fit;
 
 +/// The resting outline of the terminal voice indicator.
 +const VOICE_SQUARE: &str = "⣏⣹";
 +
-+fn voice_activity<'a>(view: &View<'a>, side: &str) -> Option<(&'a str, &'a str)> {
++fn voice_status<'a>(view: &View<'a>) -> Option<&'a str> {
 +    let status = view.session.background().filter(|s| s.command == "voice")?;
-+    let (header, text) = status.label.split_once(" › ")?;
-+    let (source, icon) = header.split_once(' ')?;
-+    if source != side {
-+        return None;
-+    }
++    Some(&status.label)
++}
++
++fn voice_playback<'a>(view: &View<'a>) -> Option<(&'a str, &'a str)> {
++    let (icon, reply) = voice_status(view)?
++        .strip_prefix("Voice ")?
++        .split_once(" › ")?;
 +    Some((
 +        if view.options.animations {
 +            icon
 +        } else {
 +            VOICE_SQUARE
 +        },
-+        text,
++        reply,
 +    ))
 +}
 +
@@ -245,56 +243,84 @@ index e7285a7..fc0be47 100644
  #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
  #[non_exhaustive]
 diff --git a/crates/roomkit-tui/src/tests/composer.rs b/crates/roomkit-tui/src/tests/composer.rs
-index 43c0a93..e3a739f 100644
+index 43c0a93..b708a44 100644
 --- a/crates/roomkit-tui/src/tests/composer.rs
 +++ b/crates/roomkit-tui/src/tests/composer.rs
-@@ -375,3 +375,127 @@ fn composer_renders_attachment_labels_without_payloads() {
+@@ -375,3 +375,155 @@ fn composer_renders_attachment_labels_without_payloads() {
          }
      }
  }
 +
 +#[test]
-+fn voice_preview_and_keyboard_share_the_composer_and_keep_the_mic_square_stable() {
++fn voice_sits_at_the_right_edge_while_dictation_and_keyboard_share_the_prompt() {
 +    let mut s = voice_session();
 +    s.editor.insert("café");
-+    let status = |icon| Event::BackgroundChanged {
-+        conversation: "room-a".into(),
-+        status: Some(BackgroundStatus::new(
-+            format!("Mic {icon} › bonjour"),
-+            "voice",
-+            "stop",
-+        )),
-+    };
 +    let renderers = Renderers::default();
-+    s.apply(status("⣟⣹"));
-+    let first = render::screen(&s, 64, 22, &renderers);
-+    let row = usize::from(first.cursor.unwrap().1);
-+    assert!(first.lines[row].contains("Mic ⣟⣹ café bonjour"));
-+    assert!(first.spans[row].iter().any(|p| p.text.contains("bonjour")
-+        && p.emphasis.italic
-+        && p.tone == render::Tone::InputPrompt));
-+    assert!(
-+        first.spans[row]
-+            .iter()
-+            .any(|p| p.text == "café" && !p.emphasis.italic)
-+    );
-+    s.apply(status("⣏⣽"));
-+    let next = render::screen(&s, 64, 22, &renderers);
-+    assert!(next.lines[row].contains("Mic ⣏⣽ café bonjour"));
-+    assert_eq!(first.cursor, next.cursor);
++    let options = crate::UiOptions {
++        input_prompt: "›".into(),
++        ..Default::default()
++    };
++    let frame = |s: &crate::Session| {
++        render::screen_with_options(s, 64, 22, &renderers, &options, std::time::Duration::ZERO)
++    };
++    let before = frame(&s);
++    let row = usize::from(before.cursor.unwrap().1);
++    for label in [
++        "Mic · connecting",
++        "Mic · listening",
++        "Mic › bonjour",
++        "Voice ⣟⣹ › v",
++    ] {
++        s.apply(Event::BackgroundChanged {
++            conversation: "room-a".into(),
++            status: Some(BackgroundStatus::new(label, "voice", "stop")),
++        });
++        let shown = frame(&s);
++        assert_eq!(before.cursor, shown.cursor);
++        assert!(shown.lines[row].starts_with("  › café"));
++        assert!(shown.lines[row].ends_with(" Voice  "));
++        assert_eq!(shown.lines[row].width(), 64);
++        assert!(shown.spans[row].iter().any(|p| p.text.trim() == "Voice"
++            && p.tone == render::Tone::Placeholder
++            && !p.emphasis.italic));
++        if label == "Mic › bonjour" {
++            assert!(shown.lines[row].starts_with("  › café bonjour"));
++            assert!(shown.spans[row].iter().any(|p| p.text.contains("bonjour")
++                && p.emphasis.italic
++                && p.tone == render::Tone::InputPrompt));
++        }
++    }
++    s.apply(Event::BackgroundChanged {
++        conversation: "room-a".into(),
++        status: None,
++    });
++    assert_eq!(frame(&s).lines[row], before.lines[row]);
++    assert!(matches!(s.input_command().unwrap(),Command::Submit{text,..} if text=="café"));
++}
++
++#[test]
++fn a_wrapped_draft_keeps_one_voice_indicator_outside_the_editable_columns() {
++    let mut s = voice_session();
++    s.editor.insert(&"界".repeat(32));
 +    s.apply(Event::BackgroundChanged {
 +        conversation: "room-a".into(),
 +        status: Some(BackgroundStatus::new("Mic · listening", "voice", "stop")),
 +    });
-+    let idle = render::screen(&s, 64, 22, &renderers);
-+    assert_eq!(first.cursor, idle.cursor);
-+    assert!(
-+        idle.spans[row]
++    let renderers = Renderers::default();
++    for (cols, marker) in [(12, "· "), (24, " Voice  ")] {
++        let frame = render::screen(&s, cols, 24, &renderers);
++        let marked: Vec<_> = frame
++            .lines
 +            .iter()
-+            .any(|p| p.text.contains("Mic ⣏⣹") && p.tone == render::Tone::Placeholder)
-+    );
-+    assert_eq!(s.editor.text(), "café");
-+    assert!(matches!(s.input_command().unwrap(),Command::Submit{text,..} if text=="café"));
++            .filter(|row| row.ends_with(marker))
++            .collect();
++        assert_eq!(marked.len(), 1);
++        assert_eq!(marked[0].width(), usize::from(cols));
++        assert!(marked[0].contains('界'));
++        let (x, y) = frame.cursor.unwrap();
++        assert!(usize::from(x) < usize::from(cols) - marker.width());
++        assert!(!frame.lines[usize::from(y)].ends_with(marker));
++    }
 +}
 +
 +#[test]

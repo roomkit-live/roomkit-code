@@ -34,7 +34,7 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
         .simulate_transcription(&session, words, user(false))
         .await
         .unwrap();
-    wait_for_indicator(&client, words).await;
+    wait_for_indicator(&client, &format!("Mic › {words}")).await;
     assert!(mock.requests.lock().unwrap().is_empty());
     provider
         .simulate_delegation(&session, "write-1", Default::default())

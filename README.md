@@ -130,10 +130,12 @@ delegates project requests to the selected coding agent, using
 the conversation's usual tools and approvals. Your provisional words appear in
 italics inside the composer, alongside any text you type. GPT-Live's response
 appears as it streams and keeps its place when the coding agent answers. The
-terminal uses its accent color for voice. A small dotted square beside `Mic` or `GPT-Live · audio`
-moves one interior dot while speech is audible. Its outline stays still in history
-and when animations are disabled. When you speak over GPT-Live, the reply is
-marked `interrupted`. Your words and the next part of the conversation follow it
+terminal uses its accent color for voice. A quiet, fixed `Voice` label at the right
+edge of the composer indicates an open voice session. In narrow terminals it
+becomes a single dot. The dotted square beside `GPT-Live · audio` moves while
+GPT-Live speaks and stays still in history or when animations are disabled.
+When you speak over GPT-Live, the reply is marked `interrupted`.
+Your words and the next part of the conversation follow it
 in the same room. You can ask GPT-Live to continue by voice or carry on typing.
 Tool output stays on screen. The first trial runs one delegated coding request
 at a time. Use the keyboard to steer it

@@ -1,4 +1,4 @@
-//! A two-cell dotted square for the terminal's microphone and speaker.
+//! A two-cell dotted square for the terminal's active speaker.
 use std::{sync::Mutex, time::Instant};
 
 pub(super) const FRAME_MS: u64 = 400;

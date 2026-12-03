@@ -264,13 +264,6 @@ impl Call {
         })?;
         let headset = Arc::new(headset);
         Self::open(room, history, provider, headset.clone(), |output| {
-            let capture = output.clone();
-            let _mic = headset.on_audio_received(Arc::new(move |_, pcm| {
-                if super::meter::audible(&pcm) {
-                    capture.microphone.pulse();
-                }
-                Box::pin(async { Ok(()) })
-            }));
             let _speaker =
                 headset.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
         })
@@ -392,7 +385,7 @@ impl Call {
         let words = self.preview.borrow_and_update();
         if talking || !words.is_empty() {
             let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(210))..];
-            return Some(format!("Mic {} › {recent}", self.output.microphone.icon()));
+            return Some(format!("Mic › {recent}"));
         }
         Some(match speaking.filter(|_| self.output.audible_now()) {
             Some(id) => format!("Voice {} › voice-reply-{id}", self.output.speaker.icon()),
