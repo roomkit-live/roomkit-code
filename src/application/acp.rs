@@ -1,6 +1,7 @@
 //! An ACP client launches this process and opens independent Code conversations.
 
 mod display;
+mod history;
 mod session;
 mod turn;
 
@@ -44,38 +45,46 @@ pub(crate) async fn run(cli: Cli) -> crate::Result<()> {
     let tasks = TaskTracker::new();
     let initialized = std::sync::atomic::AtomicBool::new(false);
     use std::sync::atomic::Ordering;
+    let open = |request, reply: session::Opening, peer| {
+        if !initialized.load(Ordering::Acquire) {
+            return reply.reject(acp::Error::invalid_request());
+        }
+        tasks.spawn(session::serve(
+            cli.clone(),
+            request,
+            reply,
+            peer,
+            sessions.clone(),
+            stop.clone(),
+        ));
+        Ok(())
+    };
     let agent = acp::Agent
         .v1()
         .name("roomkit-code")
         .on_receive_request(
             async |_: InitializeRequest, reply, _| {
                 initialized.store(true, Ordering::Release);
-                let capabilities = AgentCapabilities::new().session_capabilities(
-                    SessionCapabilities::new().close(SessionCloseCapabilities::new()),
-                );
-                reply.respond(
-                    InitializeResponse::new(acp::schema::ProtocolVersion::V1)
-                        .agent_info(Implementation::new(
-                            "roomkit-code",
-                            env!("CARGO_PKG_VERSION"),
-                        ))
-                        .agent_capabilities(capabilities),
-                )
+                reply.respond(initialization())
             },
             on_receive_request!(),
         )
         .on_receive_request(
             async |request: NewSessionRequest, reply, peer| {
-                if !initialized.load(Ordering::Acquire) {
-                    return reply.respond_with_error(acp::Error::invalid_request());
-                }
-                let sessions = sessions.clone();
-                let cli = cli.clone();
-                let stop = stop.clone();
-                tasks.spawn(async move {
-                    session::serve(cli, request, reply, peer, sessions, stop).await;
-                });
-                Ok(())
+                open(request, session::Opening::New(reply), peer)
+            },
+            on_receive_request!(),
+        )
+        .on_receive_request(
+            async |request: LoadSessionRequest, reply, peer| {
+                let params = NewSessionRequest::new(request.cwd)
+                    .additional_directories(request.additional_directories)
+                    .mcp_servers(request.mcp_servers);
+                open(
+                    params,
+                    session::Opening::Load(request.session_id, reply),
+                    peer,
+                )
             },
             on_receive_request!(),
         )
@@ -108,21 +117,7 @@ pub(crate) async fn run(cli: Cli) -> crate::Result<()> {
         )
         .on_receive_request(
             async |close: CloseSessionRequest, reply, peer| {
-                let session = crate::sync::lock(&sessions).get(&close.session_id).cloned();
-                let Some(mut session) = session else {
-                    return reply.respond(CloseSessionResponse::new());
-                };
-                let _ = session.input.send(Input::Close).await;
-                peer.spawn(async move {
-                    let closed = session
-                        .closed
-                        .wait_for(Option::is_some)
-                        .await
-                        .ok()
-                        .and_then(|result| result.clone())
-                        .unwrap_or_else(|| Err(failed("Session closed unexpectedly")));
-                    reply.respond_with_result(closed.map(|()| CloseSessionResponse::new()))
-                })
+                close_session(&sessions, close.session_id, reply, peer).await
             },
             on_receive_request!(),
         );
@@ -135,4 +130,41 @@ pub(crate) async fn run(cli: Cli) -> crate::Result<()> {
     tasks.close();
     tasks.wait().await;
     Ok(result?)
+}
+
+async fn close_session(
+    sessions: &Sessions,
+    id: SessionId,
+    reply: Responder<CloseSessionResponse>,
+    peer: Peer,
+) -> acp::Result<()> {
+    let session = crate::sync::lock(sessions).get(&id).cloned();
+    let Some(mut session) = session else {
+        return reply.respond(CloseSessionResponse::new());
+    };
+    let _ = session.input.send(Input::Close).await;
+    peer.spawn(async move {
+        let closed = session
+            .closed
+            .wait_for(Option::is_some)
+            .await
+            .ok()
+            .and_then(|result| result.clone())
+            .unwrap_or_else(|| Err(failed("Session closed unexpectedly")));
+        reply.respond_with_result(closed.map(|()| CloseSessionResponse::new()))
+    })
+}
+
+fn initialization() -> InitializeResponse {
+    let sessions = SessionCapabilities::new().close(SessionCloseCapabilities::new());
+    InitializeResponse::new(acp::schema::ProtocolVersion::V1)
+        .agent_info(Implementation::new(
+            "roomkit-code",
+            env!("CARGO_PKG_VERSION"),
+        ))
+        .agent_capabilities(
+            AgentCapabilities::new()
+                .load_session(true)
+                .session_capabilities(sessions),
+        )
 }

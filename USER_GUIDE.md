@@ -450,9 +450,12 @@ files before asking it to read them.
 Answers stream into the thread alongside tool calls and their results. Ask mode
 sends one-time permission requests to the editor. Cancelling interrupts the
 current turn and keeps the conversation available for another message. Closing
-a session or disconnecting the editor releases its tools. You can reopen its
-saved history in the terminal with `roomkit-code /path/to/project --session ID`.
-Editor-side history loading is currently unavailable.
+a session or disconnecting the editor releases its tools. An editor that keeps
+the session ID can reopen it with `session/load` after a restart. Supply the
+original project directory and the MCP servers needed for the next turn.
+Code replays the saved messages and tool results before accepting the next
+prompt. Close an active session before loading it in another client.
+You can also reopen it in the terminal with `roomkit-code /path/to/project --session ID`.
 
 The editor can supply stdio MCP servers with each new session. Specify each
 executable by absolute path. Its tools are scoped to that conversation, and

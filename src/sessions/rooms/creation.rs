@@ -50,6 +50,22 @@ pub(crate) async fn active_rooms(
     Ok(rooms)
 }
 
+/// Claim an existing top-level Code conversation without creating or repairing a room.
+pub(crate) async fn claim_existing(
+    kit: &RoomKit<SqliteStore>,
+    leases: &crate::storage::SessionLeases,
+    id: &str,
+) -> Result<RoomId> {
+    let room = RoomId::new(id)?;
+    let claim = leases.claim(id)?.ok_or(crate::storage::SESSION_BUSY)?;
+    let found = kit.get_room(&room, GetRoomOptions::default()).await?;
+    if found.status != RoomStatus::Active || found.metadata.contains_key("parent_room_id") {
+        return Err(roomkit::RoomKitError::RoomNotFound(room).into());
+    }
+    leases.keep(claim)?;
+    Ok(room)
+}
+
 pub(crate) async fn create(
     kit: &RoomKit<SqliteStore>,
     leases: &crate::storage::SessionLeases,

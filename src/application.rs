@@ -186,6 +186,14 @@ async fn setup(
     crate::delegation::install(kit, resources.tasks.clone(), resources.roster.clone())?;
     // A conversation that is resumed opens with the agent it designates, a
     // new one with the project's selection.
+    // ACP load must own the existing conversation before reading its designated
+    // agent. The terminal's named-session launch may also create a new room.
+    let existing = match (&settings.session, settings.acp) {
+        (Some(id), true) => {
+            Some(crate::sessions::claim_existing(kit, &services.sessions, id).await?)
+        }
+        _ => None,
+    };
     let designated = match settings.session.as_deref().map(roomkit::model::RoomId::new) {
         Some(Ok(room)) => crate::sessions::designated(kit, &room).await?,
         _ => None,
@@ -222,10 +230,23 @@ async fn setup(
         // told nothing a turn of its own would answer.
         profiles.resources.follow_job_ends(kit);
     }
-    let view = first_view(
-        settings, kit, profiles, services, policy, &channel, agent_id,
-    )
-    .await?;
+    let room = match existing {
+        Some(room) => room,
+        None => {
+            crate::sessions::create(
+                kit,
+                &services.sessions,
+                profiles,
+                channel.id(),
+                &agent_id,
+                settings.session.as_deref(),
+                settings.session.is_none() && !settings.acp,
+            )
+            .await?
+        }
+    };
+    let view = SessionConfig::new(room, agent_id, crate::names::PERSON);
+    let view = first_view(settings, kit, profiles, services, policy, &channel, view).await?;
     resources
         .messages
         .open_network(
@@ -247,19 +268,8 @@ async fn first_view(
     services: &Services,
     policy: &crate::permissions::Policy,
     channel: &ConversationChannel,
-    agent_id: ChannelId,
+    mut view: SessionConfig,
 ) -> Result<SessionConfig> {
-    let room = crate::sessions::create(
-        kit,
-        &services.sessions,
-        profiles,
-        channel.id(),
-        &agent_id,
-        settings.session.as_deref(),
-        settings.session.is_none() && !settings.acp,
-    )
-    .await?;
-    let mut view = SessionConfig::new(room, agent_id, crate::names::PERSON);
     let name = crate::sessions::name(kit, &view.room).await;
     view.title = crate::sessions::title(&settings.workspace, &view.room, name.as_deref());
     view.commands = crate::sessions::commands();

@@ -21,7 +21,7 @@ pub(crate) use commands::*;
 
 pub(crate) use agent::{designate, designated};
 pub(crate) use names::name;
-pub(crate) use rooms::{active_rooms, create, empty};
+pub(crate) use rooms::{active_rooms, claim_existing, create, empty};
 pub(crate) use settings::{
     Running, follow_modes, forget, keep, keep_modes, kept, kept_mode, last_model,
 };
