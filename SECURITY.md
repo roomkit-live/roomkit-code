@@ -30,9 +30,9 @@ Each published binary has a SHA-256 checksum file, signed with the project's
 [minisign](https://jedisct1.github.io/minisign/) key where the release is built.
 The key's public half is `src/updates/release-key.pub`; its secret half is in no
 release. The updater embeds the public key and installs nothing whose checksum
-the key did not sign. `install.sh` checks the signature when `minisign` is
-installed, and says so when it is not: it then only detects corruption, as a
-checksum served beside the binary proves nothing about its origin. macOS
+the key did not sign. `install.sh` requires `minisign` for signature verification. On a machine without it,
+`--allow-unsigned` explicitly accepts checksum-only verification, which detects
+corruption but cannot authenticate the publisher. macOS
 binaries currently use ad-hoc code signing, without
 Apple Developer ID signing or notarization. Download only from this repository's
 GitHub releases.

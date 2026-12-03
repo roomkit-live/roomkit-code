@@ -105,8 +105,14 @@ class SignatureTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.directory = self.root / "dist"
         self.directory.mkdir()
+        (self.root / "Cargo.toml").write_text('[package]\nversion = "0.1.1"\n')
+        (self.root / "desktop").mkdir()
+        (self.root / "desktop/Cargo.toml").write_text('[package]\nversion = "0.1.1"\n[dependencies]\nroomkit-code = { version = "0.1.1" }\n')
         for target in release.TARGETS:
-            (self.directory / f"roomkit-code-v0.1.1-{target}.sha256").write_text("fixture\n")
+            name = f"roomkit-code-v0.1.1-{target}"
+            data = target.encode()
+            (self.directory / name).write_bytes(data)
+            (self.directory / (name + ".sha256")).write_text(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
         self.calls = self.root / "calls"
         self.minisign = self.root / "minisign"
         self.minisign.write_text(f"""#!/usr/bin/env python3
@@ -143,12 +149,12 @@ sys.exit(0 if pathlib.Path(value("-x")).read_text().startswith("SECRET") else 1)
         self.public_key("RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p\n")
         os.environ["MINISIGN_SECRET_KEY"] = "SECRET"
         os.environ["MINISIGN_PASSWORD"] = "password"
-        release.sign("v0.1.1", self.directory, str(self.minisign))
+        release.sign("v0.1.1", self.directory, str(self.minisign), root=self.root)
         signatures = sorted(path.name for path in self.directory.glob("*.minisig"))
         self.assertEqual(len(signatures), 4)
         calls = self.calls.read_text()
         self.assertEqual(calls.count("-S "), 4)
-        self.assertEqual(calls.count("-V -P RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p"), 4)
+        self.assertEqual(calls.count("-V -H -P RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p"), 4)
         self.assertNotIn("SECRET", calls)
         self.assertNotIn("password", calls)
 
@@ -156,11 +162,17 @@ sys.exit(0 if pathlib.Path(value("-x")).read_text().startswith("SECRET") else 1)
         self.public_key("RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p\n")
         os.environ.pop("MINISIGN_SECRET_KEY", None)
         with self.assertRaises(ValueError):
-            release.sign("v0.1.1", self.directory, str(self.minisign))
+            release.sign("v0.1.1", self.directory, str(self.minisign), root=self.root)
         self.public_key("UNSET\n")
         os.environ["MINISIGN_SECRET_KEY"] = "SECRET"
         with self.assertRaises(ValueError):
-            release.sign("v0.1.1", self.directory, str(self.minisign))
+            release.sign("v0.1.1", self.directory, str(self.minisign), root=self.root)
+
+    def test_invalid_unsigned_assets_never_reach_the_signer(self):
+        next(self.directory.glob("*.sha256")).write_text("invalid checksum")
+        with self.assertRaisesRegex(ValueError, "Invalid checksum"):
+            release.sign("v0.1.1", self.directory, str(self.minisign), root=self.root)
+        self.assertFalse(self.calls.exists())
 
     def test_a_signature_the_key_did_not_make_is_refused(self):
         self.public_key("RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p\n")

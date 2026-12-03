@@ -57,23 +57,26 @@ def verify_source(tag, root=Path(".")):
                     "refs/remotes/origin/main"], cwd=root, check=True)
 
 
-def verify_assets(tag, directory, root=Path(".")):
+def verify_assets(tag, directory, root=Path("."), *, signed=True):
     version(tag, root)
+    suffixes = ("", ".sha256", SIGNATURE) if signed else ("", ".sha256")
     expected = {f"roomkit-code-{tag}-{target}{suffix}"
-                for target in TARGETS for suffix in ("", ".sha256", SIGNATURE)}
+                for target in TARGETS for suffix in suffixes}
     if {path.name for path in directory.iterdir()} != expected:
-        raise ValueError("A release needs exactly four binaries, each with its checksum and its signature")
+        raise ValueError("Unexpected release assets: expected all four native targets and their matching files")
     for target in TARGETS:
         name = f"roomkit-code-{tag}-{target}"
         binary, checksum = directory / name, directory / (name + ".sha256")
         signature = directory / (name + SIGNATURE)
-        if any(path.is_symlink() or not path.is_file() for path in (binary, checksum, signature)):
+        files = (binary, checksum, signature) if signed else (binary, checksum)
+        if any(path.is_symlink() or not path.is_file() for path in files):
             raise ValueError("Release assets must be regular files")
         if not 0 < binary.stat().st_size <= 256 * 1024 * 1024 or checksum.stat().st_size > 1024:
             raise ValueError("Invalid release asset size")
-        if not 0 < signature.stat().st_size <= 4096:
+        if signed and not 0 < signature.stat().st_size <= 4096:
             raise ValueError("Invalid release signature size")
-        digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+        with binary.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if checksum.read_text() != f"{digest}  {name}\n":
             raise ValueError(f"Invalid checksum for {name}")
 
@@ -90,13 +93,15 @@ def checksums(tag, directory):
     return [directory / f"roomkit-code-{tag}-{target}.sha256" for target in TARGETS]
 
 
-def sign(tag, directory, minisign="minisign"):
+def sign(tag, directory, minisign="minisign", *, root=Path(".")):
     """Sign each checksum file with the secret key the environment holds.
 
     MINISIGN_SECRET_KEY is the secret key file's content and MINISIGN_PASSWORD
     its password, empty for a key made without one. The key is written to a
     private temporary file for the time of the signatures and never printed.
     """
+    verify_assets(tag, directory, root, signed=False)
+    release_key()
     secret = os.environ.get("MINISIGN_SECRET_KEY", "")
     if not secret.strip():
         raise ValueError("MINISIGN_SECRET_KEY is not set: a release is not published unsigned")
@@ -120,7 +125,7 @@ def verify_signatures(tag, directory, minisign="minisign"):
     for checksum in checksums(tag, directory):
         signature = checksum.with_name(checksum.name + ".minisig")
         result = subprocess.run(
-            [minisign, "-V", "-P", key, "-m", str(checksum), "-x", str(signature)],
+            [minisign, "-V", "-H", "-P", key, "-m", str(checksum), "-x", str(signature)],
             capture_output=True, text=True)
         if result.returncode != 0:
             raise ValueError(f"{signature.name} is not the release key's signature of {checksum.name}")
@@ -128,14 +133,14 @@ def verify_signatures(tag, directory, minisign="minisign"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("source", "assets", "notes", "sign", "signatures"))
+    parser.add_argument("action", choices=("source", "unsigned-assets", "assets", "notes", "sign", "signatures"))
     parser.add_argument("tag")
     parser.add_argument("--directory", type=Path, default=Path("dist"))
     args = parser.parse_args()
     if args.action == "source":
         verify_source(args.tag)
-    elif args.action == "assets":
-        verify_assets(args.tag, args.directory)
+    elif args.action in ("assets", "unsigned-assets"):
+        verify_assets(args.tag, args.directory, signed=args.action == "assets")
     elif args.action == "sign":
         sign(args.tag, args.directory)
     elif args.action == "signatures":

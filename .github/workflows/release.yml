@@ -165,6 +165,8 @@ jobs:
           sudo apt-get install --yes --no-install-recommends minisign
       - name: Check the tag is unchanged before signing for it
         run: python3 scripts/release.py source "$RELEASE_TAG"
+      - name: Validate binaries and checksums before opening the signing key
+        run: python3 scripts/release.py unsigned-assets "$RELEASE_TAG"
       # Only this step holds the key's secrets.
       - name: Sign each checksum file with the release key
         env:

@@ -40,7 +40,7 @@ You can also [build from source](#desktop-window) or download a
 | Linux | x86-64, ARM64 | glibc 2.35 (for example Ubuntu 22.04) |
 | macOS | Intel, Apple Silicon | macOS 12 |
 
-Download the latest stable release's installer:
+Install `minisign`, then download the latest stable release's installer:
 
 ```sh
 roomkit_install_dir=$(mktemp -d)
@@ -51,7 +51,7 @@ sh "$roomkit_install_dir/install.sh"
 ```
 
 The installer verifies the binary's SHA-256 checksum and version, and the
-checksum's signature when `minisign` is installed, then installs
+checksum's signature with `minisign`, then installs
 in `~/.local/bin`. Rust and sudo are not required. Add that directory to `PATH`
 if the installer asks. `ROOMKIT_CODE_BIN_DIR` selects another directory.
 

@@ -2305,9 +2305,9 @@ SHA-256 and version, and installs in `~/.local/bin`. Override this with
 `ROOMKIT_CODE_BIN_DIR=/your/bin`. It never invokes sudo or edits shell profiles;
 add the displayed directory to PATH if necessary. An existing unrelated binary
 is not overwritten. Each checksum file is signed with the project's minisign key
-(`src/updates/release-key.pub`). The updater always checks that signature; the
-installer checks it when `minisign` is installed, and otherwise says that it
-only compared the checksum, which detects corruption and proves no authorship.
+(`src/updates/release-key.pub`). The installer requires `minisign` to verify the signature. On a machine without it,
+`sh install.sh --allow-unsigned` explicitly selects checksum-only installation.
+The built-in updater always verifies the signature.
 
 `install.sh` comes from the release it installs and is not signed: who could
 replace a binary could replace it too. To trust only the key, download the
@@ -2315,7 +2315,7 @@ binary with its `.sha256` and `.sha256.minisig` files from the release, and
 check them before running anything:
 
 ```sh
-minisign -Vm roomkit-code-vX.Y.Z-TARGET.sha256 -P RWSxO7fsDP+u4csK1pHZ2lwcpWCmOmBhgT0Wu5OlCxx6aEwsEe1FDtlK
+minisign -H -Vm roomkit-code-vX.Y.Z-TARGET.sha256 -P RWSxO7fsDP+u4csK1pHZ2lwcpWCmOmBhgT0Wu5OlCxx6aEwsEe1FDtlK
 sha256sum -c roomkit-code-vX.Y.Z-TARGET.sha256
 ```
 

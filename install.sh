@@ -13,33 +13,52 @@ if command -v gh >/dev/null 2>&1; then
     if [ -n "${ROOMKIT_UPDATE_TOKEN:-}" ]; then GH_TOKEN=$ROOMKIT_UPDATE_TOKEN; export GH_TOKEN; fi
     if GH_HOST=github.com gh auth status --hostname github.com >/dev/null 2>&1; then use_gh=true; fi
 fi
-version=${1:-}
+allow_unsigned=false
+version=
+for arg do
+    case "$arg" in
+        --allow-unsigned) allow_unsigned=true ;;
+        *) [ -z "$version" ] && [ -n "$arg" ] || fail 'Usage: install.sh [--allow-unsigned] [vX.Y.Z]'
+           version=$arg ;;
+    esac
+done
+verify=true
+if ! command -v minisign >/dev/null 2>&1; then
+    "$allow_unsigned" || fail 'Install minisign to verify the release, or explicitly pass --allow-unsigned for checksum-only installation'
+    verify=false
+fi
 if [ -z "$version" ]; then
     if "$use_gh"; then
         version=$(GH_HOST=github.com gh api "repos/$repo/releases/latest" --jq .tag_name)
     else
         command -v curl >/dev/null 2>&1 || fail 'Install curl or GitHub CLI (gh) first'
-        version=$(curl --proto '=https' -fsS --connect-timeout 5 --max-time 15 "https://api.github.com/repos/$repo/releases/latest" | sed -n 's/.*"tag_name"[ ]*:[ ]*"\([^"]*\)".*/\1/p')
+        release_url=$(curl --proto '=https' -fsS --connect-timeout 5 --max-time 15 -o /dev/null -w '%{redirect_url}' "https://github.com/$repo/releases/latest")
+        case "$release_url" in
+            "https://github.com/$repo/releases/tag/"*) version=${release_url#"https://github.com/$repo/releases/tag/"} ;;
+            *) fail 'Cannot determine the latest stable release' ;;
+        esac
     fi
 fi
 version=${version#v}
+case "$version" in ''|*[!0123456789.]*) fail 'Expected a stable version such as v1.2.3' ;; esac
 printf '%s\n' "$version" | LC_ALL=C grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || fail 'No stable release found. For private releases, run gh auth login with repository read access.'
 asset="roomkit-code-v$version-$arch-$os"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-# The signature is checked where minisign is installed. The updater inside
-# the binary always checks it.
-signature=
-if command -v minisign >/dev/null 2>&1; then signature="$asset.sha256.minisig"; fi
+signature="$asset.sha256.minisig"
 if "$use_gh"; then
-    GH_HOST=github.com gh release download "v$version" --repo "$repo" --pattern "$asset" --pattern "$asset.sha256" ${signature:+--pattern "$signature"} --dir "$work"
+    set -- --pattern "$asset" --pattern "$asset.sha256"
+    if "$verify"; then set -- "$@" --pattern "$signature"; fi
+    GH_HOST=github.com gh release download "v$version" --repo "$repo" "$@" --dir "$work"
 else
-    for name in "$asset" "$asset.sha256" $signature; do
+    set -- "$asset" "$asset.sha256"
+    if "$verify"; then set -- "$@" "$signature"; fi
+    for name do
         curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 5 --speed-limit 1024 --speed-time 30 --max-filesize 268435456 "https://github.com/$repo/releases/download/v$version/$name" -o "$work/$name" || fail 'Release download failed. Private repository: use gh auth login first.'
     done
 fi
-if [ -n "$signature" ]; then
-    minisign -V -q -P "$release_key" -m "$work/$asset.sha256" -x "$work/$signature" >/dev/null 2>&1 || fail 'Release signature verification failed; nothing installed'
+if "$verify"; then
+    minisign -V -H -q -P "$release_key" -m "$work/$asset.sha256" -x "$work/$signature" >/dev/null 2>&1 || fail 'Release signature verification failed; nothing installed'
 else
     printf 'minisign is not installed: the release signature was not checked, only the checksum published beside the binary. Install minisign to check it.\n' >&2
 fi

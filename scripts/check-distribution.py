@@ -63,8 +63,9 @@ args=sys.argv[1:]
 urls=[arg for arg in args if arg.startswith('https://')]
 assert len(urls)==1 and os.environ.get('FIXTURE_PUBLIC')
 url=urls[0]
-if url=='https://api.github.com/repos/roomkit-live/roomkit-code/releases/latest':
-    print(json.dumps({'tag_name':'v'+os.environ['FIXTURE_VERSION']})); sys.exit(0)
+if url=='https://github.com/roomkit-live/roomkit-code/releases/latest':
+    assert args[args.index('-w')+1]=='%{redirect_url}'
+    print('https://github.com/roomkit-live/roomkit-code/releases/tag/v'+os.environ['FIXTURE_VERSION']); sys.exit(0)
 assert url.startswith('https://github.com/roomkit-live/roomkit-code/releases/download/')
 assert '--proto-redir' in args and '--max-filesize' in args
 name=url.rsplit('/',1)[1]
@@ -85,7 +86,7 @@ else: shutil.copyfile(source,out)
 import os, pathlib, sys
 args=sys.argv[1:]
 value=lambda flag: args[args.index(flag)+1]
-assert '-V' in args and value('-P')==os.environ['FIXTURE_KEY'], args
+assert '-V' in args and '-H' in args and value('-P')==os.environ['FIXTURE_KEY'], args
 assert value('-m').endswith('.sha256') and value('-x')==value('-m')+'.minisig', args
 assert pathlib.Path(value('-x')).read_text()=='signature fixture\\n'
 sys.exit(1 if os.environ.get('FIXTURE_FORGED') else 0)
@@ -124,15 +125,19 @@ sys.exit(1 if os.environ.get('FIXTURE_FORGED') else 0)
     bad = subprocess.run(['sh', 'install.sh'], env=dict(public_env, FIXTURE_FORGED='1'), capture_output=True)
     assert bad.returncode != 0 and b'Release signature verification failed' in bad.stderr, bad.stderr
     assert public_entry.resolve() == public_first
-    # Without minisign the installer says that the signature was not checked.
-    # A minisign installed on this machine hides that case: the report says so.
+    invalid = subprocess.run(['sh', 'install.sh', version + '\n' + version], env=env, capture_output=True)
+    assert invalid.returncode != 0 and b'Expected a stable version' in invalid.stderr
     minisign.unlink()
-    signatures = 'forged and unchecked signatures'
-    if shutil.which('minisign', path=env['PATH']) is None:
-        unchecked = subprocess.run(['sh', 'install.sh', version], env=dict(env, FIXTURE_UNCHECKED='1'), capture_output=True)
-        assert unchecked.returncode == 0 and b'signature was not checked' in unchecked.stderr, unchecked.stderr
-    else:
-        signatures = 'forged signatures (not an install without minisign: minisign is installed here)'
+    # Make absence deterministic even on a host with minisign installed.
+    for name in ('sh', 'uname', 'grep', 'mktemp', 'rm', 'cut', 'chmod', 'python3', 'sha256sum', 'shasum'):
+        if found := shutil.which(name):
+            (fake / name).symlink_to(found)
+    unchecked_env = dict(env, PATH=str(fake), FIXTURE_UNCHECKED='1')
+    refused = subprocess.run(['sh', 'install.sh', version], env=unchecked_env, capture_output=True)
+    assert refused.returncode != 0 and b'Install minisign' in refused.stderr
+    unchecked = subprocess.run(['sh', 'install.sh', '--allow-unsigned', version], env=unchecked_env, capture_output=True)
+    assert unchecked.returncode == 0 and b'signature was not checked' in unchecked.stderr, unchecked.stderr
+    signatures = 'required signatures and explicit checksum-only installation'
     external = root / 'external'; external.mkdir(); (external/'roomkit-code').write_text('external binary')
     bad = subprocess.run([str(fixture_binary), '--install-dir', str(external)], env=env, capture_output=True)
     assert bad.returncode != 0 and (external/'roomkit-code').read_text() == 'external binary'

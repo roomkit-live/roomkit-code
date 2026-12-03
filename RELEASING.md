@@ -73,8 +73,8 @@ undo application-data migrations.
 
 ## The release key
 
-The draft job signs each checksum file with [minisign](https://jedisct1.github.io/minisign/)
-and checks the signatures against `src/updates/release-key.pub` before it creates
+The draft job validates all four binaries against their checksums, signs each checksum file with [minisign](https://jedisct1.github.io/minisign/)
+and verifies the prehashed signatures against `src/updates/release-key.pub` before it creates
 the draft. Without the key's secrets the job fails: a release is not published
 unsigned.
 
