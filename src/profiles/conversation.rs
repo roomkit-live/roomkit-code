@@ -171,7 +171,9 @@ impl Profiles {
         let Some((mut profile, running)) = state.store.agent(id).zip(running) else {
             return Ok(None);
         };
-        if own(&profile) == *running || !state.runtime.slots.contains_key(id) {
+        if !state.runtime.slots.contains_key(id)
+            || (own(&profile) == *running && !self.mcp_service.has_session_tools(room))
+        {
             return Ok(None);
         }
         state.apply_running(&mut profile, running);

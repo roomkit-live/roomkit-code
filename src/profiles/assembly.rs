@@ -101,7 +101,7 @@ impl Profiles {
             executor_inventory: inventory,
             skills: catalogue.selected(&profile.skills)?,
             skill_roots: catalogue.roots().to_vec(),
-            mcp: self.mcp_service.selected(profile).await?,
+            mcp: self.mcp_service.selected(profile, conversation).await?,
             compact_tools: self.compact_tools,
             intent_required: self.require_tool_intent,
             max_tool_rounds: self.max_tool_rounds,

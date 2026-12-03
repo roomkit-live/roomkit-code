@@ -44,7 +44,7 @@ deny = [
     { crate = "jiff@1", wrappers = ["rmcp"] },
     { crate = "jiff-core@1", wrappers = ["jiff"] },
     { crate = "miniz_oxide@0.8", wrappers = ["png"] },
-    { crate = "nix@0.31", wrappers = ["roomkit-mcp", "zip"] },
+    { crate = "nix@0.31", wrappers = ["roomkit-mcp", "roomkit-acp", "zip"] },
     { crate = "untrusted@0.7", wrappers = ["aws-lc-rs"] },
     { crate = "windows-sys@0.52", wrappers = ["ring"] },
 ]
