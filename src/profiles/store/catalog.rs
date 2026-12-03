@@ -162,18 +162,30 @@ impl ProfileStore {
         } else {
             project.extensions.insert(id.clone(), extension);
         }
-        if new_id {
-            Document::check_size(&global)?;
-            Document::check_size(&project)?;
-            self.claim_global_id(&id)?;
-        }
-        if moving {
-            self.global.save_pair(global, &mut self.project, project)
+        let mut others = if new_id {
+            let others = self.other_projects()?;
+            refuse_shared(&others, &id)?;
+            others
         } else {
-            // Publish this project's tool restrictions before a new shared
-            // definition can become visible to it.
-            self.project.save_pair(project, &mut self.global, global)
+            Vec::new()
+        };
+        let mut changes: Vec<_> = others
+            .iter_mut()
+            .filter(|other| other.value.extensions.contains_key(&id))
+            .map(|other| {
+                let mut value = other.value.clone();
+                value.extensions.remove(&id);
+                (other, value)
+            })
+            .collect();
+        // Clear other projects' old selections before publishing a new global
+        // ID. A move leaves the source copy in place until its destination exists.
+        if moving {
+            changes.extend([(&mut self.global, global), (&mut self.project, project)]);
+        } else {
+            changes.extend([(&mut self.project, project), (&mut self.global, global)]);
         }
+        Document::save_many(changes)
     }
 
     fn with_project_agent(&self, agent: Agent) -> Result<Project, String> {
@@ -234,27 +246,6 @@ impl ProfileStore {
     /// agent with that ID: the form checks it before anything is attached.
     pub(in crate::profiles) fn check_global_id(&self, id: &str) -> Result<(), String> {
         refuse_shared(&self.other_projects()?, id)
-    }
-
-    /// Before `id` becomes a new global agent: check it again under the lease,
-    /// and forget the MCP servers and skills projects kept for an earlier global
-    /// agent of that ID. The paired write replaces this project’s own extension, so a
-    /// failure after it resurrects none. The global file must be as this form
-    /// saw it, or `id` may now be a live global agent whose choices are not stale.
-    fn claim_global_id(&mut self, id: &str) -> Result<(), String> {
-        if !self.global.is_current()? {
-            return Err("Profiles changed in another instance; cancel and reopen the form".into());
-        }
-        let mut others = self.other_projects()?;
-        refuse_shared(&others, id)?;
-        for other in &mut others {
-            if other.value.extensions.contains_key(id) {
-                let mut value = other.value.clone();
-                value.extensions.remove(id);
-                other.save(value)?;
-            }
-        }
-        Ok(())
     }
 
     /// IDs other projects' own agents use, for a new agent's default ID.

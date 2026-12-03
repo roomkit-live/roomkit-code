@@ -485,6 +485,58 @@ async fn a_new_global_agent_never_inherits_an_earlier_ones_choices() {
 }
 
 #[tokio::test]
+async fn a_global_claim_keeps_every_projects_choices_if_any_participant_is_locked() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    let provider = saved_provider_id(&settings);
+    let local = app._storage.database.with_file_name("agents.json");
+    let global = state.path().join("agents.json");
+    let mut project = json_file(&local);
+    project["agents"] = json!({});
+    project["selected"] = Value::Null;
+    project["extensions"] = json!({
+        "shared": {"skills": ["agents/private-review"], "mcp": {"restricted": ["read"]}},
+        "other": {"skills": ["user/keep"], "mcp": {}}
+    });
+    let original = serde_json::to_vec(&project).unwrap();
+    let mut others = Vec::new();
+    for name in ["other-a", "other-b"] {
+        let folder = state.path().join("projects").join(name);
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("agents.json");
+        crate::storage::write_atomic(&path, &original).unwrap();
+        others.push(path);
+    }
+    let own = std::fs::read(&local).unwrap();
+    for path in others.iter().chain([&local, &global]) {
+        let file = crate::storage::private_file(&path.with_extension("lock")).unwrap();
+        let _held = crate::storage::FileLease::exclusive(file).unwrap();
+        let error = submit_agent(&mut app, "add", &shared_agent("shared", &provider))
+            .await
+            .unwrap_err();
+        assert!(error.contains("being edited"), "{error}");
+        assert!(!global.exists());
+        assert_eq!(std::fs::read(&local).unwrap(), own);
+        for other in &others {
+            assert_eq!(std::fs::read(other).unwrap(), original);
+        }
+    }
+    submit_agent(&mut app, "add", &shared_agent("shared", &provider))
+        .await
+        .unwrap();
+    assert!(json_file(&global)["agents"].get("shared").is_some());
+    for other in &others {
+        let extensions = &json_file(other)["extensions"];
+        assert!(extensions.get("shared").is_none());
+        assert_eq!(extensions["other"], project["extensions"]["other"]);
+    }
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_change_to_one_copy_leaves_the_other_file_alone() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

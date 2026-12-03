@@ -4,9 +4,11 @@ use crate::storage::FileLease;
 use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::OpenOptions,
+    fs::{File, OpenOptions},
+    io::{self, Write},
     path::{Path, PathBuf},
 };
+use tempfile::NamedTempFile;
 
 pub(crate) struct Document<T> {
     pub value: T,
@@ -99,10 +101,6 @@ impl<T: Serialize + DeserializeOwned + Default> Document<T> {
         Ok(bytes)
     }
 
-    pub fn check_size(value: &T) -> Result<(), String> {
-        Self::encoded(value).map(drop)
-    }
-
     fn lock_current(&self) -> Result<(FileLease, Option<Vec<u8>>), String> {
         let lock = crate::storage::private_file(&self.path.with_extension("lock"))
             .map_err(|_| "Cannot open settings lock")?;
@@ -122,54 +120,164 @@ impl<T: Serialize + DeserializeOwned + Default> Document<T> {
 
     /// Optimistic revision check under a short cross-process lock.
     pub fn save(&mut self, value: T) -> Result<(), String> {
-        let bytes = Self::encoded(&value)?;
-        let (_lease, _) = self.lock_current()?;
-        crate::storage::write_atomic(&self.path, &bytes)
-            .map_err(|_| "Cannot replace settings atomically")?;
-        self.commit(value, &bytes);
-        Ok(())
+        crate::sync::blocking(|| {
+            let bytes = Self::encoded(&value)?;
+            let (_lease, _) = self.lock_current()?;
+            crate::storage::write_atomic(&self.path, &bytes)
+                .map_err(|_| "Cannot replace settings atomically")?;
+            self.commit(value, &bytes);
+            Ok(())
+        })
     }
 
-    /// Validate and lock both documents before publishing the first. Callers
-    /// choose a recoverable order in case the process exits between renames.
+    fn prepare(&self, value: &T) -> Result<Replacement, String> {
+        let bytes = Self::encoded(value)?;
+        let (lease, previous) = self.lock_current()?;
+        let mut change = Replacement {
+            path: self.path.clone(),
+            revision: Sha256::digest(&bytes).to_vec(),
+            next: None,
+            previous: None,
+            published: false,
+            _lease: lease,
+        };
+        if previous.as_deref() != Some(&bytes) {
+            change.next = Some(change.stage(&bytes, ".settings-next-")?);
+            let backup = format!(".{}.previous-", named(&self.path));
+            change.previous = previous
+                .as_deref()
+                .map(|old| change.stage(old, &backup))
+                .transpose()?;
+        }
+        Ok(change)
+    }
+
+    fn apply(&mut self, value: T, change: Replacement, complete: bool) {
+        if complete || change.published {
+            self.revision = Some(change.revision);
+            self.value = value;
+        }
+    }
+
+    /// All participants are locked and staged before the first rename. Callers
+    /// order them so that a process exit between renames cannot grant privileges.
     pub fn save_pair<U: Serialize + DeserializeOwned + Default>(
         &mut self,
         value: T,
         other: &mut Document<U>,
         other_value: U,
     ) -> Result<(), String> {
-        let bytes = Self::encoded(&value)?;
-        let next = Document::encoded(&other_value)?;
-        let (_first_lock, before) = self.lock_current()?;
-        let (_second_lock, second_before) = other.lock_current()?;
-        let changed = before.as_deref() != Some(bytes.as_slice());
-        if changed {
-            crate::storage::write_atomic(&self.path, &bytes)
-                .map_err(|_| "Cannot replace settings atomically")?;
-        }
-        if second_before.as_deref() != Some(next.as_slice())
-            && crate::storage::write_atomic(&other.path, &next).is_err()
-        {
-            if changed {
-                let restored = match before {
-                    Some(before) => crate::storage::write_atomic(&self.path, &before),
-                    None => std::fs::remove_file(&self.path),
-                };
-                if restored.is_err() {
-                    self.commit(value, &bytes);
-                    return Err(format!(
-                        "Saved {} but could not save {}; retry the change",
-                        named(&self.path),
-                        named(&other.path)
-                    ));
-                }
+        crate::sync::blocking(|| {
+            let mut changes = [self.prepare(&value)?, other.prepare(&other_value)?];
+            let result = publish(&mut changes);
+            let [first, second] = changes;
+            self.apply(value, first, result.is_ok());
+            other.apply(other_value, second, result.is_ok());
+            result
+        })
+    }
+
+    pub fn save_many(documents: Vec<(&mut Self, T)>) -> Result<(), String> {
+        crate::sync::blocking(|| {
+            let mut changes = documents
+                .iter()
+                .map(|(doc, value)| doc.prepare(value))
+                .collect::<Result<Vec<_>, _>>()?;
+            let result = publish(&mut changes);
+            for ((doc, value), change) in documents.into_iter().zip(changes) {
+                doc.apply(value, change, result.is_ok());
             }
-            return Err("Cannot replace settings atomically".into());
+            result
+        })
+    }
+}
+
+/// Both replacements are staged beside the destination. Recovery from a failed
+/// rename needs no additional disk space and holds the original document lock.
+struct Replacement {
+    path: PathBuf,
+    revision: Vec<u8>,
+    next: Option<NamedTempFile>,
+    previous: Option<NamedTempFile>,
+    published: bool,
+    _lease: FileLease,
+}
+
+impl Replacement {
+    fn stage(&self, bytes: &[u8], prefix: &str) -> Result<NamedTempFile, String> {
+        let directory = self.path.parent().ok_or("Missing settings directory")?;
+        let create = || -> io::Result<_> {
+            let mut file = tempfile::Builder::new()
+                .prefix(prefix)
+                .tempfile_in(directory)?;
+            file.write_all(bytes)?;
+            file.as_file().sync_all()?;
+            Ok(file)
+        };
+        create().map_err(|_| format!("Cannot stage settings file {}", named(&self.path)))
+    }
+
+    fn flush_directory(&self) {
+        if let Some(parent) = self.path.parent() {
+            let _ = File::open(parent).and_then(|directory| directory.sync_all());
         }
-        self.commit(value, &bytes);
-        other.commit(other_value, &next);
+    }
+
+    fn publish(&mut self) -> io::Result<()> {
+        if let Some(file) = self.next.take() {
+            file.persist(&self.path)?;
+            self.published = true;
+            self.flush_directory();
+        }
         Ok(())
     }
+
+    fn restore(&mut self) -> io::Result<()> {
+        if self.published {
+            match self.previous.take() {
+                Some(previous) => {
+                    if let Err(failed) = previous.persist(&self.path) {
+                        self.previous = Some(failed.file);
+                        return Err(failed.error);
+                    }
+                }
+                None => std::fs::remove_file(&self.path)?,
+            }
+            self.published = false;
+            self.flush_directory();
+        }
+        Ok(())
+    }
+}
+
+fn publish(changes: &mut [Replacement]) -> Result<(), String> {
+    for index in 0..changes.len() {
+        if changes[index].publish().is_err() {
+            let failed = named(&changes[index].path);
+            rollback(&mut changes[..index], &failed)?;
+            return Err(format!("Cannot replace settings file {failed} atomically"));
+        }
+    }
+    Ok(())
+}
+
+fn rollback(changes: &mut [Replacement], failed: &str) -> Result<(), String> {
+    for change in changes.iter_mut().rev() {
+        // Earlier restrictions must stay in place if the definition they
+        // protect could not itself be rolled back.
+        if change.restore().is_err() {
+            let failed_restore = named(&change.path);
+            for remaining in changes.iter_mut().filter(|change| change.published) {
+                if let Some(previous) = remaining.previous.as_mut() {
+                    previous.disable_cleanup(true);
+                }
+            }
+            return Err(format!(
+                "Could not save {failed} or restore {failed_restore}. Original files are kept beside affected settings as .<name>.previous-*. Repair the files before retrying."
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -214,6 +322,60 @@ mod tests {
         assert!(agents.save_pair(json!(1), &mut project, json!(2)).is_err());
         assert!(!first.exists());
         assert_eq!(project.value, json!({"disabled": true}));
+    }
+
+    #[test]
+    fn a_late_rename_failure_restores_changed_and_new_documents() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut old = Document::<Value>::load(temp.path().join("old.json")).unwrap();
+        let new = Document::<Value>::load(temp.path().join("new.json")).unwrap();
+        let last = Document::<Value>::load(temp.path().join("last.json")).unwrap();
+        old.save(json!({"skills": ["private-review"]})).unwrap();
+        let original = std::fs::read(old.path()).unwrap();
+        let mut changes = [
+            old.prepare(&json!({})).unwrap(),
+            new.prepare(&json!(1)).unwrap(),
+            last.prepare(&json!(2)).unwrap(),
+        ];
+        // The final write has already passed validation, staging and locking.
+        // A directory at its destination makes only its rename fail.
+        std::fs::create_dir(last.path()).unwrap();
+        assert!(publish(&mut changes).is_err());
+        assert_eq!(std::fs::read(old.path()).unwrap(), original);
+        assert!(!new.path().exists());
+        assert!(old.is_current().unwrap());
+    }
+
+    #[test]
+    fn an_unrestorable_definition_keeps_prior_restrictions_and_their_original_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut choices = Document::<Value>::load(temp.path().join("project.json")).unwrap();
+        let mut global = Document::<Value>::load(temp.path().join("agents.json")).unwrap();
+        choices.save(json!({"allowed": ["old"]})).unwrap();
+        global.save(json!({})).unwrap();
+        let mut changes = [
+            choices.prepare(&json!({})).unwrap(),
+            global.prepare(&json!({"new": true})).unwrap(),
+        ];
+        for change in &mut changes {
+            change.publish().unwrap();
+        }
+        // A concurrent filesystem change prevents restoring the global definition.
+        std::fs::remove_file(global.path()).unwrap();
+        std::fs::create_dir(global.path()).unwrap();
+        let saved = changes[0].previous.as_ref().unwrap().path().to_owned();
+        assert!(rollback(&mut changes, "current.json").is_err());
+        drop(changes);
+        assert_eq!(
+            Document::<Value>::load(choices.path().to_owned())
+                .unwrap()
+                .value,
+            json!({})
+        );
+        assert_eq!(
+            Document::<Value>::load(saved).unwrap().value,
+            json!({"allowed": ["old"]})
+        );
     }
 
     #[cfg(unix)]
