@@ -319,6 +319,29 @@ async fn a_completed_provider_listing_preserves_the_next_agent_form() {
 }
 
 #[tokio::test]
+async fn a_late_provider_listing_cannot_replace_the_newer_agents_menu() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let server = Held::start().await;
+    let settings = settings(root.path(), state.path(), &server.url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let held = Arc::clone(&server.gate).lock_owned().await;
+    let changes = [("id", "second"), ("url", server.url.as_str())];
+    let listing = submit_profile(&app, "providers", "add", &changes);
+    let navigate = async {
+        server.arrived.notified().await;
+        let form = invoke(&app, "agents", "edit:code").await;
+        assert_eq!(opened(&form)["id"], "code");
+        let menu = invoke(&app, "agents", "").await;
+        assert_eq!(offered(&menu).0, "agents");
+        drop(held);
+    };
+    let (listed, ()) = tokio::join!(listing, navigate);
+    assert!(matches!(listed.unwrap(), CommandResult::Events(events) if events.is_empty()));
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_listing_waiting_on_its_server_holds_up_no_other_profile_command() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

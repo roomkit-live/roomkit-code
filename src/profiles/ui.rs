@@ -415,19 +415,19 @@ impl Profiles {
         Ok(CommandResult::Switch(Box::new(next)))
     }
 
-    /// Deliver a slow lookup unless another form is now on screen. The
-    /// underlying edit, if any, already succeeded before the lookup began.
+    /// A slow lookup may update the screen while its originating view
+    /// still owns the token. A connection edit has already reached disk.
     async fn finish_form_result(&self, form: &str, result: CommandResult) -> CommandResult {
         let mut state = self.state.lock().await;
-        state.pending.take_if(|pending| match pending {
+        let owner = state.pending.take_if(|pending| match pending {
             PendingUi::Profile(p) => p.form.id == form,
             PendingUi::ProviderModels(id) => id == form,
             _ => false,
         });
-        if state.pending.is_some() {
-            CommandResult::Events(Vec::new())
-        } else {
+        if owner.is_some() {
             result
+        } else {
+            CommandResult::Events(Vec::new())
         }
     }
 
