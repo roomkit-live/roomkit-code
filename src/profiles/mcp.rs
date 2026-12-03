@@ -232,46 +232,46 @@ impl Profiles {
     }
 }
 
-pub(super) async fn sidebar(
-    state: &State,
-    current: &SessionConfig,
-    runtime: &Service,
-) -> roomkit_tui::protocol::SidebarSection {
-    use roomkit_tui::protocol::{SidebarContent, SidebarEntry, SidebarSection, SidebarTone};
-    let connections = runtime.connections.lock().await;
-    let agent = state.store.agent(current.agent.as_str());
-    let mut entries = Vec::new();
-    for id in state.store.servers().servers.keys() {
-        let connection = connections.get(id);
-        let live = connection
-            .and_then(|c| c.server.as_ref())
-            .filter(|s| s.connected());
-        let names = agent
-            .as_ref()
-            .and_then(|a| a.mcp.get(id))
-            .map_or(&[][..], Vec::as_slice);
-        let available = live.and_then(|s| s.get_tools().ok()).unwrap_or_default();
-        let enabled = names
-            .iter()
-            .filter(|name| available.iter().any(|tool| &tool.name == *name))
-            .count();
-        entries.push(
-            SidebarEntry::new(format!("{} {id}", if live.is_some() { "●" } else { "○" }))
-                .with_detail(format!(
-                    "{} · {enabled} active tools",
-                    connection.map_or("Disconnected", |c| c.status())
-                ))
-                .with_tone(if live.is_some() {
-                    SidebarTone::Success
-                } else {
-                    SidebarTone::Warning
-                })
-                .with_action(super::sidebar::action("mcp", Action::Show(id).to_string())),
-        );
+impl Service {
+    pub(super) async fn sidebar(
+        &self,
+        servers: &[String],
+        agent: Option<&Agent>,
+    ) -> roomkit_tui::protocol::SidebarSection {
+        use roomkit_tui::protocol::{SidebarContent, SidebarEntry, SidebarSection, SidebarTone};
+        let connections = self.connections.lock().await;
+        let mut entries = Vec::new();
+        for id in servers {
+            let connection = connections.get(id);
+            let live = connection
+                .and_then(|c| c.server.as_ref())
+                .filter(|s| s.connected());
+            let names = agent
+                .and_then(|a| a.mcp.get(id))
+                .map_or(&[][..], Vec::as_slice);
+            let available = live.and_then(|s| s.get_tools().ok()).unwrap_or_default();
+            let enabled = names
+                .iter()
+                .filter(|name| available.iter().any(|tool| &tool.name == *name))
+                .count();
+            entries.push(
+                SidebarEntry::new(format!("{} {id}", if live.is_some() { "●" } else { "○" }))
+                    .with_detail(format!(
+                        "{} · {enabled} active tools",
+                        connection.map_or("Disconnected", |c| c.status())
+                    ))
+                    .with_tone(if live.is_some() {
+                        SidebarTone::Success
+                    } else {
+                        SidebarTone::Warning
+                    })
+                    .with_action(super::sidebar::action("mcp", Action::Show(id).to_string())),
+            );
+        }
+        if entries.is_empty() {
+            entries.push(SidebarEntry::new("No servers configured").with_tone(SidebarTone::Muted));
+        }
+        SidebarSection::new("MCP servers", SidebarContent::Entries { entries })
+            .with_action(super::sidebar::action("mcp", ""))
     }
-    if entries.is_empty() {
-        entries.push(SidebarEntry::new("No servers configured").with_tone(SidebarTone::Muted));
-    }
-    SidebarSection::new("MCP servers", SidebarContent::Entries { entries })
-        .with_action(super::sidebar::action("mcp", ""))
 }

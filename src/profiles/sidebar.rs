@@ -97,18 +97,19 @@ impl Profiles {
             .map(|inventory| &inventory.composition);
         let agent = state.store.agent(current.agent.as_str());
         let mut agent_entries = Vec::new();
-        if let Some(profile) = agent {
-            let label = state.store.provider_label(&profile);
+        if let Some(profile) = &agent {
+            let label = state.store.provider_label(profile);
             agent_entries.push(
                 SidebarEntry::new(label.chars().take(64).collect::<String>())
                     .with_tone(SidebarTone::Muted)
                     .with_action(action("providers", "")),
             );
         }
-        let mcp = mcp::sidebar(&state, current, &self.mcp_service).await;
-        let configured = !state.store.servers().servers.is_empty();
+        let servers: Vec<String> = state.store.servers().servers.keys().cloned().collect();
+        let configured = !servers.is_empty();
         let breakdown = context(composition, instructions);
         drop(state);
+        let mcp = self.mcp_service.sidebar(&servers, agent.as_ref()).await;
         (
             SidebarSpec::new(
                 "Session",
