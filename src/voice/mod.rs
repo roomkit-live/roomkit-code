@@ -1,6 +1,7 @@
 //! The optional terminal voice endpoint shares the existing view's command queue.
 //! The keyboard and microphone therefore steer the same run and permission gate.
 mod audio;
+mod failure;
 mod output;
 mod provider;
 #[cfg(test)]
@@ -204,9 +205,35 @@ impl Bridge {
         self.recording.clear();
         self.voice_label.clear();
     }
-    async fn request(&mut self, request: Request) {
+    async fn request(&mut self, mut request: Request) {
         if request.conversation.as_str() == self.room {
             let result = match &request.command {
+                Command::Invoke { name, arguments }
+                    if name == "voice" && arguments.starts_with("settings:") =>
+                {
+                    let next = crate::sync::blocking(|| {
+                        self.editor
+                            .as_mut()
+                            .ok_or("Reopen /voice settings")?
+                            .choose(&self.state_dir, arguments)
+                    });
+                    match next {
+                        Ok(Some(event)) => {
+                            self.emit(event);
+                            Ok(())
+                        }
+                        Ok(None) => {
+                            self.editor = None;
+                            request.command = Command::Invoke {
+                                name: "providers".into(),
+                                arguments: String::new(),
+                            };
+                            self.commands.push_back(request);
+                            return;
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
                 Command::Invoke { name, arguments } if name == "voice" => {
                     self.control(arguments.trim()).await
                 }
@@ -237,19 +264,16 @@ impl Bridge {
             .editor
             .as_mut()
             .ok_or("Reopen /voice settings before saving")?;
-        editor.save(&self.state_dir, form, values)?;
-        self.editor = None;
-        self.notice("Voice settings saved for your next call");
+        let event = editor.submit(&self.state_dir, form, values)?;
+        self.emit(event);
         Ok(())
     }
     async fn control(&mut self, arg: &str) -> crate::Result<()> {
         match (arg, self.call.is_some()) {
             ("settings" | "config", _) => {
-                let editor = crate::sync::blocking(|| settings::Editor::open(&self.state_dir))?;
-                self.emit(Event::Form {
-                    conversation: self.room.clone().into(),
-                    form: editor.form.clone(),
-                });
+                let mut editor =
+                    crate::sync::blocking(|| settings::Editor::open(&self.state_dir, &self.room))?;
+                self.emit(editor.home());
                 self.editor = Some(editor);
             }
             ("dismiss-settings", _) => {

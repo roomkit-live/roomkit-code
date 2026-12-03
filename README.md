@@ -122,11 +122,15 @@ Run the voice build from the checkout. On Debian and Ubuntu, install
 make voice
 ```
 
-Open `/voice settings` to select a connection saved in `/providers`, a realtime
-agent model, a speaking voice, a microphone and a playback device. Use Tab to
-move, the arrow keys to choose, and Ctrl+S to save. Settings apply to the next
-call and are shared across projects on this machine. Each device can follow
-the system default.
+Open `/voice settings` → **Voice agents**. Choose **+ Add voice agent**, pick a
+connection from `/providers`, then a realtime model and a speaking voice. Name
+the profile and press Ctrl+S to save and select it. Open an existing profile to
+edit it or select it for the next call. The previous voice configuration
+appears as the initial GPT-Live profile.
+
+Choose **Microphone** and **Speaker or headphones** in the main voice settings
+menu. Each can follow the system default. Devices apply across voice agents
+and projects on this machine.
 
 The first adapter is OpenAI GPT-Live. Choose a stored API key or an environment
 reference in `/providers`. Automatic selection uses the sole OpenAI API

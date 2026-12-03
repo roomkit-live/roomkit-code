@@ -1,5 +1,5 @@
 //! Speech adapters and their offline catalogs. Connections and credentials belong to /providers.
-use super::settings::Preferences;
+use super::settings::VoiceAgent;
 use crate::profiles::model::{Authentication, Provider};
 use crate::providers::ProviderKind;
 use gpt_live::live::{OpenAILiveProvider, OpenAiLiveConfig};
@@ -66,7 +66,7 @@ impl Adapter {
 
     pub(super) fn build(
         self,
-        saved: &Preferences,
+        saved: &VoiceAgent,
         connection: Option<&Provider>,
     ) -> crate::Result<Arc<dyn RealtimeVoiceProvider>> {
         match self {
@@ -101,7 +101,7 @@ impl Adapter {
                     let key = std::env::var("OPENAI_API_KEY")
                         .ok()
                         .filter(|k| !k.trim().is_empty())
-                        .ok_or("Choose a connection in /voice settings. Add an OpenAI API connection in /providers if needed.")?;
+                        .ok_or("No OpenAI API key for voice. Add an API connection for https://api.openai.com/v1 in /providers, then choose it in /voice settings.")?;
                     OpenAiLiveConfig::integrator(key)
                 };
                 config.model.clone_from(&saved.model);
@@ -112,7 +112,7 @@ impl Adapter {
 }
 
 pub(super) fn resolve<'a>(
-    saved: &Preferences,
+    saved: &VoiceAgent,
     connections: &'a Connections,
 ) -> crate::Result<(Adapter, Option<&'a Provider>)> {
     if let Some(id) = &saved.connection {

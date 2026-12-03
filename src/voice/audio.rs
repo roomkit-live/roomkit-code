@@ -2,7 +2,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::{provider, settings::Preferences};
+use super::{provider, settings::Settings};
 use roomkit_providers_local_audio::LocalAudioBackend;
 use roomkit_realtime::{
     RealtimeVoiceChannel, RealtimeVoiceChannelOptions, RealtimeVoiceProvider, ReasoningBackend,
@@ -255,17 +255,18 @@ impl Call {
         room: &str,
         history: Vec<serde_json::Value>,
     ) -> Result<Self> {
-        let saved = Preferences::load(dir)?.value;
+        let saved = Settings::load(dir)?.value;
         let connections = crate::profiles::voice_connections(dir)?;
-        let (adapter, connection) = provider::resolve(&saved, &connections)?;
-        saved.validate(adapter)?;
-        let provider = adapter.build(&saved, connection)?;
+        let agent = saved.active()?;
+        let (adapter, connection) = provider::resolve(agent, &connections)?;
+        agent.validate(adapter)?;
+        let provider = adapter.build(agent, connection)?;
         let audio = Arc::new(LocalAudioBackend::new(saved.audio())?);
         Self::open(
             room,
             history,
             adapter,
-            saved.voice,
+            agent.voice.clone(),
             provider,
             audio.clone(),
             |output| {
@@ -301,8 +302,7 @@ impl Call {
         dialogue.subscribe(&*provider, events_tx.clone(), preview_tx, output.clone());
         let stop = CancellationToken::new();
         let failed = stop.child_token();
-        let failure = failed.clone();
-        provider.on_error(Arc::new(move |_, _, _| failure.cancel()));
+        let reason = super::failure::observe(provider.as_ref(), failed.clone());
         let channel = RealtimeVoiceChannel::new(
             ChannelId::new(adapter.id())?,
             provider.clone(),
@@ -331,35 +331,38 @@ impl Call {
             );
             let call = tokio::select! {
                 biased;
-                () = failed.cancelled() => None,
-                s = channel.start_session(room, person, Arc::new(()), opts) => s.ok(),
+                () = failed.cancelled() => Err("Voice disconnected".to_owned()),
+                s = channel.start_session(room, person, Arc::new(()), opts) =>
+                    s.map_err(|e| super::failure::describe("", &e.to_string())),
             };
-            let message = if let Some(session) = call {
-                let _ = events_tx.send(Heard::Listening).await;
-                let mut tick = tokio::time::interval(Duration::from_millis(200));
-                loop {
-                    tokio::select! {
-                        biased;
-                        () = failed.cancelled() => break,
-                        _ = tick.tick() => if session.state() == VoiceSessionState::Ended { break; },
-                        text = updates.recv() => {
-                            let Some(text) = text else { break };
-                            let options = roomkit_realtime::InjectTextOptions {role: "user".into(), silent: true};
-                            tokio::select! {
-                                () = failed.cancelled() => break,
-                                _ = provider.inject_text(&session, &text, &options) => {},
+            let message = match call {
+                Ok(session) => {
+                    let _ = events_tx.send(Heard::Listening).await;
+                    let mut tick = tokio::time::interval(Duration::from_millis(200));
+                    loop {
+                        tokio::select! {
+                            biased;
+                            () = failed.cancelled() => break,
+                            _ = tick.tick() => if session.state() == VoiceSessionState::Ended { break; },
+                            text = updates.recv() => {
+                                let Some(text) = text else { break };
+                                let options = roomkit_realtime::InjectTextOptions {role: "user".into(), silent: true};
+                                tokio::select! {
+                                    () = failed.cancelled() => break,
+                                    _ = provider.inject_text(&session, &text, &options) => {},
+                                }
                             }
                         }
                     }
+                    channel.end_session(&session).await;
+                    "Voice disconnected".to_owned()
                 }
-                channel.end_session(&session).await;
-                "Voice disconnected"
-            } else {
-                "Could not open voice. Check the connection and audio devices in /voice settings and microphone permissions."
+                Err(reason) => reason,
             };
             channel.close().await;
             if !cancel.is_cancelled() {
-                let _ = events_tx.send(Heard::Ended(message.into())).await;
+                let message = reason.borrow().clone().unwrap_or(message);
+                let _ = events_tx.send(Heard::Ended(message)).await;
             }
         });
         Ok(Self {
@@ -414,7 +417,7 @@ mod tests {
 
     #[test]
     fn local_calls_cancel_echo_and_keep_the_microphone_open() -> Result<()> {
-        let options = Preferences::default().audio();
+        let options = Settings::default().audio();
         assert!(!options.mute_mic_during_playback);
         assert!(LocalAudioBackend::new(options)?.feeds_aec_reference());
         Ok(())
