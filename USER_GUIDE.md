@@ -205,8 +205,10 @@ uses reverse video to keep the area visible.
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
 scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
-adds a line break. The waveform button sits at the far right of the toolbar below
-the reply field. Click it or press **Ctrl+G** to start a call. The small waveform moves while
+adds a line break. Below the reply field, the mode, agent, model and effort
+controls sit on the left and voice controls on the right. A centered reminder
+moves below the controls in narrow windows. Click the waveform or press
+**Ctrl+G** to start a call. The waveform moves while
 you or your voice agent speak and stays still when listening or when the system
 requests reduced motion. The chevron to its left opens voice settings.
 

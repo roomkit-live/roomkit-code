@@ -324,7 +324,6 @@ impl Bridge {
                     conversation: self.room.clone().into(),
                     status: self.original_status.clone(),
                 });
-                self.notice("Voice off");
             }
             ("" | "start" | "toggle", false) => {
                 let call = (self.open)(
@@ -336,7 +335,7 @@ impl Bridge {
                 self.call = Some(call);
                 self.status("Mic · connecting");
             }
-            ("" | "start", true) => self.notice("Voice is active · /voice stop to hang up"),
+            ("" | "start", true) => {}
             _ => return Err("Use /voice, /voice settings, /voice stop or /voice toggle".into()),
         }
         Ok(())

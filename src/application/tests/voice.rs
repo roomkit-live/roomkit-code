@@ -297,9 +297,21 @@ async fn hang_up(
     argument: &str,
 ) {
     command(client, 4, "main", control(argument));
-    while !matches!(event(client).await, Event::Reply {request, error:None} if request == RequestId::new(4))
-    {
+    let mut cleared = false;
+    loop {
+        match event(client).await {
+            Event::BackgroundChanged { status, .. } => {
+                cleared = status.is_none_or(|s| s.command != "voice")
+            }
+            Event::Notice { text, .. } => assert_ne!(text, "Voice off"),
+            Event::Reply {
+                request,
+                error: None,
+            } if request == RequestId::new(4) => break,
+            _ => {}
+        }
     }
+    assert!(cleared);
     assert_eq!(session.state(), roomkit::voice::VoiceSessionState::Ended);
 }
 
