@@ -111,6 +111,9 @@ def call(name, arguments):
 
 
 def option(args, name):
+    for arg in args:
+        if arg.startswith(name + "="):
+            return arg.split("=", 1)[1]
     return args[args.index(name) + 1]
 
 
@@ -202,6 +205,7 @@ try:
         fake = root / "fake-herdr"
         fake.write_text(f'''#!{sys.executable}
 import json, os, pathlib, sys, time
+assert "ROOMKIT_FIXTURE_CREDENTIAL" not in os.environ
 with open({str(log)!r}, "a") as log:
     log.write(json.dumps({{"args": sys.argv[1:], "socket": os.environ.get("HERDR_SOCKET_PATH"), "at": time.time_ns() // 1_000_000}}) + "\\n")
 print("HERDR PRIVATE OUTPUT", file=sys.stderr)
@@ -211,7 +215,7 @@ if mode == "fail": sys.exit(1)
 ''')
         fake.chmod(0o700)
         env = model_fixture_env()
-        env.update({"HERDR_ENV": "1", "HERDR_BIN_PATH": str(fake), "HERDR_SOCKET_PATH": str(root / "herdr.sock"),
+        env.update({"ROOMKIT_FIXTURE_CREDENTIAL": "test-only", "HERDR_ENV": "1", "HERDR_BIN_PATH": str(fake), "HERDR_SOCKET_PATH": str(root / "herdr.sock"),
                     "HERDR_PANE_ID": "w1:p1", "XDG_DATA_HOME": str(root / "data"), "HOME": str(root / "home"),
                     "TERM": "xterm-256color", "NO_COLOR": "1", "PATH": str(binary.parent) + os.pathsep + env.get("PATH", "")})
         config = root / "appearance.toml"

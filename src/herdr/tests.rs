@@ -57,6 +57,19 @@ fn activation_requires_every_herdr_value_and_user_storage() {
         });
         assert_eq!(found.is_some(), missing.is_none());
     }
+    assert!(
+        Endpoint::from_environment(Some("/tmp/user".into()), |key| {
+            if key == "HERDR_BIN_PATH" {
+                Some("herdr".into())
+            } else {
+                values
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .map(|(_, value)| value.into())
+            }
+        })
+        .is_none()
+    );
     assert!(Endpoint::from_environment(None, |_| Some("1".into())).is_none());
     assert!(Endpoint::from_environment(Some("/tmp/user".into()), |_| Some("0".into())).is_none());
 }
@@ -121,9 +134,11 @@ fn the_background_labels_the_waiting_states_and_none_clears_them() {
     for label in ["idle=idle · 2 processes", "done=done · 2 processes"] {
         assert!(args.windows(2).any(|pair| pair == ["--state-label", label]));
     }
+    assert!(args.iter().any(|arg| arg == "--title=Fixture title"));
     assert!(
-        args.windows(2)
-            .any(|pair| pair == ["--title", "Fixture title"])
+        metadata_args(Some("-draft"), None)
+            .iter()
+            .any(|arg| arg == "--title=-draft")
     );
     let mut sent = Sent::default();
     for action in [Action::State, Action::Metadata] {

@@ -36,7 +36,7 @@ impl Endpoint {
         let binary = PathBuf::from(env("HERDR_BIN_PATH")?);
         let socket = env("HERDR_SOCKET_PATH")?;
         let pane = env("HERDR_PANE_ID")?.into_string().ok()?;
-        if binary.as_os_str().is_empty()
+        if !binary.is_absolute()
             || socket.is_empty()
             || pane.is_empty()
             || pane.len() > 256
@@ -333,7 +333,7 @@ impl Action {
                 if matches!(self, Self::State) {
                     args.extend(["--state".into(), report.state.value().into()]);
                 }
-                args.extend(["--agent-session-id".into(), report.session.id.clone()]);
+                args.push(format!("--agent-session-id={}", report.session.id));
                 if let Some(resume) = &report.session.resume {
                     args.push("--".into());
                     args.extend(resume.clone());
@@ -366,7 +366,7 @@ fn metadata_args(title: Option<&str>, background: Option<&str>) -> Vec<String> {
     .map(String::from)
     .to_vec();
     match title {
-        Some(title) if !title.is_empty() => args.extend(["--title".into(), title.into()]),
+        Some(title) if !title.is_empty() => args.push(format!("--title={title}")),
         _ => args.push("--clear-title".into()),
     }
     match background {
@@ -406,6 +406,7 @@ async fn call(
     }
     let mut child = Command::new(&endpoint.binary)
         .args(args)
+        .env_clear()
         .env("HERDR_SOCKET_PATH", &endpoint.socket)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

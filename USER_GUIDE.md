@@ -531,7 +531,9 @@ Herdr's own integration has the next section.
 ## Herdr
 
 In a Herdr pane, RoomKit Code tells Herdr what it is doing, the title of the
-conversation and the command that reopens it. `--no-herdr` or
+conversation and the command that reopens it. The reporter uses the absolute
+`HERDR_BIN_PATH` provided by Herdr and passes only `HERDR_SOCKET_PATH` to that process.
+`--no-herdr` or
 `[integrations] herdr = false` turns it off.
 
 ### What Herdr shows
