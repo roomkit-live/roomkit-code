@@ -38,7 +38,7 @@ use crate::{
     storage::Storage,
 };
 #[cfg(test)]
-pub(crate) use discovery::SUBSCRIPTION_SERVER;
+pub(crate) use discovery::FIXED_ENDPOINT_SERVER;
 pub(crate) use mcp::McpTools;
 use model::{Agent, Authentication, Provider, TOOLS};
 use pending::PendingUi;

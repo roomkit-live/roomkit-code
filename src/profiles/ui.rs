@@ -238,8 +238,11 @@ impl Profiles {
             Action::Model(id) => self.model(kit, state, current, id).await,
             Action::Providers => Ok(provider_choices(&state.store, &current)),
             Action::OpenProvider(id) => Ok(provider_menu(&current, id, &provider(&state, id)?)),
+            Action::AddOpenAi => openai_provider_form(&mut state, &current, Target::Provider(None)),
             #[cfg(feature = "voice")]
-            Action::AddVoiceProvider(menu) => voice_provider_form(&mut state, &current, menu),
+            Action::AddVoiceProvider(menu) => {
+                openai_provider_form(&mut state, &current, Target::VoiceProvider(menu))
+            }
             Action::AddProvider => connection_form(&mut state, &current, None),
             Action::EditProvider(id) => connection_form(&mut state, &current, Some(id)),
             Action::AddSubscription(id) => subscription_form(&mut state, &current, id),

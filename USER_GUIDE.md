@@ -28,6 +28,11 @@ cargo run --locked -- /path/to/project
 You can also launch without a URL/model and configure everything using
 **/providers**, then **/agents**. Messages are disabled until an agent is ready.
 
+For the official OpenAI API, choose **/providers → + Add OpenAI API**, paste
+the project API key and press **Ctrl+S**. This connection uses
+`https://api.openai.com/v1`. To use a custom server, choose **+ Add provider**
+and select **OpenAI-compatible**.
+
 For Anthropic, choose **Anthropic** as the provider type in **/providers**,
 then select a model in **/agents**. An empty API base uses
 `https://api.anthropic.com`; a custom Messages gateway uses its API root without

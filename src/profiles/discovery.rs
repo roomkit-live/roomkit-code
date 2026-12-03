@@ -11,7 +11,7 @@ pub(super) async fn discover(
 ) -> Result<Vec<(String, Option<u64>)>, String> {
     provider.validate()?;
     match provider.kind {
-        ProviderKind::OpenAi => openai(provider).await,
+        ProviderKind::OpenAi | ProviderKind::OpenAiApi => openai(provider).await,
         ProviderKind::Gemini => {
             native("Gemini", provider.gemini(accounts, "discovery", None)?).await
         }
@@ -103,20 +103,20 @@ fn test_server(_: &Provider) -> Option<Result<String, String>> {
 
 #[cfg(test)]
 tokio::task_local! {
-    /// The mock server a test lists a subscription's models from, a
-    /// subscription's own URL being fixed.
-    pub(crate) static SUBSCRIPTION_SERVER: String;
+    /// The loopback catalogue a test supplies for a fixed service endpoint.
+    pub(crate) static FIXED_ENDPOINT_SERVER: String;
 }
 
-/// A subscription's models are never listed from its real service in a
-/// test, which names its mock server instead.
+/// Tests supply a loopback server when a connection has a fixed API root.
 #[cfg(test)]
 fn test_server(provider: &Provider) -> Option<Result<String, String>> {
-    provider.subscription()?;
+    if provider.kind != ProviderKind::OpenAiApi && provider.subscription().is_none() {
+        return None;
+    }
     Some(
-        SUBSCRIPTION_SERVER
+        FIXED_ENDPOINT_SERVER
             .try_with(Clone::clone)
-            .map_err(|_| "Tests list a subscription's models from their mock server".into()),
+            .map_err(|_| "Tests must supply a mock catalogue for this connection".into()),
     )
 }
 

@@ -22,7 +22,7 @@ fn connection(id: &str, kind: ProviderKind, base: &str) -> Provider {
 fn voice_requires_an_explicit_compatible_connection_and_never_falls_back() -> crate::Result<()> {
     let official = connection(
         "official",
-        ProviderKind::OpenAi,
+        ProviderKind::OpenAiApi,
         "https://api.openai.com/v1",
     );
     let proxy = connection("proxy", ProviderKind::OpenAi, "https://proxy.example/v1");

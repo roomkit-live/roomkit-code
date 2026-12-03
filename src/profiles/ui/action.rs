@@ -29,6 +29,7 @@ pub(in crate::profiles) enum Action<'a> {
     Providers,
     OpenProvider(&'a str),
     AddProvider,
+    AddOpenAi,
     #[cfg(feature = "voice")]
     AddVoiceProvider(uuid::Uuid),
     EditProvider(&'a str),
@@ -92,6 +93,7 @@ impl<'a> Action<'a> {
                 uuid::Uuid::parse_str(model).map_err(|_| "Reopen /voice settings")?,
             ),
             ("providers", "add") => Self::AddProvider,
+            ("providers", "add-openai") => Self::AddOpenAi,
             ("providers", "edit") => Self::EditProvider(id),
             ("providers", "subscription") => Self::AddSubscription(id),
             ("providers", "test") => Self::TestProvider(id),
@@ -129,6 +131,7 @@ impl<'a> Action<'a> {
             | Self::Providers
             | Self::OpenProvider(_)
             | Self::AddProvider
+            | Self::AddOpenAi
             | Self::EditProvider(_)
             | Self::AddSubscription(_)
             | Self::TestProvider(_)
@@ -158,6 +161,7 @@ impl Action<'_> {
             | Self::Providers
             | Self::OpenProvider(_)
             | Self::AddProvider
+            | Self::AddOpenAi
             | Self::EditProvider(_)
             | Self::AddSubscription(_)
             | Self::TestProvider(_)
@@ -188,6 +192,7 @@ impl fmt::Display for Action<'_> {
             #[cfg(feature = "voice")]
             Self::AddVoiceProvider(menu) => write!(f, "add-voice:settings:{menu}"),
             Self::AddProvider | Self::AddAgent => f.write_str("add"),
+            Self::AddOpenAi => f.write_str("add-openai"),
             Self::EditProvider(id) | Self::EditAgent(id) => write!(f, "edit:{id}"),
             Self::AddSubscription(id) => write!(f, "subscription:{id}"),
             Self::TestProvider(id) => write!(f, "test:{id}"),
@@ -239,6 +244,7 @@ mod tests {
             Action::Providers,
             Action::OpenProvider("local"),
             Action::AddProvider,
+            Action::AddOpenAi,
             #[cfg(feature = "voice")]
             Action::AddVoiceProvider(uuid::Uuid::nil()),
             Action::EditProvider("local"),

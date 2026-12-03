@@ -37,7 +37,7 @@ impl Adapter {
         if p.subscription.is_some() {
             return Err("This coding subscription does not provide a GPT-Live API connection.");
         }
-        if p.kind != ProviderKind::OpenAi {
+        if !matches!(p.kind, ProviderKind::OpenAi | ProviderKind::OpenAiApi) {
             return Err("This connection has no supported realtime voice adapter.");
         }
         match p.authentication {

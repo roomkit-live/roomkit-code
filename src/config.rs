@@ -70,7 +70,7 @@ impl Settings {
         use crate::providers::ProviderKind;
         let variables: &[&str] = match self.provider {
             ProviderKind::LlamaCpp => return Authentication::None,
-            ProviderKind::OpenAi => &["ROOMKIT_API_KEY"],
+            ProviderKind::OpenAi | ProviderKind::OpenAiApi => &["ROOMKIT_API_KEY"],
             ProviderKind::Anthropic => &["ROOMKIT_API_KEY", "ANTHROPIC_API_KEY"],
             ProviderKind::Gemini => &["ROOMKIT_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"],
             ProviderKind::OpenRouter => &["ROOMKIT_API_KEY", "OPENROUTER_API_KEY"],

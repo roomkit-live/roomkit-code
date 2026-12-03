@@ -38,9 +38,11 @@ impl Profiles {
                 .local_models
                 .provider(profile, provider, &self.workspace, self.diagnostics.clone())
                 .map(CodeProvider::Local),
-            ProviderKind::OpenAi => OpenAiAiProvider::new(self.openai_config(profile, provider)?)
-                .map(CodeProvider::OpenAi)
-                .map_err(|_| "Cannot initialize the OpenAI connection".into()),
+            ProviderKind::OpenAi | ProviderKind::OpenAiApi => {
+                OpenAiAiProvider::new(self.openai_config(profile, provider)?)
+                    .map(CodeProvider::OpenAi)
+                    .map_err(|_| "Cannot initialize the OpenAI connection".into())
+            }
             ProviderKind::Gemini => provider
                 .gemini(&self.accounts, &profile.model, profile.max_output_tokens)
                 .map(|p| CodeProvider::Gemini {

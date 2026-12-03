@@ -341,6 +341,7 @@ impl Provider {
             && matches!(self.authentication, Authentication::None)
         {
             match self.kind {
+                ProviderKind::OpenAiApi => return Err("Choose a stored OpenAI API key or a named environment variable".into()),
                 ProviderKind::Gemini => return Err("Choose a stored Gemini API key or an environment variable such as GEMINI_API_KEY".into()),
                 ProviderKind::OpenRouter => return Err("Choose a stored OpenRouter API key or an environment variable such as OPENROUTER_API_KEY".into()),
                 _ => {}

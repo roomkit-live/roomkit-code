@@ -112,6 +112,7 @@ fn provider_report(callback_code: &str, detail: &str) -> String {
         | "permission_denied"
         | "insufficient_permissions"
         | "insufficient_quota"
+        | "credit_balance_exhausted"
         | "billing_not_active"
         | "rate_limit_exceeded"
         | "session_expired"
@@ -155,6 +156,8 @@ fn provider_reason(code: &str, message: &str) -> &'static str {
         || message.contains("incorrect api key")
     {
         "The voice provider rejected the API key. Check the selected connection in /providers."
+    } else if code == "credit_balance_exhausted" {
+        "This API organization is out of credits. Add credits in its billing settings or choose a funded connection in /voice settings."
     } else if matches!(code, "insufficient_quota" | "rate_limit_exceeded")
         || message.contains("insufficient_quota")
         || message.contains("rate_limit_exceeded")
@@ -181,14 +184,15 @@ fn provider_reason(code: &str, message: &str) -> &'static str {
         || message.contains("(param: voice)")
     {
         "The provider rejected the voice selection. Choose another speaking voice in /voice settings."
-    } else if code == "session_expired" {
-        "The voice session expired. Start a new call."
-    } else if code == "server_error" {
-        "The realtime service reported an internal error. Try connecting again."
-    } else if code == "connection_closed" {
-        "The realtime provider closed the connection."
     } else {
-        "The realtime service returned an error for this configuration."
+        match code {
+            "session_expired" => "The voice session expired. Start a new call.",
+            "server_error" => {
+                "The realtime service reported an internal error. Try connecting again."
+            }
+            "connection_closed" => "The realtime provider closed the connection.",
+            _ => "The realtime service returned an error for this configuration.",
+        }
     }
 }
 
@@ -221,6 +225,11 @@ mod tests {
             ("rate_limit_exceeded", "private-token", "quota"),
             (
                 "",
+                "GPT-Live session failed to start: credit_balance_exhausted: You have no credits remaining.",
+                "out of credits",
+            ),
+            (
+                "",
                 "audio device Name(private-token) was not found",
                 "audio device",
             ),
@@ -249,6 +258,9 @@ mod tests {
             "GPT-Live session failed to start: bad_model: unknown model",
         );
         assert!(error.contains("model is unavailable") && error.contains("[bad_model]"));
+        let billing = describe("credit_balance_exhausted", "private-token");
+        assert!(billing.contains("billing") && billing.contains("[credit_balance_exhausted]"));
+        assert!(!billing.contains("private-token"));
         let unknown = describe("private-token", "arbitrary content (param: private-token)");
         assert!(!unknown.contains("private-token") && !unknown.contains("arbitrary content"));
     }

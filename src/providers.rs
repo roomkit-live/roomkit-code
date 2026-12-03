@@ -19,6 +19,9 @@ pub(crate) enum ProviderKind {
     #[default]
     #[value(name = "openai")]
     OpenAi,
+    #[serde(rename = "openai-api")]
+    #[value(name = "openai-api")]
+    OpenAiApi,
     Anthropic,
     Gemini,
     #[value(name = "openrouter")]
@@ -31,6 +34,7 @@ impl ProviderKind {
     pub fn value(self) -> &'static str {
         match self {
             Self::OpenAi => "openai",
+            Self::OpenAiApi => "openai-api",
             Self::Anthropic => "anthropic",
             Self::Gemini => "gemini",
             Self::OpenRouter => "openrouter",
@@ -40,7 +44,7 @@ impl ProviderKind {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::OpenAi => "OpenAIAIProvider",
+            Self::OpenAi | Self::OpenAiApi => "OpenAIAIProvider",
             Self::Gemini => "GeminiAIProvider",
             Self::OpenRouter => "OpenRouterAIProvider",
             Self::Anthropic => "AnthropicAIProvider",
@@ -51,6 +55,7 @@ impl ProviderKind {
     pub fn default_url(self) -> &'static str {
         match self {
             Self::OpenAi | Self::LlamaCpp => "",
+            Self::OpenAiApi => "https://api.openai.com/v1",
             Self::Gemini => "https://generativelanguage.googleapis.com/v1beta",
             Self::OpenRouter => "https://openrouter.ai/api/v1",
             Self::Anthropic => "https://api.anthropic.com",
@@ -59,6 +64,9 @@ impl ProviderKind {
 
     /// The native Gemini client always sends requests to Google's Developer API.
     pub fn check_endpoint(self, base_url: &str) -> Result<(), String> {
+        if self == Self::OpenAiApi && base_url.trim_end_matches('/') != self.default_url() {
+            return Err("OpenAI API uses https://api.openai.com/v1. Choose OpenAI-compatible for a custom URL.".into());
+        }
         if self == Self::Gemini && base_url.trim_end_matches('/') != self.default_url() {
             return Err(format!(
                 "Gemini connections use the Developer API at {}",
@@ -70,7 +78,7 @@ impl ProviderKind {
 
     pub fn models(self) -> Vec<ModelInfo> {
         match self {
-            Self::OpenAi => OpenAiAiProvider::available_models(),
+            Self::OpenAi | Self::OpenAiApi => OpenAiAiProvider::available_models(),
             Self::Anthropic => AnthropicAiProvider::available_models(),
             Self::Gemini => Gemini::available_models(),
             Self::OpenRouter => OpenRouter::available_models(),
