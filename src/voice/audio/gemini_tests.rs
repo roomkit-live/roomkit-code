@@ -1,13 +1,18 @@
 //! Drive the native Gemini adapter through the same channel as the desktop and terminal.
 use super::*;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::{Router, routing::get};
+use futures_util::{SinkExt, StreamExt};
 use roomkit_providers_gemini::live::{GeminiLiveConfig, GeminiLiveProvider};
 use roomkit_realtime::MockRealtimeTransport;
 use serde_json::{Value, json};
+use tokio_tungstenite::{
+    WebSocketStream, accept_hdr_async,
+    tungstenite::{Message, handshake::server::Request},
+};
+
+type WebSocket = WebSocketStream<tokio::net::TcpStream>;
 
 async fn receive(socket: &mut WebSocket) -> Result<Value> {
-    let frame = socket.recv().await.ok_or("Voice socket closed early")??;
+    let frame = socket.next().await.ok_or("Voice socket closed early")??;
     Ok(serde_json::from_str(frame.to_text()?)?)
 }
 
@@ -67,19 +72,19 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let mut config = GeminiLiveConfig::new("local-fixture");
     config.base_url = format!("ws://{}", listener.local_addr()?);
-    let (finished, mut checked) = mpsc::channel(1);
-    let router = Router::new().route(
-        "/",
-        get(
-            move |ws: WebSocketUpgrade, headers: axum::http::HeaderMap| async move {
-                assert_eq!(headers["x-goog-api-key"], "local-fixture");
-                ws.on_upgrade(move |socket| async move {
-                    let _ = finished.send(conversation(socket).await).await;
-                })
-            },
-        ),
-    );
-    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await?;
+        #[expect(
+            clippy::result_large_err,
+            reason = "tungstenite specifies the HTTP response error for handshake callbacks"
+        )]
+        let socket = accept_hdr_async(stream, |request: &Request, response| {
+            assert_eq!(request.headers()["x-goog-api-key"], "local-fixture");
+            Ok(response)
+        })
+        .await?;
+        conversation(socket).await
+    });
     let mut call = Call::open(
         "existing-room",
         vec![json!({"role":"assistant","text":"Earlier result"})],
@@ -93,7 +98,8 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
         let mut recorded = false;
         loop {
             tokio::select!{
-                checked = checked.recv() => return checked.ok_or("Gemini peer did not finish")?,
+                biased;
+                checked = &mut server => return checked?,
                 event = call.events.recv() => match event {
                     Some(Heard::Listening) => call.context.send("User at the keyboard: use Rust".into()).await?,
                     Some(Heard::User{text,recorded: receipt}) => {
