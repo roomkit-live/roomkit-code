@@ -39,6 +39,10 @@ impl FileLease {
 
     /// Bounded wait for a short synchronous file transaction, never held over an await.
     pub fn exclusive_wait(file: File) -> io::Result<Self> {
+        crate::sync::blocking(|| Self::wait_for_file(file))
+    }
+
+    fn wait_for_file(file: File) -> io::Result<Self> {
         let deadline = Instant::now() + Duration::from_millis(250);
         loop {
             match FileExt::try_lock_exclusive(&file) {
@@ -290,6 +294,12 @@ impl SessionLeases {
 /// durable, not undone, so it is no failure of the write. Reporting one
 /// would have callers keep a revision the file no longer has.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // Both fsyncs can wait on the volume. Let other runtime tasks run even
+    // when a synchronous profile transaction owns the documents being saved.
+    crate::sync::blocking(|| persist_atomic(path, bytes))
+}
+
+fn persist_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let directory = path
         .parent()

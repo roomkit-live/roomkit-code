@@ -236,19 +236,11 @@ impl Messages {
         let Some(kit) = self.kit() else {
             return;
         };
+        let _starting = self.workers.token();
         let mut listeners = lock(&self.listening);
         if self.stop.is_cancelled() || listeners.contains_key(room) {
             return;
         }
-        let lease = match leases.listen(room.as_str()) {
-            Ok(lease) => lease,
-            Err(error) => {
-                let error = error.to_string();
-                let fields = serde_json::json!({});
-                diagnostics.record("session_listener_unavailable", fields, Some(&error));
-                return;
-            }
-        };
         let stop = self.stop.child_token();
         let (finished, done) = tokio::sync::oneshot::channel();
         listeners.insert(
@@ -258,6 +250,25 @@ impl Messages {
                 done,
             },
         );
+        drop(listeners);
+        // Reserve this listener before its lease acquisition can wait. Closing
+        // the room now sees the reservation and joins the same listener.
+        let lease = match leases.listen(room.as_str()) {
+            Ok(lease) => lease,
+            Err(error) => {
+                let mut listeners = lock(&self.listening);
+                if listeners.get(room).is_some_and(|entry| entry.stop == stop) {
+                    listeners.remove(room);
+                }
+                drop(listeners);
+                diagnostics.record(
+                    "session_listener_unavailable",
+                    serde_json::json!({}),
+                    Some(&error.to_string()),
+                );
+                return;
+            }
+        };
         let this = self.clone();
         let room = room.clone();
         self.workers.spawn(async move {
