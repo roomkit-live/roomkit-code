@@ -3,12 +3,13 @@
 use roomkit_tools_fs::{DiffLineKind, DiffResult, EditResult, PatchResult};
 use roomkit_tools_process::ShellResult;
 use roomkit_tui::{
-    content,
     protocol::ToolCall,
     render::{Line, Span, Tone, ToolRenderer},
 };
 
-use super::output;
+use super::{has_details, items, more_text, output};
+use serde_json::Value;
+use std::borrow::Cow;
 
 // Display projection accepts historical writes predating directory reporting.
 #[derive(serde::Deserialize)]
@@ -26,6 +27,28 @@ pub(super) struct Changes;
 impl ToolRenderer for Changes {
     fn activity(&self, call: &ToolCall) -> Option<String> {
         super::labels::activity(call)
+    }
+
+    fn has_expanded_details(&self, call: &ToolCall) -> bool {
+        has_details(call, |data| match call.name.as_str() {
+            "write" => more_text(&call.arguments["content"]),
+            "edit" => {
+                more_text(&call.arguments["old_text"]) || more_text(&call.arguments["new_text"])
+            }
+            "shell" => more_text(&data["stdout"]["text"]) || more_text(&data["stderr"]["text"]),
+            "diff" => diff_line_count(data) > 2,
+            "patch" => {
+                let previews = items(&data["previews"]);
+                previews.len() > 2
+                    || previews
+                        .iter()
+                        .map(|p| diff_line_count(&p["diff"]))
+                        .sum::<usize>()
+                        > 2
+                    || (!data["failure"].is_null() && items(&data["applied"]).len() > 2)
+            }
+            _ => false,
+        })
     }
 
     fn render(&self, call: &ToolCall) -> Vec<String> {
@@ -126,57 +149,19 @@ impl ToolRenderer for Changes {
         } else if call.name == "patch"
             && let Some(result) = output::<PatchResult>(call)
         {
-            let label = if result.dry_run {
-                "Preview only · no files changed"
-            } else if result.completed {
-                "Patch applied"
-            } else {
-                "Patch partially applied · inspect committed effects"
-            };
-            lines.push(vec![Span::new(
-                format!("{label} · {} effects", result.applied.len()),
-                if result.completed {
-                    Tone::Success
-                } else {
-                    Tone::Warning
-                },
-            )]);
-            for change in &result.previews {
-                lines.push(vec![Span::new(
-                    format!(
-                        "{:?} {}{}",
-                        change.operation,
-                        change.path,
-                        change
-                            .to
-                            .as_ref()
-                            .map(|to| format!(" → {to}"))
-                            .unwrap_or_default()
-                    ),
-                    Tone::Code,
-                )]);
-                diff(&mut lines, &change.diff, limit);
-            }
-            if let Some(failure) = &result.failure {
-                lines.push(vec![Span::new(
-                    format!("Failed operation {}: {}", failure.index, failure.message),
-                    Tone::Error,
-                )]);
-                for effect in &result.applied {
-                    lines.push(vec![Span::new(
-                        format!("Committed: {:?} {}", effect.operation, effect.path),
-                        Tone::Warning,
-                    )]);
-                }
-            }
+            patch(&mut lines, &result, limit);
         } else if call.name == "shell"
             && let Some(result) = output::<ShellResult>(call)
         {
             lines.push(vec![Span::new(
-                format!("$ {}", argument(call, "command")),
+                format!("$ {}", super::labels::literal(argument(call, "command"))),
                 Tone::Code,
             )]);
             lines.push(vec![shell_status(&result)]);
+            lines.push(vec![Span::new(
+                format!("cwd: {}", super::labels::literal(&result.cwd)),
+                Tone::Muted,
+            )]);
             // Keep recovery handles in the preview before potentially long output.
             for (name, captured) in [("stdout", &result.stdout), ("stderr", &result.stderr)] {
                 if let Some(archive) = &captured.archive {
@@ -199,17 +184,68 @@ impl ToolRenderer for Changes {
                 }
             }
         } else {
-            lines.push(vec![Span::new(
-                format!("args: {}", call.arguments),
-                Tone::Muted,
-            )]);
-            if !call.text.is_empty() {
-                lines.extend(content::json_or_plain(&call.text));
-            } else if let Some(data) = &call.data {
-                lines.extend(content::json_or_plain(&data.to_string()));
-            }
+            return super::fallback::render(call);
         }
         lines
+    }
+}
+
+fn patch(lines: &mut Vec<Line>, result: &PatchResult, limit: usize) {
+    let label = if result.dry_run {
+        "Preview only · no files changed"
+    } else if result.completed {
+        "Patch applied"
+    } else {
+        "Patch partially applied · inspect committed effects"
+    };
+    lines.push(vec![Span::new(
+        format!("{label} · {} effects", result.applied.len()),
+        if result.completed {
+            Tone::Success
+        } else {
+            Tone::Warning
+        },
+    )]);
+    let mut diff_budget = limit;
+    for change in result.previews.iter().take(limit) {
+        lines.push(vec![Span::new(
+            format!(
+                "{:?} {}{}",
+                change.operation,
+                change.path,
+                change
+                    .to
+                    .as_ref()
+                    .map(|to| format!(" → {to}"))
+                    .unwrap_or_default()
+            ),
+            Tone::Code,
+        )]);
+        diff_budget -= diff(lines, &change.diff, diff_budget);
+    }
+    if result.previews.len() > limit {
+        lines.push(vec![Span::new(
+            format!("… {} more file previews", result.previews.len() - limit),
+            Tone::Muted,
+        )]);
+    }
+    if let Some(failure) = &result.failure {
+        lines.push(vec![Span::new(
+            format!("Failed operation {}: {}", failure.index, failure.message),
+            Tone::Error,
+        )]);
+        for effect in result.applied.iter().take(limit) {
+            lines.push(vec![Span::new(
+                format!("Committed: {:?} {}", effect.operation, effect.path),
+                Tone::Warning,
+            )]);
+        }
+        if result.applied.len() > limit {
+            lines.push(vec![Span::new(
+                format!("… {} more committed effects", result.applied.len() - limit),
+                Tone::Warning,
+            )]);
+        }
     }
 }
 
@@ -220,11 +256,31 @@ fn argument<'a>(call: &'a ToolCall, name: &str) -> &'a str {
         .unwrap_or("")
 }
 
-pub(super) fn excerpt(lines: &mut Vec<Line>, text: &str, prefix: &str, tone: Tone, limit: usize) {
-    for line in text.lines().take(limit) {
-        lines.push(vec![Span::new(format!("{prefix}{line}"), tone)]);
+fn diff_line_count(data: &Value) -> usize {
+    items(&data["hunks"])
+        .iter()
+        .map(|h| items(&h["lines"]).len())
+        .sum()
+}
+
+pub(super) fn preview_line(line: &str) -> Cow<'_, str> {
+    const MAX_BYTES: usize = 2_048;
+    if line.len() <= MAX_BYTES {
+        return Cow::Borrowed(line);
     }
-    let omitted = text.lines().count().saturating_sub(limit);
+    let end = line.floor_char_boundary(MAX_BYTES - '…'.len_utf8());
+    Cow::Owned(format!("{}…", &line[..end]))
+}
+
+pub(super) fn excerpt(lines: &mut Vec<Line>, text: &str, prefix: &str, tone: Tone, limit: usize) {
+    let mut source = text.lines();
+    for line in source.by_ref().take(limit) {
+        lines.push(vec![Span::new(
+            format!("{prefix}{}", preview_line(line)),
+            tone,
+        )]);
+    }
+    let omitted = source.count();
     if omitted > 0 {
         lines.push(vec![Span::new(
             format!("… {omitted} more lines"),
@@ -233,19 +289,24 @@ pub(super) fn excerpt(lines: &mut Vec<Line>, text: &str, prefix: &str, tone: Ton
     }
 }
 
-fn diff(lines: &mut Vec<Line>, diff: &DiffResult, limit: usize) {
+fn diff(lines: &mut Vec<Line>, diff: &DiffResult, limit: usize) -> usize {
     lines.push(vec![
         Span::new(format!("+{}", diff.additions), Tone::Success),
         Span::new(format!(" −{}", diff.deletions), Tone::Error),
     ]);
+    let mut rendered = 0;
     for line in diff.hunks.iter().flat_map(|hunk| &hunk.lines).take(limit) {
+        rendered += 1;
         let (prefix, tone) = match line.kind {
             DiffLineKind::Added => ("+", Tone::Success),
             DiffLineKind::Removed => ("−", Tone::Error),
             DiffLineKind::Context => (" ", Tone::Muted),
         };
         lines.push(vec![Span::new(
-            format!("{prefix} {}", line.text.trim_end_matches(['\r', '\n'])),
+            format!(
+                "{prefix} {}",
+                preview_line(line.text.trim_end_matches(['\r', '\n']))
+            ),
             tone,
         )]);
     }
@@ -261,6 +322,7 @@ fn diff(lines: &mut Vec<Line>, diff: &DiffResult, limit: usize) {
             Tone::Muted,
         )]);
     }
+    rendered
 }
 
 /// How a shell command ended. One that runs on in the background as a

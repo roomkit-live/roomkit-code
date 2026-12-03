@@ -182,6 +182,7 @@ fn shell_failures_and_partial_patches_remain_explicit_after_tool_completion() {
         }),
     );
     let lines = changes::Changes.render_styled(&shell, false);
+    assert!(plain(&lines).contains("cwd: ."));
     assert!(plain(&lines).contains("exit 2") && plain(&lines).contains("test failed"));
     assert!(
         lines
@@ -225,4 +226,125 @@ fn shell_failures_and_partial_patches_remain_explicit_after_tool_completion() {
     assert!(plain(&lines).contains("partially applied"));
     assert!(plain(&lines).contains("Committed: Add created.txt"));
     assert!(plain(&lines).contains("Source changed"));
+}
+
+#[test]
+fn read_counts_rows_lost_to_the_highlighter_byte_limit() {
+    let read = call(
+        "read",
+        json!({
+            "path":"long.txt", "revision":"fixture", "truncated":false, "next_offset":null,
+            "lines":[
+                {"number":10,"text":"é".repeat(40_000)}, {"number":11,"text":"second"},
+                {"number":12,"text":"third"}, {"number":13,"text":"fourth"}
+            ]
+        }),
+    );
+    assert!(!Files::default().has_expanded_details(&read));
+    for expanded in [false, true] {
+        let shown = plain(&Files::default().render_styled(&read, expanded));
+        assert!(shown.contains("  10 │ ") && shown.contains("é…"));
+        assert!(!shown.contains("  11 │ "));
+        assert!(shown.contains("3 more lines in this result"));
+    }
+}
+
+#[test]
+fn process_details_show_the_actual_directory_and_literal_stdin() {
+    let start = call(
+        "process_start",
+        json!({
+            "process_id":"p2","cwd":"crates/fs","state":"running","timeout_ms":10,
+            "output_complete":false,"stdin_closed":false,"stdout_bytes":0,"stderr_bytes":0,
+            "stdout_retained_from":0,"stderr_retained_from":0
+        }),
+    );
+    assert!(plain(&processes::Processes.render_styled(&start, false)).contains("cwd: crates/fs"));
+    let mut write = call(
+        "process_write",
+        json!({
+            "process_id":"p2","bytes_written":5,"complete":true,"stdin_closed":true
+        }),
+    );
+    write.arguments = json!({"process_id":"p2", "text":"yes\n", "close_stdin":true});
+    let shown = plain(&processes::Processes.render_styled(&write, false));
+    assert!(shown.contains(r#"stdin: "yes\n""#) && shown.contains("stdin closed"));
+    assert!(!processes::Processes.has_expanded_details(&write));
+}
+
+#[test]
+fn patch_expansion_shares_a_diff_budget_and_bounds_minified_lines() {
+    let added = json!({"kind":"added","new_line":1,"text":"é".repeat(2_000)});
+    let preview = json!({
+        "index":1,"operation":"add","path":"min.js","changed":true,"text":"",
+        "diff":{"old_path":"", "new_path":"min.js","changed":true,"additions":2,
+            "deletions":0,"context_lines":0,"hunks":[{
+                "old_start":0,"old_count":0,"new_start":1,"new_count":2,"lines":[added,added]
+            }]}
+    });
+    let patch = call(
+        "patch",
+        json!({"dry_run":true,"completed":true,"applied":[],
+        "previews":vec![preview;101],"failure":null}),
+    );
+    assert!(changes::Changes.has_expanded_details(&patch));
+    for (expanded, limit, left) in [(false, 2, 99), (true, 96, 5)] {
+        let rows = changes::Changes.render_styled(&patch, expanded);
+        let shown = plain(&rows);
+        assert_eq!(shown.matches("+ é").count(), limit);
+        assert!(shown.contains(&format!("{left} more file previews")));
+        assert!(rows.iter().flatten().all(|span| span.text.len() <= 2_050));
+        assert!(shown.contains('…'));
+    }
+}
+
+#[test]
+fn compact_views_offer_expansion_for_hidden_text_in_current_and_legacy_calls() {
+    let renderers: [(&dyn ToolRenderer, &str, Value); 3] = [
+        (
+            &changes::Changes,
+            "shell",
+            json!({"cwd":".","exit_code":0,"timed_out":false,"timeout_ms":10,
+                "output_complete":true,"stdout":{"text":"","total_bytes":0,"truncated":false,"omitted_bytes":0},
+                "stderr":{"text":"1\n2\n3","total_bytes":5,"truncated":false,"omitted_bytes":0}}),
+        ),
+        (
+            &processes::Processes,
+            "output_read",
+            json!({"offset":0,"next_offset":5,"has_more":false,"bytes":[49,10,50,10,51],"text":"1\n2\n3",
+                "archive":{"archive_id":"a","stored_bytes":5,"observed_bytes":5,"eof":true,"finished":true,"complete":true}}),
+        ),
+        (
+            &web::Web,
+            "web_search",
+            json!({"provider":"search", "query":"sample", "omitted_results":0,"payload":{"kind":"results","results":[{"url":"https://example.org/", "content":"excerpt"}]}}),
+        ),
+    ];
+    for (renderer, name, data) in renderers {
+        let legacy = call(name, data.clone());
+        assert!(renderer.has_expanded_details(&legacy));
+        let current = legacy.with_data(json!({"data":data}));
+        assert!(renderer.has_expanded_details(&current));
+        assert_ne!(
+            renderer.render_styled(&current, false),
+            renderer.render_styled(&current, true)
+        );
+        let mut empty = current.with_data(json!({"data":{}}));
+        assert!(!renderer.has_expanded_details(&empty));
+        empty.state = ToolState::Denied;
+        assert!(!renderer.has_expanded_details(&empty));
+    }
+}
+
+#[test]
+fn a_large_pending_argument_has_a_bounded_literal_preview() {
+    let write = ToolCall::new(
+        "pending",
+        "write",
+        json!({"content":"é".repeat(50_000)}),
+        ToolState::Running,
+    );
+    let shown = plain(&changes::Changes.render_styled(&write, false));
+    assert!(shown.starts_with(r#"args: {"content":"é"#) && shown.ends_with('…'));
+    assert!(shown.len() <= 8_192 + "args: ".len());
 }

@@ -5,15 +5,38 @@
 
 use roomkit_tui::protocol::ToolCall;
 use serde_json::Value;
+use std::borrow::Cow;
+
+/// Make controls visible even on frontends which strip them.
+pub(super) fn literal(value: &str) -> Cow<'_, str> {
+    let escape = |c: char| c.is_control() || crate::sessions::names::reorders(c);
+    if !value.chars().any(escape) {
+        return Cow::Borrowed(value);
+    }
+    let mut shown = String::new();
+    for c in value.chars() {
+        if escape(c) {
+            shown.extend(c.escape_debug());
+        } else {
+            shown.push(c);
+        }
+    }
+    Cow::Owned(shown)
+}
 
 /// `call` in a few words; `None` leaves the activity line to the tool's name.
 pub(super) fn activity(call: &ToolCall) -> Option<String> {
-    let text = |name: &str| call.arguments.get(name).and_then(Value::as_str);
+    let text = |name: &str| {
+        call.arguments
+            .get(name)
+            .and_then(Value::as_str)
+            .map(literal)
+    };
     let on = |verb: &str, name: &str| text(name).map(|value| format!("{verb} {value}"));
     match call.name.as_str() {
         "read" => on("Read", "path"),
         "code_outline" => on("Outline", "path"),
-        "list" => Some(format!("List {}", text("path").unwrap_or("."))),
+        "list" => Some(format!("List {}", text("path").as_deref().unwrap_or("."))),
         "glob" => on("Find", "pattern"),
         "grep" => on("Search for", "pattern"),
         "write" => on("Write", "path"),
@@ -26,7 +49,12 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
         "patch" => {
             let changes = call.arguments.get("changes")?.as_array()?.len();
             let plural = if changes == 1 { "" } else { "s" };
-            Some(format!("Patch {changes} file{plural}"))
+            let mode = if call.arguments["dry_run"].as_bool().unwrap_or(true) {
+                "Preview patch to"
+            } else {
+                "Patch"
+            };
+            Some(format!("{mode} {changes} file{plural}"))
         }
         "web_fetch" => on("Fetch", "url"),
         "web_search" => on("Search the web for", "query"),
@@ -62,7 +90,12 @@ pub(crate) fn plain_label(call: &ToolCall) -> String {
         ("shell", Some(command)) => format!("Run {command}"),
         ("process_start", Some(command)) => format!("Start {command}"),
         _ => activity(call)
-            .or_else(|| call.intent.clone())
+            .or_else(|| {
+                call.intent
+                    .as_deref()
+                    .filter(|intent| !intent.trim().is_empty())
+                    .map(|intent| format!("{} · {}", literal(&call.name), literal(intent)))
+            })
             .unwrap_or_else(|| call.name.clone()),
     }
 }
@@ -90,8 +123,21 @@ mod tests {
                 json!({"old_path": "a", "new_path": "b"}),
                 "Compare a and b",
             ),
-            ("patch", json!({"changes": [1, 2]}), "Patch 2 files"),
-            ("patch", json!({"changes": [1]}), "Patch 1 file"),
+            (
+                "patch",
+                json!({"changes": [1, 2]}),
+                "Preview patch to 2 files",
+            ),
+            (
+                "patch",
+                json!({"changes": [1], "dry_run": false}),
+                "Patch 1 file",
+            ),
+            (
+                "read",
+                json!({"path": "left\u{202e}right\n"}),
+                r"Read left\u{202e}right\n",
+            ),
             ("process_status", json!({}), "List processes"),
             (
                 "process_status",
@@ -123,7 +169,7 @@ mod tests {
     #[test]
     fn plain_text_falls_back_on_the_intention_then_the_name() {
         let intended = call("mcp__s__t", json!({})).with_intent("Open the ticket");
-        assert_eq!(plain_label(&intended), "Open the ticket");
+        assert_eq!(plain_label(&intended), "mcp__s__t · Open the ticket");
         assert_eq!(plain_label(&call("mcp__s__t", json!({}))), "mcp__s__t");
     }
 

@@ -1,7 +1,7 @@
 //! Public sources are presented as sources, never as trusted instructions.
 use super::{
     changes::{Changes, excerpt},
-    output,
+    has_details, items, more_text, output,
 };
 use roomkit_tools_search::{SearchHit, SearchPayload, SearchResult};
 use roomkit_tools_web::WebFetchResult;
@@ -15,6 +15,22 @@ pub(super) struct Web;
 impl ToolRenderer for Web {
     fn activity(&self, call: &ToolCall) -> Option<String> {
         super::labels::activity(call)
+    }
+
+    fn has_expanded_details(&self, call: &ToolCall) -> bool {
+        has_details(call, |data| match call.name.as_str() {
+            "web_fetch" => more_text(&data["content"]),
+            "web_search" => {
+                let payload = &data["payload"];
+                let hits = items(payload.get("results").unwrap_or(&payload["sources"]));
+                more_text(&payload["answer"])
+                    || hits.len() > 2
+                    || hits
+                        .iter()
+                        .any(|h| h["content"].as_str().is_some_and(|s| !s.is_empty()))
+            }
+            _ => false,
+        })
     }
 
     fn render(&self, call: &ToolCall) -> Vec<String> {

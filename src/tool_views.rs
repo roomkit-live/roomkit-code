@@ -2,6 +2,7 @@
 
 mod changes;
 mod docs;
+mod fallback;
 mod labels;
 mod plans;
 mod processes;
@@ -16,6 +17,7 @@ use roomkit_tui::{
     render::{Line, Renderers, Span, Tone, ToolRenderer},
 };
 use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::Value;
 
 pub(crate) use labels::plain_label;
 
@@ -123,7 +125,7 @@ fn output<T: DeserializeOwned>(call: &ToolCall) -> Option<T> {
         return None;
     }
     if let Some(data) = &call.data {
-        serde_json::from_value::<Envelope<T>>(data.clone())
+        Envelope::<T>::deserialize(data)
             .ok()
             .map(|output| output.data)
     } else {
@@ -133,26 +135,55 @@ fn output<T: DeserializeOwned>(call: &ToolCall) -> Option<T> {
     }
 }
 
+// Most calls already carry the envelope as a Value. Inspect its shape without
+// decoding entire pages or building both compact and expanded presentations.
+fn has_details(call: &ToolCall, inspect: impl FnOnce(&Value) -> bool) -> bool {
+    if call.state != ToolState::Succeeded {
+        return false;
+    }
+    if let Some(envelope) = &call.data {
+        envelope.get("data").is_some_and(inspect)
+    } else {
+        serde_json::from_str::<Envelope<Value>>(&call.text)
+            .is_ok_and(|envelope| inspect(&envelope.data))
+    }
+}
+
+fn items(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn more_text(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| s.lines().nth(2).is_some())
+}
+
 impl ToolRenderer for Files {
     fn activity(&self, call: &ToolCall) -> Option<String> {
         labels::activity(call)
     }
 
     fn has_expanded_details(&self, call: &ToolCall) -> bool {
-        match call.name.as_str() {
-            "list" | "glob" => output::<PathPage>(call).is_some_and(|page| page.entries.len() > 2),
-            "code_outline" => {
-                output::<CodeOutlinePage>(call).is_some_and(|page| page.symbols.len() > 2)
-            }
-            "read" => output::<ReadPage>(call).is_some_and(|page| page.lines.len() > 2),
-            "grep" => output::<GrepPage>(call).is_some_and(|page| {
-                page.matches.len() > 2
-                    || page.matches.iter().any(|found| {
-                        !found.context_before.is_empty() || !found.context_after.is_empty()
+        has_details(call, |data| match call.name.as_str() {
+            "list" | "glob" => items(&data["entries"]).len() > 2,
+            "code_outline" => items(&data["symbols"]).len() > 2,
+            "read" => highlight_lines(
+                items(&data["lines"])
+                    .iter()
+                    .take(3)
+                    .map(|line| line["text"].as_str().unwrap_or_default()),
+            )
+            .nth(2)
+            .is_some(),
+            "grep" => {
+                let matches = items(&data["matches"]);
+                matches.len() > 2
+                    || matches.iter().any(|hit| {
+                        !items(&hit["context_before"]).is_empty()
+                            || !items(&hit["context_after"]).is_empty()
                     })
-            }),
+            }
             _ => false,
-        }
+        })
     }
 
     fn render(&self, call: &ToolCall) -> Vec<String> {
@@ -182,18 +213,7 @@ impl ToolRenderer for Files {
             }),
             _ => None,
         };
-        lines.unwrap_or_else(|| {
-            let mut lines = vec![vec![Span::new(
-                format!("args: {}", call.arguments),
-                Tone::Muted,
-            )]];
-            if !call.text.is_empty() {
-                lines.extend(content::json_or_plain(&call.text));
-            } else if let Some(data) = &call.data {
-                lines.extend(content::json_or_plain(&data.to_string()));
-            }
-            lines
-        })
+        lines.unwrap_or_else(|| fallback::render(call))
     }
 }
 
@@ -258,6 +278,25 @@ fn language(path: &str) -> &str {
         .unwrap_or("")
 }
 
+// content::code accepts 64 KiB. Give each returned row a real source line
+// number and keep its truncation marker on that same line.
+fn highlight_lines<'a>(
+    lines: impl Iterator<Item = &'a str>,
+) -> impl Iterator<Item = (&'a str, bool)> {
+    lines.scan(65_536usize, |remaining, line| {
+        if line.len() < *remaining {
+            *remaining -= line.len() + 1;
+            Some((line, false))
+        } else if *remaining >= "…\n".len() {
+            let end = line.floor_char_boundary(*remaining - "…\n".len());
+            *remaining = 0;
+            Some((&line[..end], true))
+        } else {
+            None
+        }
+    })
+}
+
 fn read(page: ReadPage, expanded: bool) -> Vec<Line> {
     let range = match (page.lines.first(), page.lines.last()) {
         (Some(first), Some(last)) => format!(" · lines {}–{}", first.number, last.number),
@@ -268,21 +307,25 @@ fn read(page: ReadPage, expanded: bool) -> Vec<Line> {
         Span::new(range, Tone::Muted),
     ]];
     let limit = if expanded { 96 } else { 2 };
-    let selected: Vec<_> = page.lines.iter().take(limit).collect();
-    let source = selected
-        .iter()
-        .map(|line| line.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n")
-        + "\n";
+    let mut source = String::new();
+    for (text, clipped) in
+        highlight_lines(page.lines.iter().take(limit).map(|line| line.text.as_str()))
+    {
+        source.push_str(text);
+        if clipped {
+            source.push('…');
+        }
+        source.push('\n');
+    }
     let numbered = content::code(&source, language(&page.path));
-    for (line, mut spans) in selected.iter().zip(numbered) {
+    let omitted = page.lines.len().saturating_sub(numbered.len());
+    for (line, mut spans) in page.lines.iter().zip(numbered) {
         spans.insert(0, Span::new(format!("{:>4} │ ", line.number), Tone::Muted));
         lines.push(spans);
     }
-    if page.lines.len() > limit {
+    if omitted > 0 {
         lines.push(vec![Span::new(
-            format!("… {} more lines in this result", page.lines.len() - limit),
+            format!("… {omitted} more lines in this result"),
             Tone::Muted,
         )]);
     }

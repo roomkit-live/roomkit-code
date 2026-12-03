@@ -1,7 +1,7 @@
 //! Process state, stream cursors and ephemeral archives, without raw byte arrays.
 use super::{
-    changes::{Changes, excerpt},
-    output,
+    changes::{Changes, excerpt, preview_line},
+    has_details, more_text, output,
 };
 use roomkit_tools_process::{
     OutputArchive, OutputForgetResult, OutputPage, ProcessChunk, ProcessReadResult, ProcessState,
@@ -17,6 +17,16 @@ pub(super) struct Processes;
 impl ToolRenderer for Processes {
     fn activity(&self, call: &ToolCall) -> Option<String> {
         super::labels::activity(call)
+    }
+
+    fn has_expanded_details(&self, call: &ToolCall) -> bool {
+        match call.name.as_str() {
+            "process_read" => has_details(call, |data| {
+                more_text(&data["stdout"]["text"]) || more_text(&data["stderr"]["text"])
+            }),
+            "output_read" => has_details(call, |data| more_text(&data["text"])),
+            _ => false,
+        }
     }
 
     fn render(&self, call: &ToolCall) -> Vec<String> {
@@ -42,8 +52,15 @@ impl ToolRenderer for Processes {
                         .get("command")
                         .and_then(serde_json::Value::as_str)
                     {
-                        lines.push(vec![Span::new(format!("$ {command}"), Tone::Code)]);
+                        lines.push(vec![Span::new(
+                            format!("$ {}", super::labels::literal(command)),
+                            Tone::Code,
+                        )]);
                     }
+                    lines.push(vec![Span::new(
+                        format!("cwd: {}", super::labels::literal(&result.cwd)),
+                        Tone::Muted,
+                    )]);
                     status(&mut lines, &result);
                 }
             }
@@ -88,6 +105,11 @@ impl ToolRenderer for Processes {
                         } else {
                             Tone::Warning
                         },
+                    )]);
+                    let input = call.arguments["text"].as_str().unwrap_or_default();
+                    lines.push(vec![Span::new(
+                        format!("stdin: {:?}", preview_line(input)),
+                        Tone::Code,
                     )]);
                     if let Some(error) = result.error {
                         lines.push(vec![Span::new(error, Tone::Error)]);
