@@ -174,10 +174,16 @@ mod worker {
             use std::os::unix::fs::PermissionsExt;
             let root = tempfile::tempdir().unwrap();
             std::fs::write(root.path().join("mode"), mode).unwrap();
-            let program = format!(
-                "#!/usr/bin/env python3\nimport json, pathlib, sys, time\nroot = pathlib.Path({})\nwith (root / 'calls').open('a') as log:\n log.write(json.dumps(sys.argv[1:]) + '\\n')\nmode = (root / 'mode').read_text()\nif mode == 'stall': time.sleep(10)\nif mode == 'fail' or (mode == 'fail-metadata' and 'report-metadata' in sys.argv):\n print('PRIVATE RAW FAILURE', file=sys.stderr)\n sys.exit(1)\n",
-                serde_json::to_string(root.path().to_str().unwrap()).unwrap()
-            );
+            let program = r#"#!/bin/sh
+root=${0%/*}
+{ printf '%s\0' "$@"; printf '\n'; } >> "$root/calls"
+IFS= read -r mode < "$root/mode"
+case "$mode:$2" in
+    stall:*) exec /bin/sleep 10 ;;
+    fail:*|fail-metadata:report-metadata) echo 'PRIVATE RAW FAILURE' >&2; exit 1 ;;
+esac
+exit 0
+"#;
             let path = root.path().join("fake-herdr");
             std::fs::write(&path, program).unwrap();
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -199,8 +205,9 @@ mod worker {
         fn calls(&self) -> Vec<Vec<String>> {
             std::fs::read_to_string(self.root.path().join("calls"))
                 .unwrap_or_default()
-                .lines()
-                .filter_map(|line| serde_json::from_str(line).ok())
+                .split_inclusive('\n')
+                .filter_map(|line| line.strip_suffix('\n'))
+                .map(|args| args.split_terminator('\0').map(str::to_owned).collect())
                 .collect()
         }
         async fn wait(&self, predicate: impl Fn(&[Vec<String>]) -> bool) {
