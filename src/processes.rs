@@ -17,7 +17,7 @@ use panel::Panel;
 pub(crate) struct Processes {
     manager: ProcessSession,
     shell: ShellTool,
-    panel: watch::Sender<Option<Panel>>,
+    panel: watch::Sender<(uuid::Uuid, Option<Panel>)>,
     navigation: tokio::sync::Mutex<()>,
     sidebar: watch::Sender<(uuid::Uuid, SidebarSection)>,
 }
@@ -34,7 +34,7 @@ impl Processes {
         Arc::new(Self {
             manager,
             shell,
-            panel: watch::channel(None).0,
+            panel: watch::channel((uuid::Uuid::nil(), None)).0,
             navigation: tokio::sync::Mutex::default(),
             sidebar: watch::channel((uuid::Uuid::nil(), sidebar(&[]))).0,
         })
@@ -105,8 +105,8 @@ impl Processes {
         current: SessionConfig,
         tasks: Arc<crate::delegation::Tasks>,
     ) -> watch::Receiver<Vec<Event>> {
-        self.panel.send_replace(None);
         let observation = uuid::Uuid::new_v4();
+        self.panel.send_replace((observation, None));
         self.sidebar.send_replace((observation, sidebar(&[])));
         let (tx, rx) = watch::channel(Vec::new());
         let this = self.clone();
@@ -118,6 +118,7 @@ impl Processes {
             loop {
                 let panel = panel_changes
                     .borrow_and_update()
+                    .1
                     .clone()
                     .filter(|p| p.belongs_to(&current));
                 let jobs = this.jobs(&kit, &viewer, &current).await;

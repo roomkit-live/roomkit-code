@@ -46,13 +46,17 @@ impl Processes {
         current: &SessionConfig,
         arguments: &str,
     ) -> Result<CommandResult, String> {
+        let observation = self.panel.borrow().0;
         let _navigation = self.navigation.lock().await;
         let jobs = self.jobs(kit, viewer, current).await;
         let mut panel = match crate::panel_action::addressed(arguments) {
             None => open(current, arguments, &jobs)?,
             Some((id, verb)) => match self.act(current, id, verb, &jobs).await? {
                 Some(panel) => panel,
-                None => return Ok(CommandResult::Events(Vec::new())),
+                None => {
+                    self.show_panel(observation, None)?;
+                    return Ok(CommandResult::Events(Vec::new()));
+                }
             },
         };
         // Fresh identity for every navigation/action prevents late refreshes and
@@ -60,11 +64,24 @@ impl Processes {
         panel.id = uuid::Uuid::new_v4().to_string();
         let jobs = self.jobs(kit, viewer, current).await;
         let spec = self.render(&panel, &jobs).await;
-        self.panel.send_replace(Some(panel));
+        self.show_panel(observation, Some(panel))?;
         Ok(CommandResult::Events(vec![Event::Panel {
             conversation: current.room.as_str().into(),
             panel: spec,
         }]))
+    }
+
+    fn show_panel(&self, observation: uuid::Uuid, panel: Option<Panel>) -> Result<(), String> {
+        let shown = self.panel.send_if_modified(move |(active, shown)| {
+            if *active != observation {
+                return false;
+            }
+            *shown = panel;
+            true
+        });
+        shown
+            .then_some(())
+            .ok_or_else(|| "This process action belongs to an older view".into())
     }
 
     /// The open panel `id` once `action` applies to it; none once dismissed.
@@ -78,16 +95,14 @@ impl Processes {
         let mut panel = self
             .panel
             .borrow()
+            .1
             .clone()
             .ok_or("This process panel is no longer open")?;
         if id != panel.id || !panel.belongs_to(current) {
             return Err("This process action belongs to an older view".into());
         }
         match verb {
-            Verb::Dismiss => {
-                self.panel.send_replace(None);
-                return Ok(None);
-            }
+            Verb::Dismiss => return Ok(None),
             Verb::List => panel.select(None),
             Verb::Open(id) => {
                 if !listed(jobs, id) {

@@ -223,6 +223,11 @@ async fn a_summary_takes_a_few_requests_at_most_its_lines_cut_shorter() {
                 _ => String::new(),
             })
             .collect();
+        assert!(
+            requests
+                .iter()
+                .all(|text| text.len() + SUMMARIZER.len() <= chars)
+        );
         assert!(requests.len() <= MOST, "{chars}: {}", requests.len());
         assert_eq!(written.text, format!("Summary {}.", requests.len()));
         for at in 0..count {
