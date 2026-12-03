@@ -16,6 +16,9 @@ use tokio_util::sync::CancellationToken;
 use super::output::{Output, Response};
 use crate::Result;
 
+const CONSULT: &str = "consult_coding_agent";
+const WORK_TIMEOUT: Duration = Duration::from_secs(1800);
+
 const PROMPT: &str = "You are the voice of RoomKit Code. Speak briefly in the user's language. \
 Handle small talk yourself. Delegate project questions and requests for code or tools to \
 the selected coding agent. You may acknowledge a request while it works. Summarize its result in one or two \
@@ -54,13 +57,12 @@ pub(super) enum Caption {
 #[derive(Default)]
 struct Utterance {
     words: String,
-    finalized: bool,
     job: Arc<Job>,
 }
 
 impl Utterance {
     fn finish_empty(&mut self) {
-        self.finalized = true;
+        self.job.finalized.send_replace(true);
         self.job.recorded.send_replace(Some(Err(
             "The voice turn ended without a transcript".into()
         )));
@@ -69,6 +71,7 @@ impl Utterance {
 
 #[derive(Default)]
 struct Job {
+    finalized: watch::Sender<bool>,
     recorded: Recorded,
     answer: Answer,
     started: std::sync::atomic::AtomicBool,
@@ -102,6 +105,74 @@ impl Dialogue {
         Ok(result.clone().unwrap_or_default())
     }
 
+    fn pin(&self, id: String) {
+        let job = crate::sync::lock(&self.user).job.clone();
+        let mut pending = crate::sync::lock(&self.delegations);
+        if pending.len() < 64 {
+            pending.insert(id, job);
+        }
+    }
+
+    fn gemini_tools(
+        self: &Arc<Self>,
+        provider: &dyn RealtimeVoiceProvider,
+    ) -> RealtimeVoiceChannelOptions {
+        let dialogue = self.clone();
+        provider.on_tool_call(Arc::new(move |_, id, name, _| {
+            if name == CONSULT {
+                dialogue.pin(id);
+            }
+            Box::pin(async { Ok(()) })
+        }));
+        let dialogue = self.clone();
+        provider.on_tool_call_cancelled(Arc::new(move |_, ids| {
+            let mut pending = crate::sync::lock(&dialogue.delegations);
+            for id in ids {
+                pending.remove(&id);
+            }
+            Box::pin(async { Ok(()) })
+        }));
+        let dialogue = self.clone();
+        let handler = roomkit_ai::ToolHandler::new(move |name, _| {
+            let job = roomkit_ai::current_tool_call()
+                .filter(|_| name == CONSULT)
+                .and_then(|call| {
+                    crate::sync::lock(&dialogue.delegations).remove(&call.tool_call_id)
+                });
+            let dialogue = dialogue.clone();
+            async move {
+                let job = job
+                    .ok_or_else(|| roomkit_ai::ToolError::refused("No matching spoken request"))?;
+                // A tool-only response can arrive without any input transcription.
+                // Bound that wait separately from the room’s admission hook and coding work.
+                let mut finalized = job.finalized.subscribe();
+                tokio::time::timeout(Duration::from_secs(10), finalized.wait_for(|done| *done))
+                    .await
+                    .map_err(|_| {
+                        roomkit_ai::ToolError::refused(
+                            "No transcript was received. Ask the user to repeat the request.",
+                        )
+                    })?
+                    .map_err(|_| roomkit_ai::ToolError::refused("Voice disconnected"))?;
+                dialogue
+                    .delegate(&job)
+                    .await
+                    .map(Into::into)
+                    .map_err(|e| roomkit_ai::ToolError::refused(e.to_string()))
+            }
+        });
+        RealtimeVoiceChannelOptions {
+            tools: Some(vec![serde_json::json!({
+                "name":CONSULT,
+                "description":"Ask the selected coding agent to handle the user's current spoken project question or development request. It receives the conversation and returns the result.",
+                "parameters":{"type":"object","properties":{}}
+            })]),
+            tool_handler: Some(handler),
+            tool_timeout_seconds: Some(WORK_TIMEOUT),
+            ..Default::default()
+        }
+    }
+
     fn speech(
         self: &Arc<Self>,
         provider: &dyn RealtimeVoiceProvider,
@@ -114,7 +185,7 @@ impl Dialogue {
         provider.on_speech_start(Arc::new(move |session| {
             {
                 let mut user = crate::sync::lock(&dialogue.user);
-                if user.finalized {
+                if *user.job.finalized.borrow() {
                     *user = Utterance::default();
                 }
             }
@@ -137,7 +208,7 @@ impl Dialogue {
         provider.on_speech_end(Arc::new(move |_| {
             let mut user = crate::sync::lock(&dialogue.user);
             // GPT-Live ends a silent turn without a final transcription callback.
-            if !user.finalized && user.words.trim().is_empty() {
+            if !*user.job.finalized.borrow() && user.words.trim().is_empty() {
                 user.finish_empty();
             }
             talking.send_replace(false);
@@ -158,19 +229,7 @@ impl Dialogue {
         let handovers = self.clone();
         provider.on_delegation(Arc::new(move |_, id, target| {
             if target == roomkit_realtime::DelegationTarget::Integrator {
-                let job = handovers
-                    .user
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .job
-                    .clone();
-                let mut pending = handovers
-                    .delegations
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                if pending.len() < 64 {
-                    pending.insert(id, job);
-                }
+                handovers.pin(id);
             }
             Box::pin(async { Ok(()) })
         }));
@@ -181,7 +240,7 @@ impl Dialogue {
                 TranscriptionRole::User => user.user_words(text, done, &preview_tx),
                 TranscriptionRole::Assistant => output.caption(done).map(|response| {
                     let last = crate::sync::lock(&user.user);
-                    let anchor = (last.finalized || !last.words.is_empty())
+                    let anchor = (*last.job.finalized.borrow() || !last.words.is_empty())
                         .then(|| last.job.recorded.clone());
                     Heard::Caption(Caption::Words {
                         response,
@@ -208,7 +267,7 @@ impl Dialogue {
         preview: &watch::Sender<String>,
     ) -> Option<Heard> {
         let mut user = self.user.lock().unwrap_or_else(|e| e.into_inner());
-        if user.finalized {
+        if *user.job.finalized.borrow() {
             *user = Utterance::default();
         }
         if done {
@@ -217,7 +276,7 @@ impl Dialogue {
                 user.finish_empty();
                 return None;
             }
-            user.finalized = true;
+            user.job.finalized.send_replace(true);
             return Some(Heard::User {
                 text,
                 recorded: user.job.recorded.clone(),
@@ -305,7 +364,7 @@ impl Call {
         let (adapter, connection) = provider::resolve(agent, &connections)?;
         agent.validate(adapter)?;
         let provider = adapter.build(agent, connection)?;
-        let audio = Arc::new(LocalAudioBackend::new(saved.audio())?);
+        let audio = Arc::new(LocalAudioBackend::new(saved.audio(adapter))?);
         Self::open(
             room,
             history,
@@ -348,20 +407,26 @@ impl Call {
         let failed = stop.child_token();
         let reason = super::failure::observe(provider.as_ref(), failed.clone(), events_tx.clone());
         let profile = format!("{} · {voice}", provider.model_name());
+        let delegation = match adapter {
+            provider::Adapter::GptLive => RealtimeVoiceChannelOptions {
+                reasoning_backend: Some(dialogue),
+                reasoning_timeout_s: WORK_TIMEOUT,
+                ..Default::default()
+            },
+            provider::Adapter::GeminiLive => dialogue.gemini_tools(provider.as_ref()),
+        };
         let channel = RealtimeVoiceChannel::new(
             ChannelId::new(adapter.id())?,
             provider.clone(),
             transport,
             RealtimeVoiceChannelOptions {
-                reasoning_backend: Some(dialogue),
-                reasoning_timeout_s: Duration::from_secs(1800),
-                input_sample_rate: 24_000,
+                input_sample_rate: adapter.input_rate(),
                 output_sample_rate: 24_000,
                 system_prompt: Some(PROMPT.into()),
                 voice: Some(voice),
                 emit_transcription_events: false,
                 tool_recovery: false,
-                ..Default::default()
+                ..delegation
             },
         )?;
         let (context, mut updates) = mpsc::channel::<String>(32);
@@ -485,9 +550,12 @@ mod tests {
 
     #[test]
     fn local_calls_cancel_echo_and_keep_the_microphone_open() -> Result<()> {
-        let options = Settings::default().audio();
+        let options = Settings::default().audio(provider::Adapter::GptLive);
         assert!(!options.mute_mic_during_playback);
         assert!(LocalAudioBackend::new(options)?.feeds_aec_reference());
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod gemini_tests;

@@ -740,7 +740,7 @@ CodeLALA v1 and Olala v1 mini use a dedicated OVH llama.cpp build. On first use,
 ## Voice conversations
 
 In the terminal and desktop window, you can talk and type in the same
-conversation. GPT-Live handles conversation and asks the coding agent selected
+conversation. The voice agent handles small talk and asks the coding agent selected
 in **/agents** to answer project questions or work on files. Select a coding
 agent there before your first call. It can use a different provider from the
 voice agent.
@@ -751,12 +751,11 @@ voice agent.
    Both use the same saved voice profiles and audio devices. From a source checkout,
    `cargo run --locked -- /path/to/project` opens the terminal. For the window, run
    `make gui` followed by `./desktop/target/debug/roomkit-code --gui /path/to/project`.
-2. Open **/voice settings → Provider connection** and choose an existing GPT-Live
-   API connection for the initial profile. To create one from this list, choose
-   **+ Add API connection**. This opens the same form as **/providers → + Add
-   OpenAI API**, with the official API address filled in. Enter your key, press
-   **Ctrl+S**, then choose **Use** followed by your connection's name. If an
-   older profile used **Automatic**, select a connection once to keep using it.
+2. Open **/voice settings → Provider connection** and select a saved **Google Gemini**
+   or **OpenAI API** connection. To create one here, choose **+ Add API connection**,
+   select the provider type and enter its API key. The official providers supply
+   their own API addresses. Save with **Ctrl+S** and select the new connection.
+   When switching providers, choose the realtime model and its speaking voice.
 3. In **/voice settings**, choose **Microphone** and **Speaker or headphones**,
    or leave each on **System default**. Allow the terminal to use your microphone
    if your operating system asks. Local WebRTC echo cancellation uses the speaker
@@ -774,25 +773,27 @@ and press **Ctrl+S**. This selects it for your next call. Open an existing
 profile to change its settings or choose **Select agent**. Profiles and audio
 devices are shared across projects on this machine.
 
-GPT-Live is the supported voice adapter. A saved connection supplies its
-stored API key or the environment variable explicitly named in that connection.
-If your coding agent uses ChatGPT sign-in, keep that profile and select an
-API key connection for the voice agent. A custom
-OpenAI-compatible server used for voice must serve GPT-Live at
-`<API base>/live/sessions`.
+| Voice agent | Connection in **/providers** | Example selection |
+| --- | --- | --- |
+| Gemini Live | **Google Gemini** with a Gemini Developer API key | **Gemini 4 Live**, **Kore** |
+| GPT-Live | **OpenAI API**, or an OpenAI-compatible endpoint serving `<API base>/live/sessions` | **GPT-Live 1.1**, **Brise** |
+
+Both reuse the key stored in the selected connection or the environment variable
+named there. If you use ChatGPT or Google sign-in for coding, choose an API key
+connection for the voice agent.
 
 ### Talk, type and interrupt
 
 Your provisional words appear in italics in the composer. When the provider
 finalizes the utterance, the transcript appears as your message. You can type
 while the microphone is open. Voice replies stream into the conversation.
-The waveform and **GPT-Live · audio** label identify replies played through
+The waveform and **Gemini Live · audio** or **GPT-Live · audio** label identify replies played through
 the speaker. When you speak over a reply, its transcript is marked
 **interrupted**. After an interruption, you can ask the voice agent to continue.
 
 For example, say “Write a Hello World in Rust.” The coding agent works in
 the current room with its usual tools, permissions and approvals. Code,
-commands and tool output appear in the transcript. GPT-Live can acknowledge
+commands and tool output appear in the transcript. The voice agent can acknowledge
 the request and speak a short summary. There is one delegated coding request
 at a time. To steer that request while it runs, type a correction in the same
 conversation. Hanging up leaves the coding turn and any approval on screen.

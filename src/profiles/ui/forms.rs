@@ -38,19 +38,27 @@ pub(super) fn connection_form(
     Ok(open_form(state, current, form, target))
 }
 
-/// Open the official endpoint with the address and authentication already set.
-pub(super) fn openai_provider_form(
+/// Create a key-based connection from the provider menu or the voice agent editor.
+pub(super) fn api_key_provider_form(
     state: &mut State,
     current: &SessionConfig,
     target: Target,
 ) -> Result<CommandResult, String> {
     state.store.providers().check_room()?;
+    let voice = matches!(target, Target::VoiceProvider(_));
     let preset = Provider {
-        id: next_id("openai", |id| state.store.provider(id).is_some()),
-        label: "OpenAI API".into(),
+        id: next_id(if voice { "voice-api" } else { "openai" }, |id| {
+            state.store.provider(id).is_some()
+        }),
+        label: if voice { "Voice API" } else { "OpenAI API" }.into(),
         kind: ProviderKind::OpenAiApi,
         subscription: None,
-        base_url: ProviderKind::OpenAiApi.default_url().into(),
+        base_url: if voice {
+            ""
+        } else {
+            ProviderKind::OpenAiApi.default_url()
+        }
+        .into(),
         authentication: Authentication::Stored { key: String::new() },
         timeout_seconds: 600,
     };
@@ -61,7 +69,17 @@ pub(super) fn openai_provider_form(
     )
     .with_description("Enter your OpenAI API key and save with Ctrl+S.");
     form.title = "OpenAI API connection".into();
-    form.fields.sort_by_key(|field| field.name != "key");
+    if voice {
+        form.title = "Voice API connection".into();
+        form.description = "Choose the provider type, name the connection and enter its API key. Leave the URL empty for the official endpoint.".into();
+        if let Some(field) = form.fields.iter_mut().find(|field| field.name == "kind")
+            && let FieldKind::Choice { choices } = &mut field.kind
+        {
+            choices.retain(|c| matches!(c.value.as_str(), "openai-api" | "openai" | "gemini"));
+        }
+    } else {
+        form.fields.sort_by_key(|field| field.name != "key");
+    }
     Ok(open_form(state, current, form, target))
 }
 

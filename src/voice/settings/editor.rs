@@ -198,10 +198,10 @@ impl Editor {
         let mut unavailable = Vec::new();
         for p in profiles.values() {
             match Adapter::for_connection(p) {
-                Ok(_) => rows.push(row(
+                Ok(adapter) => rows.push(row(
                     Action::Connection(p.id.clone()),
                     marked(selected == Some(&p.id), &p.label),
-                    format!("{} · requires GPT-Live at /live/sessions", p.base_url),
+                    format!("{} · {}", adapter.label(), p.base_url),
                 )),
                 Err(reason) => unavailable.push(row(
                     Action::Unavailable(reason),
@@ -213,7 +213,7 @@ impl Editor {
         rows.push(row(
             Action::AddConnection,
             "+ Add API connection",
-            "Save a key in /providers for GPT-Live",
+            "Save a shared OpenAI or Gemini API key connection",
         ));
         rows.extend(unavailable);
         rows.push(row(Action::Home, "Back", "Voice settings"));
@@ -246,6 +246,15 @@ impl Editor {
             .ok_or("Connection removed. Reopen /voice settings.")?;
         let adapter = Adapter::for_connection(profile)?;
         let (agent_id, agent) = self.draft.as_mut().ok_or("Reopen the voice agent")?;
+        let previous = agent
+            .connection
+            .as_ref()
+            .and_then(|key| profiles.get(key))
+            .and_then(|saved| Adapter::for_connection(saved).ok())
+            .unwrap_or_default();
+        if agent.name == previous.label() {
+            agent.name = adapter.label().into();
+        }
         agent.connection = Some(id.to_owned());
         if self.saved.value.agents.contains_key(agent_id) && agent.validate(adapter).is_ok() {
             let mut view = self.save_agent(dir)?;

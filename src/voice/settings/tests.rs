@@ -2,6 +2,7 @@ use super::*;
 use crate::profiles::model::{Authentication, Provider};
 use crate::providers::ProviderKind;
 use crate::voice::provider::{self, Connections};
+use roomkit::voice::VoiceBackend;
 use roomkit_tui::protocol::{Event, FormValues};
 
 fn connection(id: &str, kind: ProviderKind, base: &str) -> Provider {
@@ -45,7 +46,9 @@ fn voice_requires_an_explicit_compatible_connection_and_never_falls_back() -> cr
     prefs.connection = None;
     assert!(provider::resolve(&prefs, &all).is_err());
     prefs.connection = Some("gemini".into());
-    assert!(provider::resolve(&prefs, &all).is_err());
+    let (adapter, _) = provider::resolve(&prefs, &all)?;
+    assert_eq!(adapter.id(), "gemini-live");
+    assert!(prefs.validate(adapter).is_err());
     prefs.connection = Some("removed".into());
     assert!(provider::resolve(&prefs, &all).is_err());
     prefs.connection = Some("proxy".into());
@@ -152,6 +155,53 @@ fn the_home_picker_links_an_existing_provider_without_opening_provider_managemen
 }
 
 #[test]
+fn a_gemini_profile_reuses_an_existing_key_and_offers_native_models_and_voices() -> crate::Result<()>
+{
+    let dir = tempfile::tempdir()?;
+    let google = connection(
+        "studio",
+        ProviderKind::Gemini,
+        ProviderKind::Gemini.default_url(),
+    );
+    let profiles = Connections::from([(google.id.clone(), google)]);
+    crate::storage::write_atomic(
+        &dir.path().join("connections.json"),
+        &serde_json::to_vec(&serde_json::json!({"schema":1,"profiles":profiles}))?,
+    )?;
+    let mut editor = Editor::open(dir.path(), "main")?;
+    let home = editor.home();
+    let list = choose(&mut editor, dir.path(), home, "Voice agents")?;
+    let connections = choose(&mut editor, dir.path(), list, "+ Add voice agent")?;
+    let models = choose(&mut editor, dir.path(), connections, "Connection studio")?;
+    let voices = choose(&mut editor, dir.path(), models, "Gemini 4 Live")?;
+    let Event::Form { form, .. } = choose(&mut editor, dir.path(), voices, "Kore")? else {
+        return Err("Expected profile name".into());
+    };
+    editor.submit(
+        dir.path(),
+        &form.id,
+        &[("name", "Studio Gemini")].into_iter().collect(),
+    )?;
+    let saved = Settings::load(dir.path())?.value;
+    let active = saved.active()?;
+    let (adapter, profile) = provider::resolve(active, &profiles)?;
+    active.validate(adapter)?;
+    assert_eq!(
+        adapter.build(active, profile)?.model_name(),
+        "gemini-4-live"
+    );
+    assert_eq!(active.voice, "Kore");
+    assert_eq!(saved.agents["default"].model, VoiceAgent::default().model);
+    let options = saved.audio(adapter);
+    assert_eq!(
+        (options.input_sample_rate, options.output_sample_rate),
+        (16_000, 24_000)
+    );
+    assert!(roomkit_providers_local_audio::LocalAudioBackend::new(options)?.feeds_aec_reference());
+    Ok(())
+}
+
+#[test]
 fn deleting_an_active_profile_requires_confirmation_and_concurrent_edits_are_rejected()
 -> crate::Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -185,7 +235,7 @@ fn deleting_an_active_profile_requires_confirmation_and_concurrent_edits_are_rej
 fn assert_legacy_audio(saved: &Settings) {
     assert_eq!(saved.input.as_deref(), Some("in:12"));
     assert_eq!(saved.output.as_deref(), Some("out:18"));
-    let opts = saved.audio();
+    let opts = saved.audio(Adapter::GptLive);
     assert!(matches!(opts.input_device,Some(AudioDevice::Name(ref id)) if id=="in:12"));
     assert!(matches!(opts.output_device,Some(AudioDevice::Name(ref id)) if id=="out:18"));
     assert!(opts.aec.is_some() && !opts.mute_mic_during_playback);

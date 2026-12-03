@@ -444,13 +444,14 @@ impl Bridge {
         self.room = s.conversation.to_string();
         self.agent = s.selected_agent.clone();
         self.local = s.local_actor.clone();
-        let adapter = self.transcript.adapter;
-        let speaker = ActorId::new(format!("voice:{}", adapter.id()));
-        if s.actors.len() < roomkit_tui::protocol::limits::MAX_SNAPSHOT_ENTRIES
-            && !s.actors.iter().any(|actor| actor.id == speaker)
-        {
-            s.actors
-                .push(roomkit_tui::protocol::Actor::new(speaker, adapter.label()));
+        for adapter in [provider::Adapter::GptLive, provider::Adapter::GeminiLive] {
+            let speaker = ActorId::new(format!("voice:{}", adapter.id()));
+            if s.actors.len() < roomkit_tui::protocol::limits::MAX_SNAPSHOT_ENTRIES
+                && !s.actors.iter().any(|actor| actor.id == speaker)
+            {
+                s.actors
+                    .push(roomkit_tui::protocol::Actor::new(speaker, adapter.label()));
+            }
         }
         self.transcript.restore(&self.kit, s).await;
         self.history.clear();

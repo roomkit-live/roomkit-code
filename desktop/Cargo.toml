@@ -18,7 +18,7 @@ uzu = ["roomkit-code/uzu"]
 
 [dependencies]
 roomkit-code = { path = "..", version = "0.6.0" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "34d2d170a145dbea4b2cad48b38b0f32e719f529" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "391aa5d7f8a3bce5783ef6c154f5156930a36c74" }
 
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]
