@@ -38,7 +38,7 @@ pub(crate) fn connect(
     kit: Kit,
     capacity: NonZeroUsize,
 ) -> (Client, tokio::task::JoinHandle<()>) {
-    connect_with(engine, kit, capacity, Box::new(Call::headset))
+    connect_with(engine, kit, capacity, Box::new(Call::local_audio))
 }
 
 pub(crate) use audio::Call as VoiceCall;

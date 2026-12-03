@@ -367,6 +367,20 @@ name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+dependencies = [
+ "bytemuck_derive",
+]
+
+[[package]]
+name = "bytemuck_derive"
+version = "1.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
 
 [[package]]
 name = "byteorder-lite"
@@ -731,6 +745,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "derive_more"
+version = "2.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d751e9e49156b02b44f9c1815bcb94b984cdcc4396ecc32521c739452808b134"
+dependencies = [
+ "derive_more-impl",
+]
+
+[[package]]
+name = "derive_more-impl"
+version = "2.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "799a97264921d8623a957f6c3b9011f3b5492f557bbb7a5a19b7fa6d06ba8dcb"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "rustc_version",
+ "syn 2.0.119",
+ "unicode-xid",
 ]
 
 [[package]]
@@ -2485,13 +2521,13 @@ dependencies = [
 [[package]]
 name = "roomkit"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3#75e2f231138a681cacd2eb30055bfbed58518cf3"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb#c7db711132003866bed137aa5402b7f1178ccffb"
 dependencies = [
  "bytes",
  "futures-core",
  "getrandom 0.4.3",
  "jiff 0.2.38",
- "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
+ "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
  "scrypt",
  "serde",
  "serde_json",
@@ -2526,13 +2562,13 @@ dependencies = [
 [[package]]
 name = "roomkit-ai"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3#75e2f231138a681cacd2eb30055bfbed58518cf3"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb#c7db711132003866bed137aa5402b7f1178ccffb"
 dependencies = [
  "base64 0.23.1",
  "fancy-regex 0.20.2",
  "futures-core",
- "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
+ "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
  "saphyr-parser",
  "serde",
  "serde_json",
@@ -2586,7 +2622,7 @@ dependencies = [
  "redis",
  "reqwest",
  "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=5a91d0e255a65dda18252d9b833f7f8d0915182b)",
- "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
+ "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
  "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=5a91d0e255a65dda18252d9b833f7f8d0915182b)",
  "roomkit-auth",
  "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=5a91d0e255a65dda18252d9b833f7f8d0915182b)",
@@ -2596,7 +2632,7 @@ dependencies = [
  "roomkit-providers-gemini",
  "roomkit-providers-llamacpp",
  "roomkit-providers-local-audio",
- "roomkit-providers-openai 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a)",
+ "roomkit-providers-openai 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71)",
  "roomkit-providers-openai 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=bb1cfd6705b8ae57e3fcb1cf28688d747a75dc1e)",
  "roomkit-providers-redis",
  "roomkit-providers-sqlite",
@@ -2645,7 +2681,7 @@ dependencies = [
 [[package]]
 name = "roomkit-core"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3#75e2f231138a681cacd2eb30055bfbed58518cf3"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb#c7db711132003866bed137aa5402b7f1178ccffb"
 dependencies = [
  "jiff 0.2.38",
  "serde",
@@ -2713,15 +2749,15 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-client"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a#815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71#b7dcf659ce28c42317b9073a7a4a6960d3938c71"
 dependencies = [
  "futures-core",
  "jiff 0.2.38",
  "reqwest",
- "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-providers-http 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a)",
+ "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-providers-http 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71)",
  "rustls",
  "serde",
  "serde_json",
@@ -2774,7 +2810,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-http"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a#815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71#b7dcf659ce28c42317b9073a7a4a6960d3938c71"
 dependencies = [
  "openssl-probe",
  "rustls",
@@ -2822,12 +2858,13 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-local-audio"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a#815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71#b7dcf659ce28c42317b9073a7a4a6960d3938c71"
 dependencies = [
  "bytes",
  "cpal",
- "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
+ "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
  "serde_json",
+ "sonora",
  "tokio",
  "tracing",
 ]
@@ -2835,17 +2872,17 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-openai"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a#815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71#b7dcf659ce28c42317b9073a7a4a6960d3938c71"
 dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-util",
  "reqwest",
- "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-providers-client 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a)",
- "roomkit-providers-http 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a)",
+ "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-providers-client 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71)",
+ "roomkit-providers-http 0.1.0-alpha.1 (git+https://github.com/roomkit-live/roomkit-providers?rev=b7dcf659ce28c42317b9073a7a4a6960d3938c71)",
  "roomkit-realtime",
  "serde",
  "serde_json",
@@ -2902,14 +2939,14 @@ dependencies = [
 [[package]]
 name = "roomkit-realtime"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3#75e2f231138a681cacd2eb30055bfbed58518cf3"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb#c7db711132003866bed137aa5402b7f1178ccffb"
 dependencies = [
  "bytes",
  "futures-core",
  "futures-util",
- "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
- "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=75e2f231138a681cacd2eb30055bfbed58518cf3)",
+ "roomkit 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-ai 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
+ "roomkit-core 0.3.0 (git+https://github.com/roomkit-live/roomkit-rs?rev=c7db711132003866bed137aa5402b7f1178ccffb)",
  "serde",
  "serde_json",
  "tokio",
@@ -3605,6 +3642,82 @@ dependencies = [
 ]
 
 [[package]]
+name = "sonora"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d461e6c9ad112f8728919387a4bc5639fd28631f2070171efad38676e907edd8"
+dependencies = [
+ "sonora-aec3",
+ "sonora-agc2",
+ "sonora-common-audio",
+ "sonora-ns",
+ "sonora-simd",
+ "tracing",
+]
+
+[[package]]
+name = "sonora-aec3"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2809c3fda13f71deac22d0ddb6c02c493f254d3da2afe59a7e256a8f15bcffe"
+dependencies = [
+ "sonora-common-audio",
+ "sonora-fft",
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-agc2"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501b5dd3f8bdc8c983dc64a131cef22a429f3ff879d6f0007b8bfe46ec7b96aa"
+dependencies = [
+ "bytemuck",
+ "derive_more",
+ "sonora-common-audio",
+ "sonora-fft",
+ "sonora-simd",
+ "tracing",
+]
+
+[[package]]
+name = "sonora-common-audio"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c05dfa300c14dc8498751ce2c5b87aad2acf1892d4f9d66b92ae2f372a83410"
+dependencies = [
+ "derive_more",
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-fft"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec3529f2cf748f1acc85d9403ffa08a3fe69dec6bf22383910b3bd21aca2fd26"
+dependencies = [
+ "sonora-simd",
+]
+
+[[package]]
+name = "sonora-ns"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31c0a62e78419a174dbf9c9c01943c1ecd8c298a68d15c4fb4906cb19f0428b9"
+dependencies = [
+ "sonora-fft",
+]
+
+[[package]]
+name = "sonora-simd"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f939d8e63a2a0baa7555294d7b09c5e3d382f28358755b920e13ad527658c8fa"
+dependencies = [
+ "cpufeatures",
+]
+
+[[package]]
 name = "sqlite-wasm-rs"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4194,6 +4307,12 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
+
+[[package]]
+name = "unicode-xid"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "untrusted"

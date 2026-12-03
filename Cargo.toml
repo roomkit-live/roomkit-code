@@ -19,10 +19,10 @@ voice = ["dep:voice-engine", "dep:roomkit-realtime", "dep:gpt-live", "dep:roomki
 [dependencies]
 # The optional audio endpoint uses the realtime ABI. The TUI and workspace tools
 # stay on their shared engine ABI until their upstream pins move together.
-voice-engine = { package = "roomkit", git = "https://github.com/roomkit-live/roomkit-rs", rev = "75e2f231138a681cacd2eb30055bfbed58518cf3", optional = true }
-roomkit-realtime = { git = "https://github.com/roomkit-live/roomkit-rs", rev = "75e2f231138a681cacd2eb30055bfbed58518cf3", optional = true }
-gpt-live = { package = "roomkit-providers-openai", git = "https://github.com/roomkit-live/roomkit-providers", rev = "815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a", features = ["live"], optional = true }
-roomkit-providers-local-audio = { git = "https://github.com/roomkit-live/roomkit-providers", rev = "815ede7a39ff4d9a76e79e7ab88dc18f2649cf5a", optional = true }
+voice-engine = { package = "roomkit", git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb", optional = true }
+roomkit-realtime = { git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb", optional = true }
+gpt-live = { package = "roomkit-providers-openai", git = "https://github.com/roomkit-live/roomkit-providers", rev = "b7dcf659ce28c42317b9073a7a4a6960d3938c71", features = ["live"], optional = true }
+roomkit-providers-local-audio = { git = "https://github.com/roomkit-live/roomkit-providers", rev = "b7dcf659ce28c42317b9073a7a4a6960d3938c71", features = ["webrtc-aec"], optional = true }
 roomkit-hooks = { path = "crates/roomkit-hooks", version = "0.1.0" }
 roomkit-auth = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-auth", rev = "46e6aa3810cd6a30c165ff8c124cba67385f2be3" }
 # Keep the engine source identical to the CLI and tools adapters.

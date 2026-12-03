@@ -115,7 +115,7 @@ MCP, skills, hooks and both interfaces.
 
 ### Try a voice conversation in the terminal
 
-On this prototype branch, plug in a headset, set `OPENAI_API_KEY` to a key with
+On this prototype branch, set `OPENAI_API_KEY` to a key with
 GPT-Live access, and run the following from the checkout. On Debian and Ubuntu,
 the native audio build also requires `libasound2-dev` and `pkg-config`.
 
@@ -124,6 +124,9 @@ make voice
 ```
 
 Type `/voice` in the conversation to connect the default microphone and speaker.
+Local WebRTC echo cancellation is active by default. It uses speaker playback
+to reduce echo in the microphone signal, so you can speak over GPT-Live
+on speakers or a headset.
 Microphone audio and recent conversation text go to GPT-Live. Each finished
 utterance appears once in the conversation. GPT-Live handles small talk and
 delegates project requests to the selected coding agent, using

@@ -10,7 +10,7 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
         #[cfg(feature = "voice")]
         (
             "voice",
-            "Talk to this conversation with a headset",
+            "Talk using your microphone and speakers or headset",
             "[start|stop]",
         ),
         (

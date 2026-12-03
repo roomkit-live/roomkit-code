@@ -1,9 +1,9 @@
-//! One headset call. Only the room's selected coding agent can operate on the project.
+//! One local voice call. Only the room's selected coding agent can operate on the project.
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpt_live::live::{OpenAILiveProvider, OpenAiLiveConfig};
-use roomkit_providers_local_audio::{LocalAudioBackend, LocalAudioOptions};
+use roomkit_providers_local_audio::{LocalAudioBackend, LocalAudioOptions, WebRtcAecProvider};
 use roomkit_realtime::{
     RealtimeVoiceChannel, RealtimeVoiceChannelOptions, RealtimeVoiceProvider, ReasoningBackend,
     ReasoningOutput, ReasoningRequest, ReasoningStream, StartSessionOptions, TranscriptionRole,
@@ -248,23 +248,27 @@ impl Drop for Call {
     }
 }
 
+fn local_audio_options() -> LocalAudioOptions {
+    LocalAudioOptions {
+        aec: Some(Arc::new(WebRtcAecProvider::new(None))),
+        input_sample_rate: 24_000,
+        mute_mic_during_playback: false,
+        ..Default::default()
+    }
+}
+
 impl Call {
-    pub fn headset(room: &str, history: Vec<serde_json::Value>) -> Result<Self> {
+    pub fn local_audio(room: &str, history: Vec<serde_json::Value>) -> Result<Self> {
         let key = std::env::var("OPENAI_API_KEY")
             .ok()
             .filter(|key| !key.trim().is_empty())
             .ok_or("Set OPENAI_API_KEY to use GPT-Live voice")?;
         let config = OpenAiLiveConfig::integrator(key);
         let provider = Arc::new(OpenAILiveProvider::new(config)?);
-        let headset = LocalAudioBackend::new(LocalAudioOptions {
-            input_sample_rate: 24_000,
-            mute_mic_during_playback: false,
-            ..Default::default()
-        })?;
-        let headset = Arc::new(headset);
-        Self::open(room, history, provider, headset.clone(), |output| {
+        let audio = Arc::new(LocalAudioBackend::new(local_audio_options())?);
+        Self::open(room, history, provider, audio.clone(), |output| {
             let _speaker =
-                headset.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
+                audio.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
         })
     }
 
@@ -395,5 +399,18 @@ impl Call {
         if let Some(task) = self.task.take() {
             let _ = task.await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_calls_cancel_echo_and_keep_the_microphone_open() -> Result<()> {
+        let options = local_audio_options();
+        assert!(!options.mute_mic_during_playback);
+        assert!(LocalAudioBackend::new(options)?.feeds_aec_reference());
+        Ok(())
     }
 }

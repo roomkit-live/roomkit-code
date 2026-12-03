@@ -55,7 +55,7 @@ impl Segment {
     }
 }
 
-/// One tracker per headset call. The provider can send text without any audio.
+/// One tracker per voice call. The provider can send text without any audio.
 /// A silent device callback or PCM discarded on interruption is no playback proof.
 pub(crate) struct Output {
     current: Mutex<Segment>,
