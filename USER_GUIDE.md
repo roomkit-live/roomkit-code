@@ -703,9 +703,12 @@ Profiles created during the text-chat preview keep their existing tool permissio
 To enable file reads for one of these agents, open **/agents**, choose the agent and select **Edit agent**. Add `read` in **Tools** and save. New agents on tool-capable models start with
 the usual RoomKit Code tools.
 
-Open **/effort** to see the selected model’s reasoning controls. Some checkpoints
-offer an on/off switch, others offer several levels. Reasoning and the visible
-answer share the agent’s output token budget.
+Open **/effort** to set reasoning for this conversation. On checkpoints that
+can disable reasoning, RoomKit starts with reasoning off. Choose **Reasoning on**
+for a switch-only model or a supported level such as **medium**. To make it
+the agent default in the desktop, open **Agents → Edit agent → Model → Reasoning effort**
+and save. When the model emits reasoning, the conversation shows a live **Thinking**
+block that folds when it ends. Reasoning and the answer share the output token budget.
 
 For a new project, `--provider uzu` selects the provider's default model,
 `trymirai/Qwen3.5-0.8B-M`. Use `--model` for a different Mirai model ID.
