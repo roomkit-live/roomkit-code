@@ -112,11 +112,7 @@ fn add_first_agent(
         max_output_tokens: settings.max_output_tokens,
         thinking_budget: settings.thinking_budget,
         instructions: String::new(),
-        tools: if settings.provider == crate::providers::ProviderKind::Uzu {
-            Vec::new()
-        } else {
-            TOOLS.iter().map(|s| (*s).into()).collect()
-        },
+        tools: TOOLS.iter().map(|s| (*s).into()).collect(),
     };
     agent.validate()?;
     let mut project = documents.project.value.clone();

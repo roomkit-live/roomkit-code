@@ -98,7 +98,7 @@ ROOMKIT_BASE_URL=http://localhost:8000/v1 ROOMKIT_MODEL=your-model \
 
 Open **Models** on desktop or **/models** in the terminal to browse the [local model library](USER_GUIDE.md#local-model-library), download in the background and manage installed models.
 
-For [local text chat with Uzu](USER_GUIDE.md#local-uzu-chat), build with the `uzu` feature on Apple Silicon. Coding agents require streaming and tool calling. Provider access and charges
+For [local chat and coding with Uzu](USER_GUIDE.md#local-uzu-chat), build with the `uzu` feature on Apple Silicon. The Mirai catalogue marks models that support tool calling. Provider access and charges
 are governed by your provider account; RoomKit Code does not include inference.
 
 | Action | Terminal | Desktop |

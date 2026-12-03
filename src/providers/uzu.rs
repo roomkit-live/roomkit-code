@@ -1,4 +1,4 @@
-//! The embedded Mirai catalogue and text-only Metal provider.
+//! Mirai model discovery and the embedded Metal provider.
 use super::{CodeProvider, ModelInfo};
 #[cfg(feature = "uzu")]
 use roomkit_ai::AiProvider;
@@ -28,15 +28,134 @@ pub(crate) fn models() -> Vec<ModelInfo> {
     Vec::new()
 }
 
+/// Mirai's chat encoding determines which requests the model can accept.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Capabilities(Vec<String>);
+
+impl From<Vec<String>> for Capabilities {
+    fn from(tags: Vec<String>) -> Self {
+        Self(tags)
+    }
+}
+
+impl Capabilities {
+    fn has(&self, tag: &str) -> bool {
+        self.0.iter().any(|value| value == tag)
+    }
+
+    pub(crate) fn tools(&self) -> bool {
+        self.has("tools") || self.has("requires_tools")
+    }
+
+    pub(crate) fn use_tools(&self, selected: bool) -> Result<bool, String> {
+        if !selected && self.has("requires_tools") {
+            return Err("This Mirai model requires tools. Enable a tool in /agents or select another model.".into());
+        }
+        Ok(selected && self.tools())
+    }
+
+    pub(crate) fn description(&self) -> String {
+        let mut features = if self.has("requires_tools") {
+            "Requires tools"
+        } else if self.tools() {
+            "Tool calling"
+        } else {
+            "Text chat"
+        }
+        .to_owned();
+        if self.has("reasoning") {
+            features.push_str(" · reasoning");
+        }
+        features
+    }
+
+    /// Each pair is the profile value and its label in the effort picker.
+    pub(crate) fn efforts(&self) -> Vec<(&'static str, &'static str)> {
+        let toggle = self.has("reasoning_toggle");
+        let mut choices = vec![(
+            "default",
+            if toggle {
+                "Reasoning off (default)"
+            } else {
+                "Model default"
+            },
+        )];
+        for level in ["low", "medium", "high", "xhigh"] {
+            if self.has(&format!("reasoning_effort_{level}")) {
+                choices.push((level, level));
+            }
+        }
+        if toggle && choices.len() == 1 {
+            // A switch-only encoding maps any positive effort to its native effort.
+            choices.push(("medium", "Reasoning on"));
+        }
+        choices
+    }
+
+    /// Older profiles can name a positive effort on switch-only encodings.
+    /// Show that as the same "Reasoning on" entry used for new profiles.
+    pub(crate) fn effort_value(&self, effort: &str) -> Option<&'static str> {
+        let toggle_only = self.has("reasoning_toggle")
+            && !self
+                .0
+                .iter()
+                .any(|tag| tag.starts_with("reasoning_effort_"));
+        if toggle_only && matches!(effort, "low" | "medium" | "high" | "xhigh") {
+            return Some("medium");
+        }
+        self.efforts()
+            .into_iter()
+            .find_map(|(value, _)| (value == effort).then_some(value))
+    }
+}
+
 /// Live agents on the same model and budget can share the weights. The last
 /// agent dropping its provider releases them, including after a model switch.
 #[derive(Default)]
 pub(crate) struct Models {
+    known: std::sync::Mutex<std::collections::HashMap<String, Capabilities>>,
     #[cfg(feature = "uzu")]
     loaded: std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Weak<Uzu>>>,
 }
 
 impl Models {
+    pub(crate) fn remember(&self, id: &str, caps: &Capabilities) {
+        crate::sync::lock(&self.known).insert(id.into(), caps.clone());
+    }
+
+    pub(crate) fn known(&self, id: &str) -> Option<Capabilities> {
+        crate::sync::lock(&self.known).get(id).cloned()
+    }
+
+    pub(crate) async fn model_capabilities(&self, model: &str) -> Result<Capabilities, String> {
+        if let Some(caps) = self.known(model) {
+            return Ok(caps);
+        }
+        let provider = self.provider(model, None)?;
+        self.capabilities(&provider).await
+    }
+
+    pub(crate) async fn capabilities(
+        &self,
+        provider: &CodeProvider,
+    ) -> Result<Capabilities, String> {
+        #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+        if let CodeProvider::Uzu(uzu) = provider {
+            let info = tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                uzu.configured_model_info(),
+            )
+            .await
+            .map_err(|_| "Mirai catalogue timed out. Try /models again.")?
+            .map_err(|_| "Could not read this Mirai model. Select a checkpoint in /models.")?;
+            let caps = Capabilities::from(info.capabilities);
+            self.remember(uzu.model_name(), &caps);
+            return Ok(caps);
+        }
+        let _ = provider;
+        Err("Uzu model metadata is unavailable on this platform".into())
+    }
+
     #[cfg(feature = "uzu")]
     pub(crate) fn provider(
         &self,
@@ -94,7 +213,6 @@ pub(crate) async fn list_models() -> Result<Vec<ModelInfo>, String> {
     Err(unavailable())
 }
 
-#[cfg(any(feature = "uzu", test))]
 pub(crate) fn text_request(ctx: &roomkit_ai::AiContext) -> roomkit_ai::AiContext {
     // A room can inject coordination tools and contain earlier turns from a coding agent.
     let mut request = ctx.clone();
@@ -124,6 +242,40 @@ mod tests {
         AiContentPart, AiContext, AiMessage, AiMessageContent, AiRole, AiTextPart, AiTool,
         AiToolCallPart,
     };
+
+    #[test]
+    fn tool_support_respects_the_checkpoint_and_the_profile() -> crate::Result<()> {
+        let chat = super::Capabilities::default();
+        let coding = super::Capabilities::from(vec!["tools".into()]);
+        let required = super::Capabilities::from(vec!["requires_tools".into()]);
+        assert!(!chat.use_tools(true)?);
+        assert!(!coding.use_tools(false)?);
+        assert!(coding.use_tools(true)?);
+        assert!(required.use_tools(false).is_err());
+        assert!(required.use_tools(true)?);
+        Ok(())
+    }
+
+    #[test]
+    fn reasoning_controls_match_switches_and_graded_encodings() {
+        let switch = super::Capabilities::from(vec!["reasoning".into(), "reasoning_toggle".into()]);
+        assert_eq!(
+            switch.efforts(),
+            [
+                ("default", "Reasoning off (default)"),
+                ("medium", "Reasoning on")
+            ]
+        );
+        assert_eq!(switch.effort_value("high"), Some("medium"));
+        let graded =
+            super::Capabilities::from(vec!["reasoning".into(), "reasoning_effort_high".into()]);
+        assert_eq!(
+            graded.efforts(),
+            [("default", "Model default"), ("high", "high")]
+        );
+        assert_eq!(graded.effort_value("medium"), None);
+        assert_eq!(super::Capabilities::default().effort_value("high"), None);
+    }
 
     #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
     #[test]

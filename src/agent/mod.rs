@@ -270,7 +270,7 @@ pub(crate) fn text_chat(
     };
     let agent = AiChannel::new(
         ChannelId::new(channel)?,
-        crate::project_memory::AgentProvider::new(provider, None),
+        crate::project_memory::AgentProvider::text_chat(provider),
         options,
     )?;
     Ok((

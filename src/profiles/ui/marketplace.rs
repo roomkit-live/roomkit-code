@@ -94,7 +94,11 @@ impl Profiles {
             entries.push(choice(
                 dest.source_arg("mirai", action, &id),
                 entry.checkpoint.repo,
-                format!("{:.2} GB · {state}", entry.bytes as f64 / 1e9),
+                format!(
+                    "{:.2} GB · {state} · {}",
+                    entry.bytes as f64 / 1e9,
+                    entry.capabilities.description()
+                ),
             ));
         }
         let title = if installed && entries.is_empty() {
@@ -157,10 +161,11 @@ impl Profiles {
                 ("download", "Download in background")
             };
             let body = format!(
-                "{}\n{} · {:.2} GB",
+                "{}\n{} · {:.2} GB · {}",
                 checkpoint.repo,
                 checkpoint.revision,
-                entry.bytes as f64 / 1e9
+                entry.bytes as f64 / 1e9,
+                entry.capabilities.description()
             );
             let mut actions = vec![Choice::new(dest.source_arg("mirai", action, &id), label)];
             if entry.installed && matches!(dest, Destination::Library) {
@@ -194,6 +199,7 @@ impl Profiles {
             dest
         };
         let provider = dest.check(&*self.state.lock().await, &current, ProviderKind::Uzu)?;
+        self.uzu.remember(&checkpoint.repo, &entry.capabilities);
         if let Some(capacity) = entry.context_window {
             crate::sync::lock(&self.reported)
                 .insert((provider.clone(), checkpoint.repo.clone()), capacity);

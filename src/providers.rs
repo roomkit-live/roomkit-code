@@ -157,7 +157,7 @@ impl AiProvider for CodeProvider {
             Self::OpenRouter { provider, vision } => *vision && provider.supports_vision(),
             Self::Local(_) => false,
             #[cfg(feature = "uzu")]
-            Self::Uzu(_) => false,
+            Self::Uzu(p) => p.supports_vision(),
             // The agent setting explicitly enables images, even for a gateway alias.
             Self::Anthropic { vision, .. } => *vision,
         }
@@ -170,7 +170,7 @@ impl AiProvider for CodeProvider {
             Self::OpenRouter { provider: p, .. } => p.supports_deferred_tools(),
             Self::Local(p) => p.inner.supports_deferred_tools(),
             #[cfg(feature = "uzu")]
-            Self::Uzu(_) => false,
+            Self::Uzu(p) => p.supports_deferred_tools(),
             Self::Anthropic { provider: p, .. } => p.inner.supports_deferred_tools(),
         }
     }
@@ -190,7 +190,7 @@ impl AiProvider for CodeProvider {
             Self::OpenRouter { provider: p, .. } => p.supports_response_schema(),
             Self::Local(p) => p.inner.supports_response_schema(),
             #[cfg(feature = "uzu")]
-            Self::Uzu(_) => false,
+            Self::Uzu(p) => p.supports_response_schema(),
             Self::Anthropic { provider: p, .. } => p.inner.supports_response_schema(),
         }
     }
@@ -202,7 +202,7 @@ impl AiProvider for CodeProvider {
             Self::OpenRouter { provider: p, .. } => p.supports_response_schema_with_tools(),
             Self::Local(p) => p.inner.supports_response_schema_with_tools(),
             #[cfg(feature = "uzu")]
-            Self::Uzu(_) => false,
+            Self::Uzu(p) => p.supports_response_schema_with_tools(),
             Self::Anthropic { provider: p, .. } => p.inner.supports_response_schema_with_tools(),
         }
     }

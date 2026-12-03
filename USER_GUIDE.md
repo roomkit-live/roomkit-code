@@ -72,7 +72,7 @@ setup. For Gemini, the next choices are `GOOGLE_API_KEY` and then
 `https://generativelanguage.googleapis.com/v1beta`. OpenRouter defaults to
 `https://openrouter.ai/api/v1` and accepts a custom API root.
 
-Coding agents need a model with streaming and function calling. [Local Uzu chat](#local-uzu-chat) supports text conversations.
+Coding agents need a model with streaming and function calling. [Local Uzu agents](#local-uzu-chat) can use Mirai models that advertise tool calling.
 API requests go to the selected endpoint. File contents returned by tools can
 be included in those requests.
 
@@ -672,15 +672,17 @@ Open **Models** in the desktop sidebar or enter **/models** in the terminal.
 You can browse and install models before configuring an agent.
 
 - **Browse Hugging Face** searches GGUF repositories. Choose a quantization to download.
-- **Browse Mirai** lists chat checkpoints for Uzu, with their size and installation status. Open a checkpoint and choose **Download in background**.
+- **Browse Mirai** lists chat checkpoints for Uzu, with their size, installation status, tool support and reasoning capabilities. Open a checkpoint and choose **Download in background**.
 - **Installed · Hugging Face** and **Installed · Mirai** show the models available to each runtime. Select a model to use it with a compatible agent, or confirm its removal from disk.
 - **Downloads** shows progress in bytes for both catalogues. Close the panel to keep chatting, then open **/downloads** to check progress or cancel. Installing a model leaves your current selection in place.
 
 ## Local Uzu chat
 
-Uzu runs text chat on an Apple Silicon Mac with macOS 26.4 or later. You can
-discuss pasted code and continue the conversation across turns. Workspace tools,
-image attachments and voice are outside this provider's capabilities.
+Uzu runs chat and coding agents locally on an Apple Silicon Mac with macOS 26.4
+or later. In **/models → Browse Mirai**, choose a checkpoint marked **Tool calling**
+to work with workspace files. Your agent’s tools and the conversation’s permission
+mode determine what it can do. Checkpoints marked **Text chat** can discuss code
+you paste into the conversation. Uzu accepts text input.
 
 For this preview, build from source with Rust 1.98 or later and Xcode's Metal
 toolchain. From the checkout, start the terminal or desktop with one of these commands.
@@ -695,6 +697,14 @@ select **No key**. Save, choose an installed Mirai model and create the agent.
 Use **/models → Browse Mirai** to install a missing checkpoint first. Uzu
 reuses the matching revision in `~/.cache/mirai`. If Mirai publishes a new
 revision, the model library shows whether that revision is installed.
+
+Profiles created during the text-chat preview keep their existing tool permissions.
+To enable file reads for one of these agents, open **/agents**, choose the agent and select **Edit agent**. Add `read` in **Tools** and save. New agents on tool-capable models start with
+the usual RoomKit Code tools.
+
+Open **/effort** to see the selected model’s reasoning controls. Some checkpoints
+offer an on/off switch, others offer several levels. Reasoning and the visible
+answer share the agent’s output token budget.
 
 For a new project, `--provider uzu` selects the provider's default model,
 `trymirai/Qwen3.5-0.8B-M`. Use `--model` for a different Mirai model ID.

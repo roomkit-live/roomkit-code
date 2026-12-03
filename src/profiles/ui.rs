@@ -263,7 +263,7 @@ impl Profiles {
             } => {
                 let reported = self.reported(provider, model);
                 let on = (provider, model, reported);
-                new_agent_form(&mut state, &current, on, typed)
+                new_agent_form(&self.uzu, &mut state, &current, on, typed).await
             }
             Action::Agents => Ok(agent_choices(&state.store, &current)),
             Action::NewAgent(id) => self.new_agent(state, current, id).await,
@@ -274,16 +274,16 @@ impl Profiles {
                     return Err("Invalid agent/model selection".into());
                 }
                 self.switch(&state, &mut agent, model);
-                edit_agent_form(&mut state, &current, Some(&agent))
+                edit_agent_form(&self.uzu, &mut state, &current, Some(&agent)).await
             }
             Action::OpenAgent(id) => {
                 let agent = state.store.agent(id).ok_or("Unknown agent")?;
                 Ok(agent_menu(&current, id, &agent))
             }
-            Action::AddAgent => edit_agent_form(&mut state, &current, None),
+            Action::AddAgent => edit_agent_form(&self.uzu, &mut state, &current, None).await,
             Action::EditAgent(id) => {
                 let agent = state.store.agent(id).ok_or("Unknown agent")?;
-                edit_agent_form(&mut state, &current, Some(&agent))
+                edit_agent_form(&self.uzu, &mut state, &current, Some(&agent)).await
             }
             Action::SelectAgent(id) => self.select(kit, terminal, &mut state, current, id).await,
         }

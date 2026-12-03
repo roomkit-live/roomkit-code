@@ -19,16 +19,9 @@ impl Profiles {
         self.reread(kit, &mut state).await?;
         let profile = active(&state, current)?;
         if !state.store.uses_llama_cpp(&profile) {
-            return if argument.is_empty() {
-                Ok(choices(
-                    current,
-                    "effort",
-                    "Reasoning effort · supported levels depend on the model",
-                    effort_choices(),
-                ))
-            } else {
-                self.set_effort(kit, &mut state, current, argument).await
-            };
+            return self
+                .provider_effort(kit, &mut state, current, &profile, argument)
+                .await;
         }
         let target = (
             profile.id.as_str(),
@@ -83,6 +76,41 @@ impl Profiles {
         }
     }
 
+    async fn provider_effort(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        state: &mut State,
+        current: &SessionConfig,
+        profile: &Agent,
+        argument: &str,
+    ) -> Result<CommandResult, String> {
+        let provider = state
+            .store
+            .provider(&profile.provider)
+            .ok_or("Unknown provider")?;
+        if provider.kind == ProviderKind::Uzu {
+            let caps = self.uzu.model_capabilities(&profile.model).await?;
+            if argument.is_empty() {
+                return Ok(choices(
+                    current,
+                    "effort",
+                    &format!("Reasoning · {}", profile.model),
+                    mirai_choices(&caps),
+                ));
+            }
+            let level = caps.effort_value(argument).ok_or("This Mirai model does not offer that effort. Open /effort for its available settings.")?;
+            return self.set_effort(kit, state, current, level).await;
+        } else if argument.is_empty() {
+            return Ok(choices(
+                current,
+                "effort",
+                "Reasoning effort · supported levels depend on the model",
+                effort_choices(),
+            ));
+        }
+        self.set_effort(kit, state, current, argument).await
+    }
+
     async fn set_effort(
         &self,
         kit: &RoomKit<SqliteStore>,
@@ -130,6 +158,13 @@ impl Profiles {
         running.thinking_budget = budget;
         self.keep_running(kit, state, current, running).await
     }
+}
+
+pub(super) fn mirai_choices(caps: &crate::providers::uzu::Capabilities) -> Vec<Choice> {
+    caps.efforts()
+        .into_iter()
+        .map(|(value, label)| choice(value, label, ""))
+        .collect()
 }
 
 fn conversation_settings(

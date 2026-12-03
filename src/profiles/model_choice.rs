@@ -75,6 +75,18 @@ impl Profiles {
     pub(super) fn switch(&self, state: &State, agent: &mut Agent, model: &str) {
         if agent.model != model && !state.store.uses_llama_cpp(agent) {
             agent.context_window = self.reported(&agent.provider, model);
+            if state
+                .store
+                .provider(&agent.provider)
+                .is_some_and(|p| p.kind == ProviderKind::Uzu)
+                && agent.reasoning_effort.as_deref().is_some_and(|level| {
+                    self.uzu
+                        .known(model)
+                        .is_none_or(|caps| caps.effort_value(level).is_none())
+                })
+            {
+                agent.reasoning_effort = None;
+            }
         }
         agent.model = model.into();
     }

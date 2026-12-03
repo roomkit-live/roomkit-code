@@ -93,15 +93,29 @@ impl Profiles {
         provider.validate()?;
         let provider_instance = self.generation_provider(profile, provider)?;
         if provider.kind == crate::providers::ProviderKind::Uzu {
-            return crate::agent::text_chat(
-                channel,
-                &self.resources,
-                profile,
-                provider_instance,
-                conversation,
-                ceiling(profile, provider.kind),
-            )
-            .map_err(|e| e.to_string());
+            let caps = self.uzu.capabilities(&provider_instance).await?;
+            if let Some(effort) = &profile.reasoning_effort
+                && caps.effort_value(effort).is_none()
+            {
+                return Err(format!(
+                    "This Mirai model does not support '{effort}' effort. Choose a supported level in /agents or /effort."
+                ));
+            }
+            let selected = !profile.tools.is_empty()
+                || !profile.skills.is_empty()
+                || profile.mcp.values().any(|tools| !tools.is_empty())
+                || conversation.is_some_and(|room| self.mcp_service.has_session_tools(room));
+            if !caps.use_tools(selected)? {
+                return crate::agent::text_chat(
+                    channel,
+                    &self.resources,
+                    profile,
+                    provider_instance,
+                    conversation,
+                    ceiling(profile, provider.kind),
+                )
+                .map_err(|e| e.to_string());
+            }
         }
         let extensions = crate::agent::Extensions {
             project_memory: self.project_memory.clone(),

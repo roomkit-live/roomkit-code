@@ -87,7 +87,8 @@ pub(super) fn subscription_form(
 /// Opens the form of a new agent on a connection's `model`, with the
 /// capacity its server reported for it: a listed model, or one to type
 /// when `typed`.
-pub(super) fn new_agent_form(
+pub(super) async fn new_agent_form(
+    models: &crate::providers::uzu::Models,
     state: &mut State,
     current: &SessionConfig,
     (provider, model, reported): (&str, &str, Option<u64>),
@@ -100,23 +101,33 @@ pub(super) fn new_agent_form(
         return Err("Invalid provider/model selection".into());
     }
     let on = Some((provider, model, reported));
-    let form = agent_form(None, &state.store, uuid::Uuid::new_v4().to_string(), on)?;
+    let form = agent_form(
+        models,
+        None,
+        &state.store,
+        uuid::Uuid::new_v4().to_string(),
+        on,
+    )
+    .await?;
     Ok(open_form(state, current, form, Target::Agent(None)))
 }
 
 /// Opens an agent's form: a new one, or `existing`'s.
-pub(super) fn edit_agent_form(
+pub(super) async fn edit_agent_form(
+    models: &crate::providers::uzu::Models,
     state: &mut State,
     current: &SessionConfig,
     existing: Option<&Agent>,
 ) -> Result<CommandResult, String> {
     let target = Target::Agent(existing.map(|agent| agent.id.clone()));
     let form = agent_form(
+        models,
         existing,
         &state.store,
         uuid::Uuid::new_v4().to_string(),
         None,
-    )?;
+    )
+    .await?;
     Ok(open_form(state, current, form, target))
 }
 
@@ -178,7 +189,7 @@ fn provider_type(kind: ProviderKind) -> FormField {
                         choice(
                             "uzu",
                             "Local Uzu",
-                            "Text chat on Apple Silicon · no tools or API key",
+                            "Mirai models on Apple Silicon · no API key",
                         )
                     }),
             )
@@ -280,7 +291,8 @@ pub(super) fn provider_form(
     )
 }
 
-pub(super) fn agent_form(
+async fn agent_form(
+    models: &crate::providers::uzu::Models,
     existing: Option<&Agent>,
     store: &ProfileStore,
     id: String,
@@ -294,6 +306,18 @@ pub(super) fn agent_form(
         store.other_ids()
     } else {
         Vec::new()
+    };
+    let (connection, model) = existing
+        .map(|a| (a.provider.as_str(), a.model.as_str()))
+        .or_else(|| preset.map(|(p, m, _)| (p, m)))
+        .unwrap_or_default();
+    let uzu = store
+        .provider(connection)
+        .is_some_and(|p| p.kind == ProviderKind::Uzu);
+    let caps = if uzu && !model.is_empty() {
+        models.model_capabilities(model).await.ok()
+    } else {
+        None
     };
     let default = Agent {
         id: next_id("agent", |id| {
@@ -310,10 +334,38 @@ pub(super) fn agent_form(
         max_output_tokens: None,
         thinking_budget: None,
         instructions: String::new(),
-        tools: TOOLS.iter().map(|s| (*s).into()).collect(),
+        tools: if caps.as_ref().is_some_and(|c| !c.tools()) {
+            Vec::new()
+        } else {
+            TOOLS.iter().map(|s| (*s).into()).collect()
+        },
     };
     let a = existing.unwrap_or(&default);
-    let mut fields = vec![
+    let mut fields = agent_identity_fields(a, store);
+    fields.extend(generation_fields(a, store, caps.as_ref()));
+    let scope = existing
+        .and_then(|agent| store.scope(&agent.id))
+        .unwrap_or(Scope::Global);
+    fields.extend(
+        agent_settings_fields(a, scope)
+            .into_iter()
+            .filter(|f| !uzu || f.name != "vision"),
+    );
+
+    Ok(FormSpec::new(
+        id,
+        "agents",
+        if uzu {
+            "Agent profile · Local Uzu"
+        } else {
+            "Agent profile · save and select"
+        },
+        fields,
+    ))
+}
+
+fn agent_identity_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
+    vec![
         field(
             "id",
             "ID",
@@ -361,30 +413,7 @@ pub(super) fn agent_form(
             false,
             FieldKind::Text,
         ),
-    ];
-    fields.extend(generation_fields(a, store));
-    let scope = existing
-        .and_then(|agent| store.scope(&agent.id))
-        .unwrap_or(Scope::Global);
-    let text_chat = store
-        .provider(&a.provider)
-        .is_some_and(|p| p.kind == ProviderKind::Uzu);
-    fields.extend(
-        agent_settings_fields(a, scope)
-            .into_iter()
-            .filter(|f| !text_chat || !matches!(f.name.as_str(), "tools" | "vision")),
-    );
-
-    Ok(FormSpec::new(
-        id,
-        "agents",
-        if text_chat {
-            "Agent profile · local text chat"
-        } else {
-            "Agent profile · save and select"
-        },
-        fields,
-    ))
+    ]
 }
 
 fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
@@ -437,7 +466,11 @@ fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
     ]
 }
 
-fn generation_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
+fn generation_fields(
+    a: &Agent,
+    store: &ProfileStore,
+    caps: Option<&crate::providers::uzu::Capabilities>,
+) -> Vec<FormField> {
     let mut fields = vec![field(
         "output",
         "Output budget (advanced)",
@@ -462,14 +495,16 @@ fn generation_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
             false, FieldKind::Text,
         ));
     }
+    let saved = a.reasoning_effort.as_deref().unwrap_or("default");
+    let selected = caps.map_or(saved, |caps| caps.effort_value(saved).unwrap_or("default"));
     fields.push(field(
         "effort",
         "Reasoning effort",
-        a.reasoning_effort.as_deref().unwrap_or("default"),
+        selected,
         "Model-specific; default omits the parameter. Also available through /effort",
         true,
         FieldKind::Choice {
-            choices: effort_choices(),
+            choices: caps.map_or_else(effort_choices, super::effort::mirai_choices),
         },
     ));
     fields

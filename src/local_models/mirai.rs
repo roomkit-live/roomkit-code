@@ -33,6 +33,7 @@ pub(crate) struct Entry {
     pub installed: bool,
     pub context_window: Option<u64>,
     pub aliases: Vec<String>,
+    pub capabilities: crate::providers::uzu::Capabilities,
 }
 
 #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
@@ -58,6 +59,7 @@ pub(crate) async fn models() -> Result<Vec<Entry>, String> {
                 },
                 bytes: m.bytes,
                 aliases: m.aliases,
+                capabilities: m.capabilities.into(),
                 installed: m.installed,
                 context_window: m.context_window,
             })

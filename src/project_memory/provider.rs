@@ -10,20 +10,28 @@ use std::{borrow::Cow, future::poll_fn};
 pub(crate) struct AgentProvider {
     inner: CodeProvider,
     view: Option<View>,
+    text_chat: bool,
 }
 impl AgentProvider {
     pub fn new(inner: CodeProvider, view: Option<View>) -> Self {
-        Self { inner, view }
+        Self {
+            inner,
+            view,
+            text_chat: false,
+        }
+    }
+    pub(crate) fn text_chat(inner: CodeProvider) -> Self {
+        Self {
+            inner,
+            view: None,
+            text_chat: true,
+        }
     }
     pub(crate) fn is_text_chat(&self) -> bool {
-        #[cfg(feature = "uzu")]
-        return matches!(self.inner, CodeProvider::Uzu(_));
-        #[cfg(not(feature = "uzu"))]
-        false
+        self.text_chat
     }
 
     async fn request<'a>(&self, ctx: &'a AiContext) -> Cow<'a, AiContext> {
-        #[cfg(feature = "uzu")]
         if self.is_text_chat() {
             return Cow::Owned(crate::providers::uzu::text_request(ctx));
         }
@@ -83,5 +91,34 @@ impl AiProvider for AgentProvider {
     }
     async fn close(&self) {
         self.inner.close().await;
+    }
+}
+
+#[cfg(all(test, feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+mod tests {
+    use super::*;
+    use roomkit_ai::{AiMessage, AiRole, AiTool};
+
+    #[tokio::test]
+    async fn uzu_coding_channels_forward_tool_rounds_and_chat_channels_filter_them()
+    -> crate::Result<()> {
+        let models = crate::providers::uzu::Models::default();
+        let Ok(inner) = models.provider(&crate::providers::uzu::default_model(), None) else {
+            return Ok(());
+        };
+        let coding = AgentProvider::new(inner.clone(), None);
+        let chat = AgentProvider::text_chat(inner);
+        let ctx = AiContext {
+            tools: vec![AiTool::new("read", "Read a file")?],
+            messages: vec![AiMessage::new(AiRole::Tool, "private ticket code")],
+            ..Default::default()
+        };
+        assert!(coding.supports_response_schema());
+        assert!(!coding.supports_response_schema_with_tools());
+        assert!(matches!(coding.request(&ctx).await, Cow::Borrowed(_)));
+        let filtered = chat.request(&ctx).await;
+        assert!(filtered.tools.is_empty());
+        assert!(filtered.messages.is_empty());
+        Ok(())
     }
 }

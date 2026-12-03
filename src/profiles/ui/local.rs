@@ -375,16 +375,20 @@ impl Profiles {
                 })
                 .await
             }
-            Destination::New(provider) => new_agent_form(
-                &mut state,
-                &current,
-                (provider, id, self.reported(provider, id)),
-                false,
-            ),
+            Destination::New(provider) => {
+                new_agent_form(
+                    &self.uzu,
+                    &mut state,
+                    &current,
+                    (provider, id, self.reported(provider, id)),
+                    false,
+                )
+                .await
+            }
             Destination::Edit(agent) => {
                 let mut profile = state.store.agent(agent).ok_or("Unknown agent")?;
                 self.switch(&state, &mut profile, id);
-                edit_agent_form(&mut state, &current, Some(&profile))
+                edit_agent_form(&self.uzu, &mut state, &current, Some(&profile)).await
             }
         }
     }

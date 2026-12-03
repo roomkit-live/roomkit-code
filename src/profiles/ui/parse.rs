@@ -151,7 +151,6 @@ pub(super) fn parse_agent(
         .is_some_and(|p| p.kind == ProviderKind::Uzu)
     {
         profile.vision = false;
-        profile.tools.clear();
     }
     if profile.vision
         && store
