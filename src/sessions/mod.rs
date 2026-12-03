@@ -384,6 +384,15 @@ impl Sessions {
         // From a task's room, the mode is the whole conversation's.
         let tasks = &self.profiles.resources.tasks;
         let root = tasks.root_of(current.room.as_str());
+        for (_, task) in tasks.family(&root) {
+            if task.running()
+                && task.room != current.room.as_str()
+                && let (Ok(room), Ok(agent)) =
+                    (RoomId::new(&task.room), ChannelId::new(&task.agent_id))
+            {
+                self.steer_mode(current, room, &agent).await;
+            }
+        }
         if root == current.room.as_str() {
             return;
         }

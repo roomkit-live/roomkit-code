@@ -15,7 +15,7 @@ pub(crate) struct Spender {
     /// conversation's own room.
     tasks: usize,
     usage: Usage,
-    cost: Option<ConversationCost>,
+    pub(crate) cost: Option<ConversationCost>,
 }
 
 impl Spender {

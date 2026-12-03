@@ -159,10 +159,14 @@ pub(crate) async fn keep_modes(kit: &RoomKit<SqliteStore>, policy: &Policy) {
 
 /// Keeps each conversation's mode as it changes, whoever changes it: the
 /// person with `/mode`, the agent with its plan mode tools.
-pub(crate) fn follow_modes(kit: &RoomKit<SqliteStore>, policy: &Policy) {
+pub(crate) fn follow_modes(
+    kit: &RoomKit<SqliteStore>,
+    policy: &Policy,
+    resources: &crate::agent::Resources,
+) {
     let (kit, policy) = (kit.downgrade(), policy.clone());
     let mut changes = policy.changes.subscribe();
-    tokio::spawn(async move {
+    resources.follow(async move {
         while changes.changed().await.is_ok() {
             let Some(kit) = kit.upgrade() else {
                 break;

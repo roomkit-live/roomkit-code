@@ -188,10 +188,13 @@ impl Tasks {
         self.board().restored.insert(room.to_owned())
     }
 
-    /// Lists `tasks`, which earlier launches ran, telling no one: a task the
-    /// hooks already reported stays as they told it.
+    /// Publish earlier tasks to any views that opened while history was loading.
+    /// Tasks already reported by the hooks keep their live state.
     pub(crate) fn restored(&self, tasks: Vec<Task>) {
-        self.board().tasks.restore(tasks);
+        if !tasks.is_empty() {
+            self.board().tasks.restore(tasks);
+            self.changes.send_replace(());
+        }
     }
 
     /// The tasks of `room` could not all be read: its next view tries again.

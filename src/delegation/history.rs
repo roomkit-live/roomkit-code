@@ -25,12 +25,16 @@ pub(crate) async fn restore(
     current: &SessionConfig,
 ) {
     let (tasks, roster) = (&profiles.resources.tasks, &profiles.resources.roster);
-    if !tasks.restoring(current.room.as_str()) {
+    let root = current
+        .group
+        .clone()
+        .unwrap_or_else(|| tasks.root_of(current.room.as_str()));
+    if !tasks.restoring(&root) {
         return;
     }
     let (mut children, failure) = task_rooms(kit, current.organization.clone()).await;
     if let Some(error) = failure {
-        tasks.unread(current.room.as_str());
+        tasks.unread(&root);
         let room = json!({"room": current.room.as_str()});
         let error = error.to_string();
         profiles
@@ -38,7 +42,7 @@ pub(crate) async fn restore(
             .record("tasks_not_restored", room, Some(&error));
     }
     let mut found = Vec::new();
-    let mut rooms = vec![(current.room.as_str().to_owned(), 0)];
+    let mut rooms = vec![(root, 0)];
     while let Some((parent, depth)) = rooms.pop() {
         // The depth bound only guards against a cycle.
         if depth > MAX_DEPTH {

@@ -235,11 +235,16 @@ pub(super) async fn add_delegated(
         .into_iter()
         .map(|(_, task)| task)
         .collect();
-    if listed.is_empty() {
+    let leads = spending::leads(&app.kit, &app.profiles, config).await;
+    let shown = config.agent.as_str();
+    if listed.is_empty()
+        && leads.as_ref().is_some_and(|agents| {
+            agents.is_empty() || matches!(agents.as_slice(), [agent] if agent.is_agent(shown))
+        })
+    {
         return;
     }
-    let leads = spending::leads(&app.kit, &app.profiles, config).await;
-    summary.add_tasks(leads, &listed, config.agent.as_str());
+    summary.add_tasks(leads.unwrap_or_default(), &listed, shown);
 }
 
 /// The conversation shown at exit with its agent, priced as the profiles

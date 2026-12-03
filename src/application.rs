@@ -92,6 +92,13 @@ impl Application {
         }
     }
 
+    async fn finish_modes(&self) {
+        self.profiles.resources.stop_following().await;
+        if !self.profiles.unattended() {
+            crate::sessions::keep_modes(&self.kit, &self.policy).await;
+        }
+    }
+
     pub async fn close(&self) -> Result<()> {
         // Each step is recorded as it begins: a close that never ends shows
         // in the diagnostics where it stopped.
@@ -116,9 +123,7 @@ impl Application {
         self.profiles.mcp_runtime.close().await;
         // The conversations' modes, kept as they change, once more before the
         // engine closes its store.
-        if !self.profiles.unattended() {
-            crate::sessions::keep_modes(&self.kit, &self.policy).await;
-        }
+        self.finish_modes().await;
         step("engine");
         // Closing cancels running shell calls: the agents' slots record what
         // they changed as they close, before the engine closes its store.
@@ -211,7 +216,7 @@ async fn setup(
     gate::install(kit, gate)?;
     crate::ask_user::install(kit, channel.clone(), policy.clone())?;
     if !settings.unattended {
-        crate::sessions::follow_modes(kit, policy);
+        crate::sessions::follow_modes(kit, policy, &profiles.resources);
         // Nobody reads an unattended launch past its answer: its agent is
         // told nothing a turn of its own would answer.
         profiles.resources.follow_job_ends(kit);
@@ -342,6 +347,7 @@ async fn abandon(
     profiles
         .diagnostics
         .record("application_start_failed", fields, Some(error));
+    profiles.resources.stop_following().await;
     profiles.local_models.cancel_preparation();
     profiles.resources.messages.close().await;
     profiles.resources.compactions.close().await;

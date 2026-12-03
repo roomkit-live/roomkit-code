@@ -75,10 +75,17 @@ pub(super) fn subscribe(
     let (profiles, services) = (sessions.profiles.clone(), sessions.services.clone());
     let (policy, kit) = (sessions.policy.clone(), sessions.kit.clone());
     let (tx, rx) = watch::channel(Vec::new());
+    if current.group.is_none() {
+        profiles
+            .resources
+            .tasks
+            .viewing(current.room.as_str(), current.agent.as_str());
+    }
+    profiles.resources.follow({
+        let (kit, profiles, current) = (kit.clone(), profiles.clone(), current.clone());
+        async move { crate::delegation::history::restore(&kit, &profiles, &current).await }
+    });
     tokio::spawn(async move {
-        crate::delegation::history::restore(&kit, &profiles, &current).await;
-        let tasks = &profiles.resources.tasks;
-        tasks.viewing(current.room.as_str(), current.agent.as_str());
         loop {
             let view = (&kit, &profiles, &*services, &current);
             let (mut events, poll) = events(view, &mut sources).await;

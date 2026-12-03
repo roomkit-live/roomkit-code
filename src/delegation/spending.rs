@@ -108,10 +108,10 @@ pub(crate) async fn leads(
     kit: &RoomKit<SqliteStore>,
     profiles: &Profiles,
     config: &SessionConfig,
-) -> Vec<Spender> {
-    let Ok(agents) = crate::exit_summary::usage_by_agent(kit, &config.room).await else {
-        return Vec::new();
-    };
+) -> Option<Vec<Spender>> {
+    let agents = crate::exit_summary::usage_by_agent(kit, &config.room)
+        .await
+        .ok()?;
     let mut leads = Vec::new();
     for (agent, usage) in agents {
         let organization = config.organization.clone();
@@ -135,7 +135,7 @@ pub(crate) async fn leads(
             cost.flatten(),
         ));
     }
-    leads
+    Some(leads)
 }
 
 /// What the ended tasks of `current`'s conversation cost in its currency,
@@ -194,9 +194,10 @@ async fn own_cost(
         return cost;
     }
     let room = RoomId::new(root).ok()?;
-    let agent = ChannelId::new(tasks.lead_of(root)?).ok()?;
-    let organization = current.organization.clone();
-    let (cost, _) = priced(kit, profiles, &room, &agent, organization, true).await?;
+    let mut config = current.clone();
+    config.room = room;
+    let agents = leads(kit, profiles, &config).await?;
+    let cost = sum(agents.iter().map(|agent| agent.cost.as_ref()));
     tasks.keep_own_cost(root, version, cost.clone());
     cost
 }

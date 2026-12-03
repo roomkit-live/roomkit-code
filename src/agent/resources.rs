@@ -5,6 +5,8 @@ use super::*;
 /// Application-scoped resources survive turn, agent and connection changes.
 /// Tool adapters derive archive/process ownership from the room and agent IDs.
 pub(crate) struct Resources {
+    followers: tokio_util::task::TaskTracker,
+    stop_followers: tokio_util::sync::CancellationToken,
     pub messages: Arc<crate::messages::Messages>,
     pub instructions: Arc<crate::instructions::Instructions>,
     /// Each conversation's compactions, for the agents whose memory compacts.
@@ -98,6 +100,8 @@ impl Resources {
             tasks: Arc::default(),
             turn_ends: Arc::default(),
             messages: Arc::default(),
+            followers: Default::default(),
+            stop_followers: Default::default(),
         })
     }
 
@@ -115,6 +119,18 @@ impl Resources {
         plans && processes && shell && outputs
     }
 
+    pub(crate) fn follow(&self, work: impl std::future::Future<Output = ()> + Send + 'static) {
+        let stop = self.stop_followers.clone();
+        self.followers.spawn(async move {
+            tokio::select! { biased; () = stop.cancelled() => {}, () = work => {} }
+        });
+    }
+    pub(crate) async fn stop_following(&self) {
+        self.stop_followers.cancel();
+        self.followers.close();
+        self.followers.wait().await;
+    }
+
     /// Tell each agent when a background job it started ends, a process or
     /// what a shell command left running, from now until the resources
     /// close: the agent reads it in a turn of its own, or in the turn it is
@@ -122,7 +138,7 @@ impl Resources {
     pub fn follow_job_ends(&self, kit: &roomkit::RoomKit<roomkit_providers_sqlite::SqliteStore>) {
         for ends in [self.processes.ends(), self.shell.ends()] {
             let kit = kit.clone();
-            tokio::spawn(async move { roomkit_tools_roomkit::notify_job_ends(&kit, ends).await });
+            self.follow(async move { roomkit_tools_roomkit::notify_job_ends(&kit, ends).await });
         }
     }
 }

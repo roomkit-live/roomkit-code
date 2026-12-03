@@ -235,8 +235,15 @@ impl Sessions {
             if choices.len() == LISTED {
                 break;
             }
-            if let Some(choice) = self.choice(room, current).await? {
-                choices.push(choice);
+            match self.choice(room, current).await {
+                Ok(Some(choice)) => choices.push(choice),
+                Ok(None) => {}
+                Err(error)
+                    if matches!(
+                        error.downcast_ref::<roomkit::RoomKitError>(),
+                        Some(roomkit::RoomKitError::RoomNotFound(_))
+                    ) => {}
+                Err(error) => return Err(error),
             }
         }
         Ok(choices)
