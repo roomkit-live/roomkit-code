@@ -1,5 +1,5 @@
 //! Live captions and their durable projection onto the coding room's timeline.
-use super::{Kit, audio::Recorded, output::Response};
+use super::{Kit, audio::Recorded, output::Response, provider::Adapter};
 use roomkit::{
     ConversationStore, UpdateEventOptions,
     model::{ChannelId, ChannelType, EventId, EventSource, RoomEvent, RoomId, TextContent},
@@ -8,10 +8,9 @@ use roomkit_tui::protocol::{ActorId, Event, Item, Message, MessageId, RowPositio
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-const VOICE: &str = "voice:gpt-live";
 const PREFIX: &str = "voice-reply-";
-const PLAYED: &str = "gpt_live_played";
-const INTERRUPTED: &str = "gpt_live_interrupted";
+const PLAYED: &str = "voice_played";
+const INTERRUPTED: &str = "voice_interrupted";
 pub(super) const CUT: &str = "⏸ ";
 
 fn id(response: Uuid) -> String {
@@ -33,7 +32,39 @@ pub(super) async fn style_input(kit: &Kit, room: &str, msg: &mut Message) {
     }
 }
 
-fn caption(id: &str, words: &str, played: bool, interrupted: bool, anchor: u64) -> Message {
+// Old GPT-Live captions predate provider-independent playback metadata.
+fn speech_provider(row: &RoomEvent) -> Option<&str> {
+    let id = row.source.provider.as_deref()?;
+    (row.metadata.get("voice_speech").and_then(|v| v.as_bool()) == Some(true)
+        || (id == "gpt-live"
+            && row
+                .metadata
+                .get("gpt_live_speech")
+                .and_then(|v| v.as_bool())
+                == Some(true)))
+    .then_some(id)
+}
+
+fn playback_flag(row: &RoomEvent, flag: &str) -> Option<bool> {
+    let legacy = if flag == PLAYED {
+        "gpt_live_played"
+    } else {
+        "gpt_live_interrupted"
+    };
+    row.metadata
+        .get(flag)
+        .or_else(|| row.metadata.get(legacy))
+        .and_then(|v| v.as_bool())
+}
+
+fn caption(
+    id: &str,
+    provider: &str,
+    words: &str,
+    played: bool,
+    interrupted: bool,
+    anchor: u64,
+) -> Message {
     // The marker exists only on the terminal projection. The model reads plain text.
     let words = words.strip_prefix("🔊 ").unwrap_or(words);
     let text = if interrupted {
@@ -43,7 +74,7 @@ fn caption(id: &str, words: &str, played: bool, interrupted: bool, anchor: u64) 
     } else {
         words.to_owned()
     };
-    let mut msg = Message::new(id, VOICE, text);
+    let mut msg = Message::new(id, format!("voice:{provider}"), text);
     // A caption beginning at this boundary precedes later coding output anchored
     // there, even if that output committed before the transcript's final callback.
     msg.position = Some(RowPosition::stored(anchor.saturating_add(1), Some(anchor)));
@@ -51,6 +82,7 @@ fn caption(id: &str, words: &str, played: bool, interrupted: bool, anchor: u64) 
 }
 
 struct Draft {
+    adapter: Adapter,
     response: Response,
     words: String,
     anchor: u64,
@@ -70,6 +102,7 @@ impl Draft {
     fn message(&self) -> Message {
         caption(
             &id(self.response.id),
+            self.adapter.id(),
             &self.words,
             self.response.played(),
             self.interrupted,
@@ -80,6 +113,7 @@ impl Draft {
 
 #[derive(Default)]
 pub(super) struct Transcript {
+    pub(super) adapter: Adapter,
     latest: u64,
     playback_start: Option<(Uuid, u64)>,
     code_drafts: BTreeMap<MessageId, u64>,
@@ -151,6 +185,7 @@ impl Transcript {
             .position(|d| d.response.id == response.id)
             .unwrap_or_else(|| {
                 self.captions.push(Draft {
+                    adapter: self.adapter,
                     response,
                     user,
                     anchor,
@@ -210,7 +245,7 @@ impl Transcript {
             let key = draft.response.id;
             let room = RoomId::new(room)?;
             let mut source = EventSource::new(ChannelId::new(agent.as_str())?, ChannelType::AI);
-            source.provider = Some("gpt-live".into());
+            source.provider = Some(draft.adapter.id().into());
             let mut row =
                 RoomEvent::new(room.clone(), source, TextContent::new(draft.words.clone()));
             row.id = EventId::new(id(key))?;
@@ -221,7 +256,7 @@ impl Transcript {
             if draft.interrupted {
                 row.metadata.insert(INTERRUPTED.into(), true.into());
             }
-            row.metadata.insert("gpt_live_speech".into(), true.into());
+            row.metadata.insert("voice_speech".into(), true.into());
             row.metadata.insert("voice_order_version".into(), 2.into());
             let stored = kit.commit_event(&room, row, Default::default()).await?;
             self.latest = self.latest.max(stored.index);
@@ -254,6 +289,7 @@ impl Transcript {
             if interrupted {
                 // Heard sound can be cut before the first transcript fragment.
                 let draft = Draft {
+                    adapter: self.adapter,
                     response: response.clone(),
                     user: None,
                     anchor: self.start_index(response.id),
@@ -268,13 +304,11 @@ impl Transcript {
             self.playback_start = Some((response.id, self.latest));
             return Ok(None);
         };
+        let Some(provider) = speech_provider(&row) else {
+            return Ok(None);
+        };
         if row.room_id.as_str() != room
-            || row.source.provider.as_deref() != Some("gpt-live")
-            || row
-                .metadata
-                .get(if interrupted { INTERRUPTED } else { PLAYED })
-                .and_then(|v| v.as_bool())
-                == Some(true)
+            || playback_flag(&row, if interrupted { INTERRUPTED } else { PLAYED }) == Some(true)
         {
             return Ok(None);
         }
@@ -285,6 +319,7 @@ impl Transcript {
             .unwrap_or(row.index);
         let msg = caption(
             key.as_str(),
+            provider,
             &roomkit_core::rules::transcoding::text_of(&row.content),
             true,
             interrupted,
@@ -344,18 +379,12 @@ impl Transcript {
             if row.room_id.as_str() != snapshot.conversation.as_str() {
                 continue;
             }
-            if row.source.provider.as_deref() != Some("gpt-live")
-                || row
-                    .metadata
-                    .get("gpt_live_speech")
-                    .and_then(|v| v.as_bool())
-                    != Some(true)
-            {
+            let Some(provider) = speech_provider(&row) else {
                 if row.source.channel_type == ChannelType::AI {
                     remove_legacy_badge(msg);
                 }
                 continue;
-            }
+            };
             let anchor = row
                 .metadata
                 .get("follows_index")
@@ -379,19 +408,17 @@ impl Transcript {
                 )
             };
             // Earlier builds embedded a speaker emoji and recorded no playback evidence.
-            let words = if row.metadata.contains_key(PLAYED) {
+            let words = if playback_flag(&row, PLAYED).is_some() {
                 &msg.text
             } else {
                 msg.text.strip_prefix("🔊 ").unwrap_or(&msg.text)
             };
             *msg = caption(
                 key.as_str(),
+                provider,
                 words,
-                row.metadata
-                    .get(PLAYED)
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false),
-                row.metadata.get(INTERRUPTED).and_then(|v| v.as_bool()) == Some(true),
+                playback_flag(&row, PLAYED).unwrap_or(false),
+                playback_flag(&row, INTERRUPTED) == Some(true),
                 anchor,
             );
             reordered = true;
@@ -415,7 +442,7 @@ fn order_captions(items: &mut [Item]) {
     ordered.sort_by_key(|i| {
         (
             i.position().map(RowPosition::key),
-            !matches!(i, Item::Message(m) if m.actor.as_str()==VOICE),
+            !matches!(i, Item::Message(m) if m.actor.as_str().starts_with("voice:")),
         )
     });
     for (slot, item) in placed.drain(..).zip(ordered) {

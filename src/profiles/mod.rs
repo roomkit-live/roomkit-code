@@ -46,6 +46,8 @@ use pending::PendingUi;
 pub(crate) use provider::GEMINI_SERVER;
 use runtime::AgentRuntime;
 use slot::AgentSlot;
+#[cfg(feature = "voice")]
+pub(crate) use store::voice_connections;
 use store::{ProfileStore, Scope};
 pub(crate) use worker::profile_id;
 

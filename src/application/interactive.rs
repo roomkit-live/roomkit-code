@@ -125,7 +125,8 @@ async fn show_view(
         return Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)));
     }
     #[cfg(feature = "voice")]
-    let (client, voice) = crate::voice::connect(client, app.kit.clone(), QUEUE);
+    let (client, voice) =
+        crate::voice::connect(client, app.kit.clone(), QUEUE, settings.state_dir.clone());
     let renderers = crate::tool_views::renderers(&settings.workspace);
     let mut terminal = tokio::task::spawn_blocking(move || {
         roomkit_tui::run_with_observer(client, renderers, settings.ui, observer)

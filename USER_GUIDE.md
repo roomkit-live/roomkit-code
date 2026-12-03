@@ -638,6 +638,14 @@ CodeLALA v1 and Olala v1 mini use a dedicated OVH llama.cpp build. On first use,
 
 ## Providers and agents
 
+In the terminal voice build (`make voice`), open **/voice settings** to choose
+a saved API connection, realtime model, speaking voice, microphone and playback
+device. Use Tab between fields, arrows to choose and Ctrl+S to save. The
+microphone and output can each follow the system default. Preferences apply
+to the next call across projects on this machine. **Ctrl+G** starts or ends a
+call in the current conversation. The coding agent selected in **/agents**
+still handles project requests. GPT-Live is the first supported voice adapter.
+
 **/providers** manages connections shared across your projects. Add a name, provider type, API
 base URL, timeout and authentication: no key, a stored key, or a named environment
 variable. Stored keys live in a private local file (0600), not an OS keychain;

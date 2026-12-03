@@ -115,15 +115,28 @@ MCP, skills, hooks and both interfaces.
 
 ### Try a voice conversation in the terminal
 
-On this prototype branch, set `OPENAI_API_KEY` to a key with
-GPT-Live access, and run the following from the checkout. On Debian and Ubuntu,
-the native audio build also requires `libasound2-dev` and `pkg-config`.
+Run the voice build from the checkout. On Debian and Ubuntu, install
+`libasound2-dev` and `pkg-config` first.
 
 ```sh
 make voice
 ```
 
-Press **Ctrl+G** in the terminal to connect the default microphone and speaker.
+Open `/voice settings` to select a connection saved in `/providers`, a realtime
+agent model, a speaking voice, a microphone and a playback device. Use Tab to
+move, the arrow keys to choose, and Ctrl+S to save. Settings apply to the next
+call and are shared across projects on this machine. Each device can follow
+the system default.
+
+The first adapter is OpenAI GPT-Live. Choose a stored API key or an environment
+reference in `/providers`. Automatic selection uses the sole OpenAI API
+connection at `https://api.openai.com/v1`. If there are several, select one.
+If there are none, the original `OPENAI_API_KEY` setup still works. A custom
+OpenAI-compatible connection must serve the GPT-Live protocol at
+`<API base>/live/sessions` and be explicitly selected. ChatGPT subscription
+credentials and text-only providers are unavailable for this voice adapter.
+
+Press **Ctrl+G** in the terminal to connect the selected microphone and speaker.
 Press it again to end the voice session. The shortcut keeps your current draft.
 You can also type `/voice` to connect.
 Local WebRTC echo cancellation is active by default. It uses speaker playback

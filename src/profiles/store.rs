@@ -220,3 +220,13 @@ pub(super) fn other_local_models(
         .map(|agent| agent.model)
         .collect())
 }
+
+/// Read the current shared connections, including edits from another terminal.
+#[cfg(feature = "voice")]
+pub(crate) fn voice_connections(
+    state_dir: &Path,
+) -> Result<std::collections::BTreeMap<String, Provider>, String> {
+    let providers = Document::<Providers>::load(state_dir.join("connections.json"))?.value;
+    startup::validate_providers(&providers)?;
+    Ok(providers.profiles)
+}

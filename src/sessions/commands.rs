@@ -11,7 +11,7 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
         (
             "voice",
             "Talk using your microphone and speakers or headset",
-            "[start|stop|toggle]",
+            "[start|stop|toggle|settings]",
         ),
         (
             "update",

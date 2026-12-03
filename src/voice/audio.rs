@@ -2,8 +2,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use gpt_live::live::{OpenAILiveProvider, OpenAiLiveConfig};
-use roomkit_providers_local_audio::{LocalAudioBackend, LocalAudioOptions, WebRtcAecProvider};
+use super::{provider, settings::Preferences};
+use roomkit_providers_local_audio::LocalAudioBackend;
 use roomkit_realtime::{
     RealtimeVoiceChannel, RealtimeVoiceChannelOptions, RealtimeVoiceProvider, ReasoningBackend,
     ReasoningOutput, ReasoningRequest, ReasoningStream, StartSessionOptions, TranscriptionRole,
@@ -230,6 +230,7 @@ impl ReasoningBackend for Dialogue {
 }
 
 pub(crate) struct Call {
+    pub(super) adapter: provider::Adapter,
     #[cfg(test)]
     pub(crate) channel: RealtimeVoiceChannel,
     pub(super) events: mpsc::Receiver<Heard>,
@@ -248,33 +249,37 @@ impl Drop for Call {
     }
 }
 
-fn local_audio_options() -> LocalAudioOptions {
-    LocalAudioOptions {
-        aec: Some(Arc::new(WebRtcAecProvider::new(None))),
-        input_sample_rate: 24_000,
-        mute_mic_during_playback: false,
-        ..Default::default()
-    }
-}
-
 impl Call {
-    pub fn local_audio(room: &str, history: Vec<serde_json::Value>) -> Result<Self> {
-        let key = std::env::var("OPENAI_API_KEY")
-            .ok()
-            .filter(|key| !key.trim().is_empty())
-            .ok_or("Set OPENAI_API_KEY to use GPT-Live voice")?;
-        let config = OpenAiLiveConfig::integrator(key);
-        let provider = Arc::new(OpenAILiveProvider::new(config)?);
-        let audio = Arc::new(LocalAudioBackend::new(local_audio_options())?);
-        Self::open(room, history, provider, audio.clone(), |output| {
-            let _speaker =
-                audio.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
-        })
+    pub fn local_audio(
+        dir: &std::path::Path,
+        room: &str,
+        history: Vec<serde_json::Value>,
+    ) -> Result<Self> {
+        let saved = Preferences::load(dir)?.value;
+        let connections = crate::profiles::voice_connections(dir)?;
+        let (adapter, connection) = provider::resolve(&saved, &connections)?;
+        saved.validate(adapter)?;
+        let provider = adapter.build(&saved, connection)?;
+        let audio = Arc::new(LocalAudioBackend::new(saved.audio())?);
+        Self::open(
+            room,
+            history,
+            adapter,
+            saved.voice,
+            provider,
+            audio.clone(),
+            |output| {
+                let _speaker =
+                    audio.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
+            },
+        )
     }
 
     pub(crate) fn open(
         room: &str,
         history: Vec<serde_json::Value>,
+        adapter: provider::Adapter,
+        voice: String,
         provider: Arc<dyn RealtimeVoiceProvider>,
         transport: Arc<dyn VoiceBackend>,
         observe_output: impl FnOnce(Arc<Output>),
@@ -299,7 +304,7 @@ impl Call {
         let failure = failed.clone();
         provider.on_error(Arc::new(move |_, _, _| failure.cancel()));
         let channel = RealtimeVoiceChannel::new(
-            ChannelId::new("gpt-live")?,
+            ChannelId::new(adapter.id())?,
             provider.clone(),
             transport,
             RealtimeVoiceChannelOptions {
@@ -308,7 +313,7 @@ impl Call {
                 input_sample_rate: 24_000,
                 output_sample_rate: 24_000,
                 system_prompt: Some(PROMPT.into()),
-                voice: Some("marin".into()),
+                voice: Some(voice),
                 emit_transcription_events: false,
                 tool_recovery: false,
                 ..Default::default()
@@ -350,7 +355,7 @@ impl Call {
                 channel.end_session(&session).await;
                 "Voice disconnected"
             } else {
-                "Could not open voice. Check GPT-Live API access and microphone permissions."
+                "Could not open voice. Check the connection and audio devices in /voice settings and microphone permissions."
             };
             channel.close().await;
             if !cancel.is_cancelled() {
@@ -358,6 +363,7 @@ impl Call {
             }
         });
         Ok(Self {
+            adapter,
             #[cfg(test)]
             channel: observed_channel,
             events,
@@ -387,7 +393,7 @@ impl Call {
             return Some(format!("Mic › {recent}"));
         }
         Some(if speaking {
-            "GPT-Live · speaking".into()
+            format!("{} · speaking", self.adapter.label())
         } else {
             "Mic · listening".into()
         })
@@ -408,7 +414,7 @@ mod tests {
 
     #[test]
     fn local_calls_cancel_echo_and_keep_the_microphone_open() -> Result<()> {
-        let options = local_audio_options();
+        let options = Preferences::default().audio();
         assert!(!options.mute_mic_during_playback);
         assert!(LocalAudioBackend::new(options)?.feeds_aec_reference());
         Ok(())

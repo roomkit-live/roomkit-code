@@ -15,8 +15,7 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
     .await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session, output) =
-        open(&app, &settings.workspace, "").await;
+    let (client, bridge, engine, provider, session, output) = open(&app, &settings, "").await;
     let user = |is_final| SimulateTranscriptionOptions {
         role: TranscriptionRole::User,
         is_final,
@@ -144,7 +143,7 @@ type Attached = (
     Arc<crate::voice::VoiceOutput>,
 );
 
-async fn open(app: &Application, workspace: &std::path::Path, argument: &str) -> Attached {
+async fn open(app: &Application, settings: &crate::config::Settings, argument: &str) -> Attached {
     let provider = Arc::new(MockRealtimeProvider::new(
         roomkit_realtime::MockRealtimeProviderOptions {
             full_duplex: true,
@@ -155,12 +154,17 @@ async fn open(app: &Application, workspace: &std::path::Path, argument: &str) ->
     let (opened, mut audio) = tokio::sync::mpsc::unbounded_channel();
     let upstream = provider.clone();
     let headset = transport.clone();
-    let open: crate::voice::OpenCall = Box::new(move |room, history| {
+    let open: crate::voice::OpenCall = Box::new(move |_, room, history| {
         let mut output = None;
-        let call =
-            crate::voice::VoiceCall::open(room, history, upstream.clone(), headset.clone(), |o| {
-                output = Some(o)
-            })?;
+        let call = crate::voice::VoiceCall::open(
+            room,
+            history,
+            crate::voice::VoiceAdapter::GptLive,
+            "marin".into(),
+            upstream.clone(),
+            headset.clone(),
+            |o| output = Some(o),
+        )?;
         opened
             .send((call.channel.clone(), output.unwrap()))
             .unwrap();
@@ -168,9 +172,17 @@ async fn open(app: &Application, workspace: &std::path::Path, argument: &str) ->
     });
     let capacity = NonZeroUsize::new(256).unwrap();
     let (connection_to_engine, host) = connection(capacity);
-    let engine = tokio::spawn(app.session().run_with_commands(host, app.router(workspace)));
-    let (client, bridge) =
-        crate::voice::connect_with(connection_to_engine, app.kit.clone(), capacity, open);
+    let engine = tokio::spawn(
+        app.session()
+            .run_with_commands(host, app.router(&settings.workspace)),
+    );
+    let (client, bridge) = crate::voice::connect_with(
+        connection_to_engine,
+        app.kit.clone(),
+        capacity,
+        settings.state_dir.clone(),
+        open,
+    );
     assert!(matches!(event(&client).await, Event::Snapshot(_)));
     command(&client, 1, "main", control(argument));
     let (channel, output) = audio.recv().await.unwrap();
@@ -256,7 +268,7 @@ async fn toggling_voice_off_leaves_the_pending_approval_and_keyboard_attached() 
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
     let (client, bridge, engine, provider, session, _output) =
-        open(&app, &settings.workspace, "toggle").await;
+        open(&app, &settings, "toggle").await;
     for is_final in [false, true] {
         provider
             .simulate_transcription(
@@ -309,8 +321,7 @@ async fn a_streaming_voice_acknowledgement_keeps_its_place_on_resume() {
     let mock = Mock::start(Vec::new()).await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session, output) =
-        open(&app, &settings.workspace, "").await;
+    let (client, bridge, engine, provider, session, output) = open(&app, &settings, "").await;
     let words = "Review this module.";
     let user = |is_final| SimulateTranscriptionOptions {
         role: TranscriptionRole::User,
@@ -369,7 +380,7 @@ async fn a_streaming_voice_acknowledgement_keeps_its_place_on_resume() {
     engine.await.unwrap().unwrap();
 
     // Reattach through the same bridge a fresh terminal uses on resume.
-    let lines = reopened_messages(&app).await;
+    let lines = reopened_messages(&app, &settings.state_dir).await;
     let at = |id: &str| lines.iter().position(|m| m.id.as_str() == id).unwrap();
     assert_eq!(lines.iter().filter(|m| m.id == ack.id).count(), 1);
     let human = lines.iter().position(|m| m.text == words).unwrap();
@@ -430,7 +441,12 @@ async fn legacy_speaker_prefixes_are_attributed_by_source_on_resume() {
     let capacity = NonZeroUsize::new(256).unwrap();
     let (client, host) = connection(capacity);
     let engine = tokio::spawn(app.session().run(host));
-    let (client, bridge) = crate::voice::connect(client, app.kit.clone(), capacity);
+    let (client, bridge) = crate::voice::connect(
+        client,
+        app.kit.clone(),
+        capacity,
+        settings.state_dir.clone(),
+    );
     let Event::Snapshot(snapshot) = event(&client).await else {
         panic!("expected snapshot")
     };
@@ -469,7 +485,7 @@ async fn a_late_user_transcription_precedes_its_already_streaming_answer() {
     let mock = Mock::start(Vec::new()).await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session, _) = open(&app, &settings.workspace, "").await;
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings, "").await;
     let mut view = Session::default();
     let mut bootstrap = Snapshot::new("main", "Test", Actor::new("code", "Code"));
     bootstrap.local_actor = Some("person:local-user".into());
@@ -541,8 +557,7 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
         let mock = Mock::start(Vec::new()).await;
         let settings = settings(project.path(), state.path(), &mock.base_url);
         let app = Application::open(&settings, String::new()).await.unwrap();
-        let (client, bridge, engine, provider, session, output) =
-            open(&app, &settings.workspace, "").await;
+        let (client, bridge, engine, provider, session, output) = open(&app, &settings, "").await;
         let partial = |role| SimulateTranscriptionOptions {
             role,
             is_final: false,
@@ -603,7 +618,7 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
         engine.await.unwrap().unwrap();
 
         assert_eq!(
-            reopened_messages(&app)
+            reopened_messages(&app, &settings.state_dir)
                 .await
                 .iter()
                 .map(|m| (&m.id, m.text.as_str()))
@@ -679,11 +694,15 @@ async fn question_before_reply(
     }
 }
 
-async fn reopened_messages(app: &Application) -> Vec<roomkit_tui::protocol::Message> {
+async fn reopened_messages(
+    app: &Application,
+    state_dir: &std::path::Path,
+) -> Vec<roomkit_tui::protocol::Message> {
     let capacity = NonZeroUsize::new(256).unwrap();
     let (connection, host) = connection(capacity);
     let engine = tokio::spawn(app.session().run(host));
-    let (client, bridge) = crate::voice::connect(connection, app.kit.clone(), capacity);
+    let (client, bridge) =
+        crate::voice::connect(connection, app.kit.clone(), capacity, state_dir.to_owned());
     let Event::Snapshot(snapshot) = event(&client).await else {
         panic!("expected snapshot")
     };

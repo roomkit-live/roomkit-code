@@ -2,6 +2,10 @@
 //! The keyboard and microphone therefore steer the same run and permission gate.
 mod audio;
 mod output;
+mod provider;
+#[cfg(test)]
+pub(crate) use provider::Adapter as VoiceAdapter;
+mod settings;
 #[cfg(test)]
 pub(crate) use output::Output as VoiceOutput;
 mod record;
@@ -12,6 +16,7 @@ mod turns;
 use std::{
     collections::{BTreeMap, VecDeque},
     num::NonZeroUsize,
+    path::{Path, PathBuf},
     sync::mpsc::{TryRecvError, TrySendError},
     time::Duration,
 };
@@ -37,23 +42,31 @@ pub(crate) fn connect(
     engine: Client,
     kit: Kit,
     capacity: NonZeroUsize,
+    state_dir: PathBuf,
 ) -> (Client, tokio::task::JoinHandle<()>) {
-    connect_with(engine, kit, capacity, Box::new(Call::local_audio))
+    connect_with(
+        engine,
+        kit,
+        capacity,
+        state_dir,
+        Box::new(Call::local_audio),
+    )
 }
 
 pub(crate) use audio::Call as VoiceCall;
 pub(crate) type OpenCall =
-    Box<dyn Fn(&str, Vec<serde_json::Value>) -> crate::Result<VoiceCall> + Send + Sync>;
+    Box<dyn Fn(&Path, &str, Vec<serde_json::Value>) -> crate::Result<VoiceCall> + Send + Sync>;
 
 pub(crate) fn connect_with(
     engine: Client,
     kit: Kit,
     capacity: NonZeroUsize,
+    state_dir: PathBuf,
     open: OpenCall,
 ) -> (Client, tokio::task::JoinHandle<()>) {
     let (client, view) = connection(capacity);
     let task = tokio::spawn(async move {
-        let mut bridge = Bridge::new(kit, open);
+        let mut bridge = Bridge::new(kit, state_dir, open);
         bridge.serve(engine, view).await;
         bridge.hang_up().await;
     });
@@ -61,6 +74,8 @@ pub(crate) fn connect_with(
 }
 
 struct Bridge {
+    state_dir: PathBuf,
+    editor: Option<settings::Editor>,
     open: OpenCall,
     kit: Kit,
     room: String,
@@ -80,8 +95,10 @@ struct Bridge {
 }
 
 impl Bridge {
-    fn new(kit: Kit, open: OpenCall) -> Self {
+    fn new(kit: Kit, state_dir: PathBuf, open: OpenCall) -> Self {
         Self {
+            state_dir,
+            editor: None,
             open,
             kit,
             room: String::new(),
@@ -188,23 +205,56 @@ impl Bridge {
         self.voice_label.clear();
     }
     async fn request(&mut self, request: Request) {
-        if let Command::Invoke { name, arguments } = &request.command
-            && name == "voice"
-            && request.conversation.as_str() == self.room
-        {
-            let result = self.control(arguments.trim()).await;
+        if request.conversation.as_str() == self.room {
+            let result = match &request.command {
+                Command::Invoke { name, arguments } if name == "voice" => {
+                    self.control(arguments.trim()).await
+                }
+                Command::SubmitForm { name, form, values } if name == "voice" => {
+                    self.save_settings(form, values)
+                }
+                _ => {
+                    self.commands.push_back(request);
+                    return;
+                }
+            };
             self.emit(Event::Reply {
                 request: request.id,
                 error: result
                     .err()
                     .map(|e| roomkit_tui::protocol::Rejection::unavailable(e.to_string())),
             });
-            return;
+        } else {
+            self.commands.push_back(request);
         }
-        self.commands.push_back(request);
+    }
+    fn save_settings(
+        &mut self,
+        form: &str,
+        values: &roomkit_tui::protocol::FormValues,
+    ) -> crate::Result<()> {
+        let editor = self
+            .editor
+            .as_mut()
+            .ok_or("Reopen /voice settings before saving")?;
+        editor.save(&self.state_dir, form, values)?;
+        self.editor = None;
+        self.notice("Voice settings saved for your next call");
+        Ok(())
     }
     async fn control(&mut self, arg: &str) -> crate::Result<()> {
         match (arg, self.call.is_some()) {
+            ("settings" | "config", _) => {
+                let editor = crate::sync::blocking(|| settings::Editor::open(&self.state_dir))?;
+                self.emit(Event::Form {
+                    conversation: self.room.clone().into(),
+                    form: editor.form.clone(),
+                });
+                self.editor = Some(editor);
+            }
+            ("dismiss-settings", _) => {
+                self.editor = None;
+            }
             ("stop", _) | ("toggle", true) => {
                 self.hang_up().await;
                 self.emit(Event::BackgroundChanged {
@@ -214,27 +264,30 @@ impl Bridge {
                 self.notice("Voice off");
             }
             ("" | "start" | "toggle", false) => {
-                self.call = Some((self.open)(
+                let call = (self.open)(
+                    &self.state_dir,
                     &self.room,
                     self.history.iter().map(|(_, line)| line.clone()).collect(),
-                )?);
+                )?;
+                self.transcript.adapter = call.adapter;
+                self.call = Some(call);
                 self.status("Mic · connecting");
             }
             ("" | "start", true) => self.notice("Voice is active · /voice stop to hang up"),
-            _ => return Err("Use /voice, /voice stop or /voice toggle".into()),
+            _ => return Err("Use /voice, /voice settings, /voice stop or /voice toggle".into()),
         }
         Ok(())
     }
     fn remember(&mut self, message: &Message) -> bool {
         let role = if self.local.as_ref() == Some(&message.actor) {
             "user"
-        } else if message.actor == self.agent || message.actor.as_str() == "voice:gpt-live" {
+        } else if message.actor == self.agent || message.actor.as_str().starts_with("voice:") {
             "assistant"
         } else {
             return false;
         };
-        let interrupted =
-            message.actor.as_str() == "voice:gpt-live" && message.text.starts_with(transcript::CUT);
+        let interrupted = message.actor.as_str().starts_with("voice:")
+            && message.text.starts_with(transcript::CUT);
         let body = if interrupted {
             message.text.trim_start_matches(transcript::CUT)
         } else if role == "assistant" {
@@ -316,6 +369,7 @@ impl Bridge {
         // Reattach only on an explicit /voice in the newly selected room.
         if self.room != s.conversation.as_str() || self.agent != s.selected_agent {
             self.hang_up().await;
+            self.editor = None;
             self.original_status = None;
             self.transcript = Default::default();
         }
