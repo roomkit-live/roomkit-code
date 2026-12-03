@@ -9,6 +9,7 @@ use roomkit_tools_memory::MemoryResult;
 use serde_json::json;
 
 pub(super) struct RecallTool {
+    pub(super) titles_by_turn: super::view::TitleCache,
     pub(super) history: Option<History>,
     pub(super) inner: roomkit_tools_roomkit::Memory,
     pub(super) allowance: usize,
@@ -41,6 +42,8 @@ impl Tool for RecallTool {
         if action == Some("history") || read_reference {
             return self.history_call(arguments);
         }
+        let invalidate =
+            matches!(action, Some("save" | "forget")).then(|| self.titles_by_turn.clone());
         let suggest_history = self.history.is_some() && action == Some("search");
         // A note read by its ID says what a read leaves out of it.
         let fit = if action == Some("read") {
@@ -59,6 +62,9 @@ impl Tool for RecallTool {
         let allowance = self.allowance;
         Box::pin(async move {
             let result = call.await?;
+            if let Some(cache) = invalidate {
+                cache.lock().await.take();
+            }
             let ToolResult::Text(ref raw) = result else {
                 return Ok(result);
             };

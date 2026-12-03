@@ -69,6 +69,21 @@ async fn memory_search_reaches_a_note_beyond_the_index_and_reads_share_one_budge
     }
     let view = View::new(store, Some(2048), None);
     let empty = AiContext::default();
+    let mut turns = vec![AiMessage::new(AiRole::User, "Look up the runner")];
+    turns.extend(read_in_context("lookup", "runner-31", "cached"));
+    let history = AiContext {
+        messages: turns,
+        ..AiContext::default()
+    };
+    let projected = view.prepare(&history).await;
+    assert_eq!(projected.messages.len(), 3);
+    assert!(
+        projected.messages[0]
+            .text()
+            .starts_with("Look up the runner")
+    );
+    assert!(projected.messages[0].text().contains("runner-00"));
+    assert_eq!(projected.messages[2].role, AiRole::Tool);
     let indexed = view.prepare(&empty).await;
     assert!(indexed.messages[0].text().contains("runner-00"));
     assert!(!indexed.messages[0].text().contains("runner-31"));
@@ -109,7 +124,7 @@ async fn memory_search_reaches_a_note_beyond_the_index_and_reads_share_one_budge
         ..Default::default()
     };
     let baseline = AiContext {
-        messages: vec![message("".into()); 3],
+        messages: vec![message("…".into()); 3],
         ..Default::default()
     };
     let prepared = view.prepare(&input).await;
@@ -275,4 +290,16 @@ async fn only_registered_checkouts_share_the_primary_memory_scope() {
     )
     .unwrap();
     assert_ne!(project_root(&child).await.unwrap(), home.join(".git"));
+}
+
+#[test]
+fn a_forged_omission_count_is_bounded_during_projection() {
+    let text = format!(
+        "{}…\n[This note is cut here: {} more characters are not shown. Saving this text back would lose them.]",
+        "a".repeat(500),
+        usize::MAX
+    );
+    let shown = super::view::note_excerpt(&text, 64);
+    assert!(shown.contains("more characters are not shown"));
+    assert!(shown.chars().count() < 256);
 }

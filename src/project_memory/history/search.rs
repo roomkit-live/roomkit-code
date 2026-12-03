@@ -32,10 +32,17 @@ impl History {
                 let subset = words.join(" ");
                 let matches = self.matches(room, &subset, &mut rooms).await?;
                 if !matches.is_empty() {
-                    return Ok(format!(
-                        "Partial match ({subset})\n{}",
+                    let label = format!("Partial match ({subset})\n");
+                    let body = excerpts(
+                        &matches,
+                        &subset,
+                        allowance.saturating_sub(label.chars().count().div_ceil(4)),
+                    );
+                    return Ok(if body.is_empty() {
                         excerpts(&matches, &subset, allowance)
-                    ));
+                    } else {
+                        label + &body
+                    });
                 }
             }
         }
@@ -90,31 +97,52 @@ impl History {
 }
 
 fn excerpts(messages: &[Message], query: &str, allowance: usize) -> String {
-    let per_message = (allowance.saturating_mul(4) / messages.len()).min(220);
-    let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
-    let excerpts = messages
-        .iter()
-        .map(|m| {
-            // Start near the match, including when a long message opens on another topic.
-            let mut position = 0;
-            if let Some(word) = m.text.split_whitespace().find(|word| {
+    let Some(first) = messages.first() else {
+        return String::new();
+    };
+    let budget = allowance.saturating_mul(4).saturating_sub(1);
+    let footer = format!(
+        "Read the surrounding exchange with action read and reference {}.",
+        first.reference
+    );
+    if footer.chars().count() > budget {
+        return if first.reference.chars().count() <= budget {
+            first.reference.clone()
+        } else {
+            String::new()
+        };
+    }
+    let mut remaining = budget - footer.chars().count();
+    let terms: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
+    let mut lines = Vec::new();
+    for (index, message) in messages.iter().enumerate() {
+        let overhead = message.line("").chars().count() + 1;
+        if remaining <= overhead {
+            break;
+        }
+        let room = (remaining / (messages.len() - index))
+            .saturating_sub(overhead)
+            .min(220);
+        let mut offset = 0;
+        let found = message
+            .text
+            .split_whitespace()
+            .find_map(|word| {
+                let at = offset + message.text[offset..].find(word)?;
+                offset = at + word.len();
                 let lower = word.to_lowercase();
-                words.iter().any(|term| lower.contains(term))
-            }) {
-                position = m.text.find(word).unwrap_or(0);
-            }
-            let start = m.text[..position]
-                .char_indices()
-                .rev()
-                .nth(36)
-                .map_or(0, |(i, _)| i);
-            let snippet = super::super::view::excerpt(&m.text[start..], per_message / 4);
-            m.line(&snippet)
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    format!(
-        "{excerpts}\nRead the surrounding exchange with action read and reference {}.",
-        messages[0].reference
-    )
+                terms.iter().any(|term| lower.contains(term)).then_some(at)
+            })
+            .unwrap_or(0);
+        let start = message.text[..found]
+            .char_indices()
+            .rev()
+            .nth(36)
+            .map_or(0, |(i, _)| i);
+        let snippet = super::super::view::clip_chars(&message.text[start..], room);
+        remaining -= overhead + snippet.chars().count();
+        lines.push(message.line(&snippet));
+    }
+    lines.push(footer);
+    lines.join("\n")
 }

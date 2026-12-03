@@ -7,9 +7,12 @@ use roomkit_tools_memory::{MemoryInput, MemoryTool};
 use std::{borrow::Cow, collections::HashSet, time::Duration};
 use tokio_util::sync::CancellationToken;
 
+pub(super) type TitleCache = std::sync::Arc<tokio::sync::Mutex<Option<(String, Vec<String>)>>>;
+
 #[derive(Clone)]
 pub(crate) struct View {
     store: MemoryTool,
+    titles_by_turn: TitleCache,
     window: Option<usize>,
     output: usize,
     allowance: usize,
@@ -19,6 +22,7 @@ impl View {
         let window = window.and_then(|v| usize::try_from(v).ok());
         Self {
             store,
+            titles_by_turn: Default::default(),
             window,
             output: output.unwrap_or_default() as usize,
             allowance: window.map_or(256, |w| (w / 32).min(1024)),
@@ -28,6 +32,7 @@ impl View {
     pub fn tool(&self, history: Option<super::History>) -> impl Tool {
         super::tool::RecallTool {
             history,
+            titles_by_turn: self.titles_by_turn.clone(),
             inner: roomkit_tools_roomkit::Memory::new(self.store.clone()),
             allowance: self.allowance,
         }
@@ -56,7 +61,18 @@ impl View {
     }
 
     pub(super) async fn prepare<'a>(&self, context: &'a AiContext) -> Cow<'a, AiContext> {
-        let titles = self.titles().await;
+        let titles = if let Some(turn) = roomkit::current_turn_id() {
+            let mut cached = self.titles_by_turn.lock().await;
+            if cached.as_ref().is_none_or(|(id, _)| id != &turn) {
+                *cached = Some((turn, self.titles().await));
+            }
+            cached
+                .as_ref()
+                .map(|(_, titles)| titles.clone())
+                .unwrap_or_default()
+        } else {
+            self.titles().await
+        };
         if titles.is_empty() && !context.messages.iter().any(has_memory_result) {
             return Cow::Borrowed(context);
         }
@@ -84,6 +100,9 @@ impl View {
             } else {
                 excerpt(&text, remaining)
             };
+            if shown.is_empty() {
+                continue;
+            }
             remaining = remaining.saturating_sub(estimate_tokens(&shown));
             if let AiMessageContent::Parts(parts) = &mut context.messages[i].content
                 && let AiContentPart::ToolResult(t) = &mut parts[j]
@@ -92,10 +111,31 @@ impl View {
             }
         }
         if let Some(index) = index_message(titles, remaining) {
-            // Keep the latest user's request and its tool-call/result sequence intact.
-            context.messages.insert(0, index);
+            append_index(&mut context, index);
         }
         context
+    }
+}
+
+/// Keep the user's request and its tool calls and results in their original order.
+fn append_index(context: &mut AiContext, index: AiMessage) {
+    let request = context.messages.iter_mut().rev().find(|message| {
+        message.role == AiRole::User
+            && !matches!(
+                &message.content, AiMessageContent::Parts(parts)
+                    if parts.iter().any(|part| matches!(part, AiContentPart::ToolResult(_)))
+            )
+    });
+    if let Some(user) = request {
+        let block = format!("\n\n{}", index.text());
+        match &mut user.content {
+            AiMessageContent::Text(text) => text.push_str(&block),
+            AiMessageContent::Parts(parts) => {
+                parts.push(AiContentPart::Text(roomkit_ai::AiTextPart::new(block)));
+            }
+        }
+    } else if context.messages.is_empty() {
+        context.messages.push(index);
     }
 }
 
@@ -116,7 +156,7 @@ fn take_results(context: &mut AiContext) -> Vec<(usize, usize, String, bool)> {
             {
                 let text = t.as_text();
                 let note = reads.contains(&t.tool_call_id) || cut(&text).is_some();
-                t.result = String::new().into();
+                t.result = "…".into();
                 results.push((i, j, text, note));
             }
         }
@@ -205,7 +245,7 @@ fn cut(text: &str) -> Option<(&str, usize)> {
 /// a budget too small to say so shows nothing of the note.
 pub(super) fn note_excerpt(text: &str, budget: usize) -> String {
     let limit = budget.saturating_mul(4).saturating_sub(1);
-    if text.chars().count() <= limit {
+    if text.char_indices().nth(limit).is_none() {
         return text.into();
     }
     let (shown, already) = cut(text).unwrap_or((text, 0));
@@ -228,7 +268,7 @@ pub(super) fn clip_chars(text: &str, limit: usize) -> String {
     if limit == 0 {
         return String::new();
     }
-    if text.chars().count() <= limit {
+    if text.char_indices().nth(limit).is_none() {
         return text.into();
     }
     let mut kept: String = text.chars().take(limit.saturating_sub(1)).collect();
