@@ -115,6 +115,15 @@ mod tests {
         assert!(budget.prepare(&mut context));
         assert_eq!(context.max_tokens, Some(10_000));
         assert!(!budget.grow(&mut context));
+        let mut crowded = AiContext {
+            messages: vec![roomkit_ai::AiMessage::new(
+                roomkit_ai::AiRole::User,
+                "x".repeat(40_000),
+            )],
+            ..AiContext::default()
+        };
+        assert!(budget.prepare(&mut crowded));
+        assert_eq!(crowded.max_tokens, Some(4096));
         for limit in [2000, 8192] {
             let mut context = AiContext {
                 max_tokens: Some(limit),

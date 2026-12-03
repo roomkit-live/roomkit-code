@@ -257,6 +257,23 @@ async fn rejected_thinking_stays_removed_while_new_signed_rounds_are_preserved()
 }
 
 #[tokio::test]
+async fn a_transient_failure_on_the_larger_request_allows_transport_retry() {
+    let server = Server::start(|i, _| match i {
+        0 => response(vec![thinking("discarded")], "max_tokens", 32000),
+        1 => (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({"error":{"type":"overloaded_error","message":"Temporarily unavailable"}})),
+        )
+            .into_response(),
+        _ => answer(),
+    })
+    .await;
+    let (events, _) = run(&server, None).await;
+    completed(&events);
+    assert_eq!(server.requests.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
 async fn auto_retry_failure_is_failed_and_its_known_usage_is_logged() {
     let server = Server::start(|i, _| {
         if i == 0 {

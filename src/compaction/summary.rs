@@ -99,8 +99,7 @@ pub(super) struct Written {
 pub(super) type Read<'a> = (&'a [RoomEvent], &'a [(u64, String)], &'a str);
 
 /// The summary `provider` writes of `prior`, an earlier one, and of what
-/// `read` holds, each request within `chars` characters as far as [`room`]
-/// allows. What one request cannot read, the next does, after the summary
+/// `read` holds, each request within its `chars` byte budget. What one request cannot read, the next does, after the summary
 /// of what came before it: every line reaches a summary, oldest first, in
 /// [`MOST`](super::parts::MOST) requests at most, its lines cut shorter past
 /// them ([`parts`]); the last summary written stands for them all, cut when

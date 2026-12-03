@@ -37,7 +37,7 @@ pub(super) fn parts(lines: Vec<String>, room: usize) -> Vec<Vec<String>> {
 /// shorter never take more parts: each part starts at the same line as
 /// before, or a later one.
 fn cap(sizes: &[usize], room: usize) -> usize {
-    let longest = sizes.iter().copied().max().unwrap_or(0);
+    let longest = sizes.iter().copied().max().unwrap_or(0).min(room);
     let fits = |cap: usize| {
         let placed = placed(sizes.iter().map(|size| (*size).min(cap)), room);
         placed.last().map_or(0, |part| part + 1) <= MOST
@@ -77,7 +77,10 @@ fn cut(line: String, cap: usize) -> String {
     if line.len() <= cap {
         return line;
     }
-    let kept = line.floor_char_boundary(cap.saturating_sub(MORE.len()));
+    if cap < MORE.len() {
+        return line[..line.floor_char_boundary(cap)].to_owned();
+    }
+    let kept = line.floor_char_boundary(cap - MORE.len());
     format!("{}{MORE}", &line[..kept])
 }
 
@@ -104,8 +107,8 @@ mod tests {
             sizes(&parts(lines(&[10, 10, 10]), 22)),
             [vec![10, 10], vec![10]]
         );
-        // A line longer than the room takes a part of its own.
-        assert_eq!(sizes(&parts(lines(&[50, 10]), 22)), [vec![50], vec![10]]);
+        // A single oversized line still fits in the request.
+        assert_eq!(sizes(&parts(lines(&[50, 10]), 22)), [vec![22], vec![10]]);
         assert_eq!(parts(Vec::new(), 100), [Vec::<String>::new()]);
     }
 

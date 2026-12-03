@@ -210,6 +210,10 @@ mod tests {
             turn_starts(&[true, false], &[false, false], &[]),
             vec![false, false]
         );
+        assert_eq!(
+            turn_starts(&[false, true, false], &[false; 3], &[false, true, false]),
+            [true, false, true]
+        );
         assert!(turn_starts(&[], &[], &[]).is_empty());
     }
 
