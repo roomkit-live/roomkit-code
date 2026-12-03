@@ -205,7 +205,8 @@ uses reverse video to keep the area visible.
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
 scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
-adds a line break. The toolbar below the reply stays on one line. The gauge beside the
+adds a line break. The toolbar below the reply stays on one line. Look for the mode in
+capitals, the agent in semibold and the model in monospace. The gauge beside the
 model opens the reasoning effort picker and shows the full value on hover. In a
 narrow window, **Conversation settings** groups mode, agent, model and effort.
 The AI reminder stays centered and voice controls stay on the right. Click the waveform or press
