@@ -1,21 +1,28 @@
 diff --git a/crates/roomkit-tui/src/render/chrome.rs b/crates/roomkit-tui/src/render/chrome.rs
-index 3ffb383..38cb11d 100644
+index 3ffb383..c8dc3d5 100644
 --- a/crates/roomkit-tui/src/render/chrome.rs
 +++ b/crates/roomkit-tui/src/render/chrome.rs
-@@ -228,7 +228,12 @@ fn labels(view: &View<'_>, cols: usize, more_below: bool) -> Vec<(String, bool)>
+@@ -227,7 +227,19 @@ fn labels(view: &View<'_>, cols: usize, more_below: bool) -> Vec<(String, bool)>
+     if let Some(status) = &view.session.background {
          let available = cols.saturating_sub(back.map_or(0, str::width) + 1);
          if available >= 8 {
-             let label = if available >= 24 {
--                format!(" {} · F6 ", status.label)
-+                let label = if status.command == "voice" && status.label.starts_with("Mic › ") {
+-            let label = if available >= 24 {
++            let label = if status.command == "voice" {
++                let label = if status.label.starts_with("Mic › ") {
 +                    "Mic · listening"
 +                } else {
 +                    &status.label
 +                };
-+                format!(" {label} · F6 ")
++                let full = format!(" {label} · Ctrl+G ");
++                if full.width() <= available {
++                    full
++                } else {
++                    " Ctrl+G ".into()
++                }
++            } else if available >= 24 {
+                 format!(" {} · F6 ", status.label)
              } else {
                  " Jobs F6 ".into()
-             };
 diff --git a/crates/roomkit-tui/src/render/composer.rs b/crates/roomkit-tui/src/render/composer.rs
 index aab8419..3e22bad 100644
 --- a/crates/roomkit-tui/src/render/composer.rs
@@ -207,6 +214,93 @@ index 1ce8f38..764a539 100644
              text.insert(0, span("   ", Tone::Text));
          }
          lines.push(text);
+diff --git a/crates/roomkit-tui/src/session/mod.rs b/crates/roomkit-tui/src/session/mod.rs
+index abfb17a..0510814 100644
+--- a/crates/roomkit-tui/src/session/mod.rs
++++ b/crates/roomkit-tui/src/session/mod.rs
+@@ -421,7 +421,7 @@ impl Session {
+         false
+     }
+
+-    fn advertises(&self, command: &str) -> bool {
++    pub(crate) fn advertises(&self, command: &str) -> bool {
+         self.snapshot
+             .as_ref()
+             .is_some_and(|s| s.commands.iter().any(|c| c.name == command))
+diff --git a/crates/roomkit-tui/src/terminal/keys.rs b/crates/roomkit-tui/src/terminal/keys.rs
+index 28c3520..782a756 100644
+--- a/crates/roomkit-tui/src/terminal/keys.rs
++++ b/crates/roomkit-tui/src/terminal/keys.rs
+@@ -73,6 +73,23 @@ pub(super) fn handle_key(
+     if is_ctrl(key, 'd') {
+         return detach(session, now);
+     }
++    if key.code == KeyCode::Char('g')
++        && key.modifiers == KeyModifiers::CONTROL
++        && session.advertises("voice")
++    {
++        if key.kind == KeyEventKind::Press {
++            send(
++                session,
++                client,
++                Command::Invoke {
++                    name: "voice".into(),
++                    arguments: "toggle".into(),
++                },
++                false,
++            );
++        }
++        return Outcome::Stay;
++    }
+     let focus = session.focus();
+     if key.code == KeyCode::F(6)
+         && matches!(focus, Focus::Composer | Focus::Picker | Focus::Sidebar)
+diff --git a/crates/roomkit-tui/src/terminal/tests/keys.rs b/crates/roomkit-tui/src/terminal/tests/keys.rs
+index b66d01b..ac44ea2 100644
+--- a/crates/roomkit-tui/src/terminal/tests/keys.rs
++++ b/crates/roomkit-tui/src/terminal/tests/keys.rs
+@@ -902,3 +902,41 @@ fn control_a_and_control_e_move_to_the_line_s_edges() {
+     );
+     assert_eq!(session.draft(), ">hello!");
+ }
++
++#[test]
++fn ctrl_g_toggles_host_voice_without_submitting_a_draft_or_deciding_a_permission() {
++    let (mut session, client, host) = fixture(true);
++    let key = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
++    press(&mut session, &client, key, Duration::ZERO);
++    assert!(host.try_recv().is_err());
++
++    let mut snapshot = session.snapshot().unwrap().clone();
++    snapshot.commands.push(CommandSpec::new("voice", "Talk"));
++    session.apply(Event::Snapshot(snapshot));
++    session.insert("unfinished draft");
++    for kind in [
++        KeyEventKind::Press,
++        KeyEventKind::Repeat,
++        KeyEventKind::Release,
++    ] {
++        press(
++            &mut session,
++            &client,
++            KeyEvent { kind, ..key },
++            Duration::ZERO,
++        );
++    }
++    let expected = Command::Invoke {
++        name: "voice".into(),
++        arguments: "toggle".into(),
++    };
++    assert_eq!(host.try_recv().unwrap().command, expected);
++    assert!(host.try_recv().is_err());
++
++    request_permission(&mut session, "p", Duration::ZERO);
++    press(&mut session, &client, key, Duration::from_secs(1));
++    assert_eq!(host.try_recv().unwrap().command, expected);
++    assert!(host.try_recv().is_err());
++    assert_eq!(session.permissions().len(), 1);
++    assert_eq!(session.draft(), "unfinished draft");
++}
 diff --git a/crates/roomkit-tui/src/tests/composer.rs b/crates/roomkit-tui/src/tests/composer.rs
 index 43c0a93..8bc5f5b 100644
 --- a/crates/roomkit-tui/src/tests/composer.rs

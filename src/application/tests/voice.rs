@@ -15,7 +15,8 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
     .await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session, output) = open(&app, &settings.workspace).await;
+    let (client, bridge, engine, provider, session, output) =
+        open(&app, &settings.workspace, "").await;
     let user = |is_final| SimulateTranscriptionOptions {
         role: TranscriptionRole::User,
         is_final,
@@ -91,7 +92,7 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
             break;
         }
     }
-    hang_up(&client, &session).await;
+    hang_up(&client, &session, "stop").await;
     assert_transcript(&app, words).await;
     assert_eq!(
         std::fs::read_to_string(project.path().join("note.txt")).unwrap(),
@@ -143,7 +144,7 @@ type Attached = (
     Arc<crate::voice::VoiceOutput>,
 );
 
-async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
+async fn open(app: &Application, workspace: &std::path::Path, argument: &str) -> Attached {
     let provider = Arc::new(MockRealtimeProvider::new(
         roomkit_realtime::MockRealtimeProviderOptions {
             full_duplex: true,
@@ -171,7 +172,7 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
     let (client, bridge) =
         crate::voice::connect_with(connection_to_engine, app.kit.clone(), capacity, open);
     assert!(matches!(event(&client).await, Event::Snapshot(_)));
-    command(&client, 1, "main", control(""));
+    command(&client, 1, "main", control(argument));
     let (channel, output) = audio.recv().await.unwrap();
     wait_for_indicator(&client, "listening").await;
     let room = voice_engine::model::RoomId::new("main").unwrap();
@@ -228,8 +229,12 @@ async fn assert_transcript(app: &Application, words: &str) {
     }
 }
 
-async fn hang_up(client: &roomkit_tui::Client, session: &voice_engine::voice::VoiceSession) {
-    command(client, 4, "main", control("stop"));
+async fn hang_up(
+    client: &roomkit_tui::Client,
+    session: &voice_engine::voice::VoiceSession,
+    argument: &str,
+) {
+    command(client, 4, "main", control(argument));
     while !matches!(event(client).await, Event::Reply {request, error:None} if request == RequestId::new(4))
     {
     }
@@ -240,7 +245,7 @@ async fn hang_up(client: &roomkit_tui::Client, session: &voice_engine::voice::Vo
 }
 
 #[tokio::test]
-async fn hanging_up_leaves_the_pending_approval_and_keyboard_attached() {
+async fn toggling_voice_off_leaves_the_pending_approval_and_keyboard_attached() {
     let project = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let mock = Mock::start(vec![(
@@ -251,7 +256,7 @@ async fn hanging_up_leaves_the_pending_approval_and_keyboard_attached() {
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
     let (client, bridge, engine, provider, session, _output) =
-        open(&app, &settings.workspace).await;
+        open(&app, &settings.workspace, "toggle").await;
     for is_final in [false, true] {
         provider
             .simulate_transcription(
@@ -274,7 +279,7 @@ async fn hanging_up_leaves_the_pending_approval_and_keyboard_attached() {
         .await
         .unwrap();
     let permission = approval(&client).await;
-    hang_up(&client, &session).await;
+    hang_up(&client, &session, "toggle").await;
     assert!(!project.path().join("note.txt").exists());
     command(
         &client,
@@ -304,7 +309,8 @@ async fn a_streaming_voice_acknowledgement_keeps_its_place_on_resume() {
     let mock = Mock::start(Vec::new()).await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session, output) = open(&app, &settings.workspace).await;
+    let (client, bridge, engine, provider, session, output) =
+        open(&app, &settings.workspace, "").await;
     let words = "Review this module.";
     let user = |is_final| SimulateTranscriptionOptions {
         role: TranscriptionRole::User,
@@ -357,7 +363,7 @@ async fn a_streaming_voice_acknowledgement_keeps_its_place_on_resume() {
     let ack = voice_line(&client, "Je regarde.").await;
     assert_eq!(ack.id, first.id);
     assert!(ack.position.unwrap().key() < written.position.unwrap().key());
-    hang_up(&client, &session).await;
+    hang_up(&client, &session, "stop").await;
     drop(client);
     bridge.await.unwrap();
     engine.await.unwrap().unwrap();
@@ -463,7 +469,7 @@ async fn a_late_user_transcription_precedes_its_already_streaming_answer() {
     let mock = Mock::start(Vec::new()).await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session, _) = open(&app, &settings.workspace).await;
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings.workspace, "").await;
     let mut view = Session::default();
     let mut bootstrap = Snapshot::new("main", "Test", Actor::new("code", "Code"));
     bootstrap.local_actor = Some("person:local-user".into());
@@ -519,7 +525,7 @@ async fn a_late_user_transcription_precedes_its_already_streaming_answer() {
     assert!(
         matches!(view.snapshot().unwrap().items.as_slice(),[Item::Message(q),Item::Message(a)] if q.text==question && a.text==answer)
     );
-    hang_up(&client, &session).await;
+    hang_up(&client, &session, "stop").await;
     drop(client);
     bridge.await.unwrap();
     engine.await.unwrap().unwrap();
@@ -536,7 +542,7 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
         let settings = settings(project.path(), state.path(), &mock.base_url);
         let app = Application::open(&settings, String::new()).await.unwrap();
         let (client, bridge, engine, provider, session, output) =
-            open(&app, &settings.workspace).await;
+            open(&app, &settings.workspace, "").await;
         let partial = |role| SimulateTranscriptionOptions {
             role,
             is_final: false,
@@ -591,7 +597,7 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
                 .iter()
                 .any(|(_, text, _)| text.contains(first))
         );
-        hang_up(&client, &session).await;
+        hang_up(&client, &session, "stop").await;
         drop(client);
         bridge.await.unwrap();
         engine.await.unwrap().unwrap();

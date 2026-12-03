@@ -204,8 +204,8 @@ impl Bridge {
         self.commands.push_back(request);
     }
     async fn control(&mut self, arg: &str) -> crate::Result<()> {
-        match arg {
-            "stop" => {
+        match (arg, self.call.is_some()) {
+            ("stop", _) | ("toggle", true) => {
                 self.hang_up().await;
                 self.emit(Event::BackgroundChanged {
                     conversation: self.room.clone().into(),
@@ -213,15 +213,15 @@ impl Bridge {
                 });
                 self.notice("Voice off");
             }
-            "" | "start" if self.call.is_none() => {
+            ("" | "start" | "toggle", false) => {
                 self.call = Some((self.open)(
                     &self.room,
                     self.history.iter().map(|(_, line)| line.clone()).collect(),
                 )?);
                 self.status("Mic · connecting");
             }
-            "" | "start" => self.notice("Voice is active · /voice stop to hang up"),
-            _ => return Err("Use /voice or /voice stop".into()),
+            ("" | "start", true) => self.notice("Voice is active · /voice stop to hang up"),
+            _ => return Err("Use /voice, /voice stop or /voice toggle".into()),
         }
         Ok(())
     }

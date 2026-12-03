@@ -123,7 +123,9 @@ the native audio build also requires `libasound2-dev` and `pkg-config`.
 make voice
 ```
 
-Type `/voice` in the conversation to connect the default microphone and speaker.
+Press **Ctrl+G** in the terminal to connect the default microphone and speaker.
+Press it again to end the voice session. The shortcut keeps your current draft.
+You can also type `/voice` to connect.
 Local WebRTC echo cancellation is active by default. It uses speaker playback
 to reduce echo in the microphone signal, so you can speak over GPT-Live
 on speakers or a headset.
