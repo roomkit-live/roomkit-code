@@ -65,7 +65,7 @@ fn caption(
     interrupted: bool,
     anchor: u64,
 ) -> Message {
-    // The marker exists only on the terminal projection. The model reads plain text.
+    // The marker belongs to the interactive views. The model reads plain text.
     let words = words.strip_prefix("🔊 ").unwrap_or(words);
     let text = if interrupted {
         format!("{CUT}{words}")

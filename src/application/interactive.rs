@@ -19,10 +19,7 @@ pub(crate) async fn run(
     // Listen first: a signal while the application opens still closes what
     // it opened.
     let signals = signals::listen()?;
-    let mut app = Application::open(&settings, settings.initial_authentication()).await?;
-    app.view
-        .commands
-        .retain(|command| desktop.is_none() || command.name != "voice");
+    let app = Application::open(&settings, settings.initial_authentication()).await?;
     if let Some(signal) = signals.received() {
         app.close().await?;
         return Ok(signal.exit_code());
@@ -114,7 +111,9 @@ async fn show_view(
     adapter: &tokio::task::AbortHandle,
     signals: &signals::Signals,
 ) -> Option<Returned> {
-    if let Some(view) = desktop {
+    let (client, voice) =
+        crate::voice::connect(client, app.kit.clone(), QUEUE, settings.state_dir.clone());
+    let returned = if let Some(view) = desktop {
         // An older updater only activates the new binary. Register its icon on first use too.
         app.services.updates.register_desktop_icon();
         let listener = signals.clone();
@@ -125,15 +124,14 @@ async fn show_view(
         });
         let returned = view.show(app, &settings.workspace, client, observer);
         shutdown.abort();
-        return Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)));
-    }
-    let (client, voice) =
-        crate::voice::connect(client, app.kit.clone(), QUEUE, settings.state_dir.clone());
-    let renderers = crate::tool_views::renderers(&settings.workspace);
-    let mut terminal = tokio::task::spawn_blocking(move || {
-        roomkit_tui::run_with_observer(client, renderers, settings.ui, observer)
-    });
-    let returned = until_left(&mut terminal, adapter, signals).await;
+        Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)))
+    } else {
+        let renderers = crate::tool_views::renderers(&settings.workspace);
+        let mut terminal = tokio::task::spawn_blocking(move || {
+            roomkit_tui::run_with_observer(client, renderers, settings.ui, observer)
+        });
+        until_left(&mut terminal, adapter, signals).await
+    };
     let _ = voice.await;
     returned
 }

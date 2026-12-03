@@ -2,11 +2,17 @@
 import os
 import shutil
 from pathlib import Path
+import plistlib
 import subprocess
 import sys
 import tempfile
 
 artifact = Path(sys.argv[1]).resolve()
+if sys.platform == "darwin":
+    section = subprocess.check_output(["otool", "-v", "-s", "__TEXT", "__info_plist", artifact])
+    start = section.index(b"<?xml")
+    end = section.index(b"</plist>", start) + len(b"</plist>")
+    assert plistlib.loads(section[start:end])["NSMicrophoneUsageDescription"].strip()
 with tempfile.TemporaryDirectory(prefix="roomkit-release-window-") as directory:
     root = Path(directory)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ROOMKIT_", "HERDR_"))}

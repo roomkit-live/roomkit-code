@@ -238,6 +238,19 @@ def desktop(binary, args, env, project, model):
             xdo("windowfocus", windows[0])
             find("Message", Atspi.Role.ENTRY)
             inspect_welcome(find)
+            # The fixture has no saved voice connection. No audio hardware is needed.
+            editor = find("Message", Atspi.Role.ENTRY)
+            click(editor)
+            xdo("type", "Voice draft")
+            xdo("key", "ctrl+g")
+            find("Choose a saved provider connection", Atspi.Role.LABEL)
+            click(find("Voice settings", Atspi.Role.PUSH_BUTTON))
+            find("Speaker or headphones", Atspi.Role.PUSH_BUTTON)
+            click(find("Close", Atspi.Role.PUSH_BUTTON))
+            editor = find("Message", Atspi.Role.ENTRY)
+            assert Atspi.Text.get_text(editor, 0, -1) == "Voice draft"
+            click(editor)
+            xdo("key", "ctrl+a", "BackSpace")
             inspect_completions(find, process)
             click(find("Message", Atspi.Role.ENTRY))
             xdo("type", "Write the note.")
@@ -419,7 +432,7 @@ def main():
             resume(binary, args, env)
         finally:
             model.close()
-    print("Desktop profile menus, session details, history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions, recipient selection and delivery, and terminal resume passed.")
+    print("Desktop voice controls and settings, profile menus, session details, history navigation and deletion, model and effort controls, working status, drafts, tool disclosure, permissions, recipient selection and delivery, and terminal resume passed.")
 
 
 if __name__ == "__main__":

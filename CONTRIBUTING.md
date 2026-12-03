@@ -125,22 +125,26 @@ ignored and is not part of the public repository.
 Follow [RELEASING.md](RELEASING.md) for version changes, immutable tags, native
 builds and reviewed GitHub draft releases.
 
-## Terminal voice
+## Voice conversations
 
 The [Voice conversations chapter](USER_GUIDE.md#voice-conversations) ships as
 `voice-conversations.md`. The coding agent can find it with `docs_search` and
 read it with `docs_read`.
 
-The terminal bridge in `src/voice/mod.rs` attaches a call to the current room
+The bridge in `src/voice/mod.rs` attaches a call from either interactive frontend to the current room
 and coding agent. `audio.rs` receives realtime callbacks and sends microphone
 previews to the composer. A final utterance goes through the host's submission
 hook and is recorded once. A project request starts a coding turn through the
 same host after admission. `transcript.rs` anchors each voice reply to its
 question and records playback and interruption for session resume.
 Persisted voice profiles live in `src/profiles/voice.rs`. The pinned
-`roomkit-tui` renders the composer preview and handles Ctrl+G.
+`roomkit-tui` and `roomkit-gui` render provisional captions separately from the
+editable draft and handle Ctrl+G. The native window also exposes the microphone,
+settings and hang-up controls. Its macOS executable embeds the microphone usage
+description from `desktop/Info.plist`.
 
 `make check` runs simulated calls and exercises the voice shortcut in the
-standard terminal. These checks use local fixtures and work without a microphone
+standard terminal. `make gui-check` exercises the native controls on Linux.
+These checks use local fixtures and work without a microphone
 or API key. Source builds on Debian and Ubuntu need `libasound2-dev` and
 `pkg-config`. Run `cargo run --locked` to try echo cancellation on a physical device.

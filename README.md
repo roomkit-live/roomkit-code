@@ -115,7 +115,7 @@ MCP, skills, hooks and both interfaces.
 
 ### Talk to the coding agent
 
-Launch `roomkit-code` in your project. The terminal includes voice conversations.
+Launch `roomkit-code` in your project, or `roomkit-code --gui` for the desktop window.
 The microphone opens when you start a call.
 
 Open `/voice settings` → **Voice agents**. Choose **+ Add voice agent**, pick a
@@ -138,7 +138,9 @@ the credential variable named in that connection. A custom OpenAI-compatible
 endpoint must serve the GPT-Live protocol at `<API base>/live/sessions`.
 ChatGPT subscription sign-in uses different credentials.
 
-Press **Ctrl+G** in the terminal to connect the selected microphone and speaker.
+Press **Ctrl+G** in either interface to connect the selected microphone and speaker.
+On desktop, you can also click the microphone beside the message field. The
+arrow beside it opens voice settings, and **End voice** hangs up.
 Press it again to end the voice session. The shortcut keeps your current draft.
 You can also type `/voice` to connect.
 Local WebRTC echo cancellation is active by default. It uses speaker playback

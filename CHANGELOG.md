@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The standard terminal supports talking and typing in the same conversation. Press Ctrl+G to start or end a call. Configure the voice agent, shared provider connection, microphone and speaker in `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
+- The standard terminal and native desktop window support talking and typing in the same conversation. Press Ctrl+G to start or end a call. The window also has a microphone button and a menu for the voice agent, provider connection, microphone and speaker. Both interfaces share `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
 
 - ACP clients can reopen a saved Code session after restarting the agent. `session/load` replays its messages and tool calls from project history.
 

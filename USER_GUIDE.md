@@ -12,7 +12,7 @@ activity timing, mouse selection, configurable appearance and SQLite history.
 Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
 installs both interfaces. Run `roomkit-code` for the terminal or `roomkit-code --gui`
 for the desktop. See [Desktop interface](#desktop-interface) for window controls.
-To talk to your coding agent in the terminal, see [Voice conversations](#voice-conversations).
+To talk to your coding agent from either interface, see [Voice conversations](#voice-conversations).
 
 ## Run
 
@@ -202,7 +202,9 @@ uses reverse video to keep the area visible.
 
 ## Desktop interface
 
-The desktop build opens a window with `--gui`. Enter sends a message and
+The desktop build opens a window with `--gui`. Click the microphone beside the
+message field or press **Ctrl+G** to start a voice conversation. The arrow next
+to the microphone opens voice settings. Enter sends a message and
 Shift+Enter inserts a line break. Paste an image into the composer to attach
 it. Open **Commands** to select a slash command and edit its arguments. Click
 a tool call to expand it, **Details** for the project sidebar, or **Interrupt**
@@ -685,7 +687,7 @@ CodeLALA v1 and Olala v1 mini use a dedicated OVH llama.cpp build. On first use,
 
 ## Voice conversations
 
-In the terminal, you can talk and type in the same
+In the terminal and desktop window, you can talk and type in the same
 conversation. GPT-Live handles conversation and asks the coding agent selected
 in **/agents** to answer project questions or work on files. Select a coding
 agent there before your first call. It can use a different provider from the
@@ -693,8 +695,10 @@ voice agent.
 
 ### Start your first call
 
-1. Launch `roomkit-code` in your project, or use `roomkit-code /path/to/project`.
-   From a source checkout, `cargo run --locked -- /path/to/project` opens the same terminal.
+1. Launch `roomkit-code` in your project or `roomkit-code --gui` for the desktop window.
+   Both use the same saved voice profiles and audio devices. From a source checkout,
+   `cargo run --locked -- /path/to/project` opens the terminal. For the window, run
+   `make gui` followed by `./desktop/target/debug/roomkit-code --gui /path/to/project`.
 2. Open **/voice settings → Provider connection** and choose an existing GPT-Live
    API connection for the initial profile. To create one from this list, choose
    **+ Add API connection**. This opens the same form as **/providers → + Add
@@ -707,7 +711,8 @@ voice agent.
    output as a reference, so you can interrupt a reply while using speakers.
 4. Press **Ctrl+G** to start talking. The same shortcut ends the call and keeps
    your typed draft. You can also enter **/voice** to start and **/voice stop**
-   to hang up.
+   to hang up. On desktop you can click the microphone to start and **End voice**
+   to hang up. Closing the window also closes the microphone.
 
 ### Choose a voice agent
 

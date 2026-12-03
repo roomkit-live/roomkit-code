@@ -1,4 +1,4 @@
-//! The terminal voice endpoint shares the existing view's command queue.
+//! Both interactive frontends attach voice to the existing view's command queue.
 //! The keyboard and microphone therefore steer the same run and permission gate.
 mod audio;
 mod failure;
@@ -184,7 +184,7 @@ impl Bridge {
 
     async fn detach(&mut self, engine: &mut Client) {
         self.hang_up().await;
-        // The terminal has already closed. Finish admissions for accepted speech
+        // The view has already closed. Finish admissions for accepted speech
         // while the host is attached, without starting any queued coding work.
         self.commands.retain(|r| self.recording.contains_key(&r.id));
         while !self.recording.is_empty() && self.send_commands(engine) {
@@ -445,6 +445,14 @@ impl Bridge {
         self.room = s.conversation.to_string();
         self.agent = s.selected_agent.clone();
         self.local = s.local_actor.clone();
+        let adapter = self.transcript.adapter;
+        let speaker = ActorId::new(format!("voice:{}", adapter.id()));
+        if s.actors.len() < roomkit_tui::protocol::limits::MAX_SNAPSHOT_ENTRIES
+            && !s.actors.iter().any(|actor| actor.id == speaker)
+        {
+            s.actors
+                .push(roomkit_tui::protocol::Actor::new(speaker, adapter.label()));
+        }
         self.transcript.restore(&self.kit, s).await;
         self.history.clear();
         for item in &s.items {
