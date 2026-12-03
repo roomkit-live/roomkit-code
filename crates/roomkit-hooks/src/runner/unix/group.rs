@@ -12,6 +12,8 @@ pub(super) struct Group {
     pub(super) child: Child,
     pid: Option<Pid>,
     kill: Kill,
+    #[cfg(target_os = "macos")]
+    signal_delivered: bool,
     permission_denied: bool,
 }
 
@@ -27,6 +29,8 @@ impl Group {
             child,
             pid: Some(pid),
             kill: kill_process_group,
+            #[cfg(target_os = "macos")]
+            signal_delivered: false,
             permission_denied: false,
         })
     }
@@ -71,6 +75,10 @@ impl Group {
             Ok(()) => {
                 // Darwin snapshots group members before signalling them. A
                 // concurrent fork can miss this pass, so retain the identity.
+                #[cfg(target_os = "macos")]
+                {
+                    self.signal_delivered = true;
+                }
                 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
                 {
                     self.pid = None;
@@ -82,9 +90,12 @@ impl Group {
                 Ok(())
             }
             #[cfg(target_os = "macos")]
-            Err(rustix::io::Errno::PERM) if self.observed_exit()?.is_some() => {
-                // XNU also reports EPERM for a group containing only zombies.
-                // Keep this provisional until the group disappears after reap.
+            Err(rustix::io::Errno::PERM)
+                if self.signal_delivered || self.observed_exit()?.is_some() =>
+            {
+                // XNU can find no signalable member while the leader is
+                // exiting, before waitid sees it. Reap must still establish
+                // that the group disappeared within the cleanup deadline.
                 self.permission_denied = true;
                 Ok(())
             }

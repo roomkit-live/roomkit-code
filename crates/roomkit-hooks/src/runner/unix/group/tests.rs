@@ -106,6 +106,39 @@ async fn a_permission_error_for_a_live_leader_is_not_ignored() {
     group.reap(deadline()).await.unwrap();
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_repeat_signal_can_be_denied_before_the_leader_is_waitable() {
+    let mut group = spawn("exec sleep 30");
+    // Control when the leader exits after the kernel accepts the first signal.
+    group.kill = |_, _| Ok(());
+    group.stop().unwrap();
+    assert_eq!(group.observed_exit().unwrap(), None);
+    group.kill = |_, _| Err(rustix::io::Errno::PERM);
+    group.stop().unwrap();
+    group.child.start_kill().unwrap();
+    group.reap(deadline()).await.unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_denied_repeat_signal_still_fails_if_a_group_member_survives() {
+    let mut group = spawn("exec sleep 30");
+    let mut member = tokio::process::Command::new("/bin/sleep")
+        .arg("30")
+        .process_group(group.pid.unwrap().as_raw_pid())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    group.kill = |_, _| Ok(());
+    group.stop().unwrap();
+    group.kill = |_, _| Err(rustix::io::Errno::PERM);
+    group.child.start_kill().unwrap();
+    let result = group.reap(deadline()).await;
+    member.kill().await.unwrap();
+    assert_eq!(result, Err(RunStatus::Failed));
+}
+
 #[tokio::test]
 async fn a_leader_that_refuses_cleanup_does_not_hold_reaping_open() {
     let mut group = spawn("exec sleep 30");
