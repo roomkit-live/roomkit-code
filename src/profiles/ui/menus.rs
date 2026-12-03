@@ -44,7 +44,7 @@ pub(super) fn provider_menu(
             choice(
                 Action::EditProvider(id).to_string(),
                 "Edit connection",
-                if provider.kind == ProviderKind::LlamaCpp {
+                if matches!(provider.kind, ProviderKind::LlamaCpp | ProviderKind::Uzu) {
                     "Local model connection"
                 } else if provider.subscription().is_some() {
                     "Name, API key and timeout"
@@ -61,6 +61,8 @@ pub(super) fn provider_menu(
                 },
                 if provider.kind == ProviderKind::LlamaCpp {
                     "Browse cached GGUF files or search Hugging Face"
+                } else if provider.kind == ProviderKind::Uzu {
+                    "Browse Mirai chat models; weights download on first use"
                 } else {
                     "Read-only GET /models; no conversation is sent"
                 },
@@ -118,7 +120,7 @@ pub(in crate::profiles) fn provider_choices(
         choice(
             Action::AddProvider.to_string(),
             "+ Add provider",
-            "Gemini, OpenRouter, Anthropic, OpenAI-compatible or local llama.cpp",
+            "Connect to a hosted API or a local model",
         ),
         choice(
             Action::AddOpenAi.to_string(),

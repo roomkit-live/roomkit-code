@@ -3,6 +3,7 @@ use roomkit_ai::{
     AiContext, AiProvider, AiResponse, ModelInfo, ProviderError, ProviderStream, TextStream,
 };
 mod anthropic;
+pub(crate) mod uzu;
 pub(crate) use anthropic::Anthropic;
 use roomkit_providers_anthropic::Anthropic as AnthropicAiProvider;
 use roomkit_providers_gemini::Gemini;
@@ -28,6 +29,7 @@ pub(crate) enum ProviderKind {
     OpenRouter,
     #[value(name = "llamacpp")]
     LlamaCpp,
+    Uzu,
 }
 
 impl ProviderKind {
@@ -39,6 +41,7 @@ impl ProviderKind {
             Self::Gemini => "gemini",
             Self::OpenRouter => "openrouter",
             Self::LlamaCpp => "llamacpp",
+            Self::Uzu => "uzu",
         }
     }
 
@@ -49,12 +52,13 @@ impl ProviderKind {
             Self::OpenRouter => "OpenRouterAIProvider",
             Self::Anthropic => "AnthropicAIProvider",
             Self::LlamaCpp => "llamacpp",
+            Self::Uzu => "uzu",
         }
     }
 
     pub fn default_url(self) -> &'static str {
         match self {
-            Self::OpenAi | Self::LlamaCpp => "",
+            Self::OpenAi | Self::LlamaCpp | Self::Uzu => "",
             Self::OpenAiApi => "https://api.openai.com/v1",
             Self::Gemini => "https://generativelanguage.googleapis.com/v1beta",
             Self::OpenRouter => "https://openrouter.ai/api/v1",
@@ -83,6 +87,7 @@ impl ProviderKind {
             Self::Gemini => Gemini::available_models(),
             Self::OpenRouter => OpenRouter::available_models(),
             Self::LlamaCpp => Vec::new(),
+            Self::Uzu => uzu::models(),
         }
     }
 }
@@ -91,10 +96,21 @@ impl ProviderKind {
 #[derive(Clone)]
 pub(crate) enum CodeProvider {
     OpenAi(OpenAiAiProvider),
-    Gemini { provider: Gemini, vision: bool },
-    OpenRouter { provider: OpenRouter, vision: bool },
+    Gemini {
+        provider: Gemini,
+        vision: bool,
+    },
+    OpenRouter {
+        provider: OpenRouter,
+        vision: bool,
+    },
     Local(crate::local_models::Local),
-    Anthropic { provider: Anthropic, vision: bool },
+    #[cfg(feature = "uzu")]
+    Uzu(std::sync::Arc<roomkit_providers_uzu::Uzu>),
+    Anthropic {
+        provider: Anthropic,
+        vision: bool,
+    },
 }
 
 impl AiProvider for CodeProvider {
@@ -104,6 +120,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.name(),
             Self::OpenRouter { provider: p, .. } => p.name(),
             Self::Local(p) => p.inner.name(),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.name(),
             Self::Anthropic { provider: p, .. } => p.inner.name(),
         }
     }
@@ -114,6 +132,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.model_name(),
             Self::OpenRouter { provider: p, .. } => p.model_name(),
             Self::Local(p) => &p.model,
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.model_name(),
             Self::Anthropic { provider: p, .. } => p.inner.model_name(),
         }
     }
@@ -124,6 +144,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.catalog_entry(),
             Self::OpenRouter { provider: p, .. } => p.catalog_entry(),
             Self::Local(p) => p.inner.catalog_entry(),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.catalog_entry(),
             Self::Anthropic { provider: p, .. } => p.inner.catalog_entry(),
         }
     }
@@ -134,6 +156,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { vision, .. } => *vision,
             Self::OpenRouter { provider, vision } => *vision && provider.supports_vision(),
             Self::Local(_) => false,
+            #[cfg(feature = "uzu")]
+            Self::Uzu(_) => false,
             // The agent setting explicitly enables images, even for a gateway alias.
             Self::Anthropic { vision, .. } => *vision,
         }
@@ -145,6 +169,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.supports_deferred_tools(),
             Self::OpenRouter { provider: p, .. } => p.supports_deferred_tools(),
             Self::Local(p) => p.inner.supports_deferred_tools(),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(_) => false,
             Self::Anthropic { provider: p, .. } => p.inner.supports_deferred_tools(),
         }
     }
@@ -163,6 +189,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.supports_response_schema(),
             Self::OpenRouter { provider: p, .. } => p.supports_response_schema(),
             Self::Local(p) => p.inner.supports_response_schema(),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(_) => false,
             Self::Anthropic { provider: p, .. } => p.inner.supports_response_schema(),
         }
     }
@@ -173,6 +201,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.supports_response_schema_with_tools(),
             Self::OpenRouter { provider: p, .. } => p.supports_response_schema_with_tools(),
             Self::Local(p) => p.inner.supports_response_schema_with_tools(),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(_) => false,
             Self::Anthropic { provider: p, .. } => p.inner.supports_response_schema_with_tools(),
         }
     }
@@ -183,6 +213,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.list_models().await,
             Self::OpenRouter { provider: p, .. } => p.list_models().await,
             Self::Local(p) => p.list_models().await,
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.list_models().await,
             Self::Anthropic { provider: p, .. } => p.inner.list_models().await,
         }
     }
@@ -193,6 +225,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.generate(context).await,
             Self::OpenRouter { provider: p, .. } => p.generate(context).await,
             Self::Local(p) => p.generate(context).await,
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.generate(context).await,
             Self::Anthropic { provider: p, .. } => p.generate(context).await,
         }
     }
@@ -203,6 +237,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.generate_stream(context),
             Self::OpenRouter { provider: p, .. } => p.generate_stream(context),
             Self::Local(p) => p.generate_stream(context),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.generate_stream(context),
             Self::Anthropic { provider: p, .. } => p.generate_stream(context),
         }
     }
@@ -213,6 +249,8 @@ impl AiProvider for CodeProvider {
             Self::Gemini { provider: p, .. } => p.generate_structured_stream(context),
             Self::OpenRouter { provider: p, .. } => p.generate_structured_stream(context),
             Self::Local(p) => p.generate_structured_stream(context),
+            #[cfg(feature = "uzu")]
+            Self::Uzu(p) => p.generate_structured_stream(context),
             Self::Anthropic { provider: p, .. } => p.generate_structured_stream(context),
         }
     }

@@ -13,6 +13,9 @@ publish = false
 name = "roomkit-code"
 path = "src/main.rs"
 
+[features]
+uzu = ["roomkit-code/uzu"]
+
 [dependencies]
 roomkit-code = { path = "..", version = "0.6.0" }
 roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "6d88945bd6b6ade07709c9d45680a2ceecd25206" }

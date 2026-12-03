@@ -106,7 +106,7 @@ pub(super) fn parse_agent(
     }
     let capacity = value(values, "context").trim();
     let output = value(values, "output").trim();
-    let profile =
+    let mut profile =
         Agent {
             id: id.into(),
             label: value(values, "label").trim().into(),
@@ -146,6 +146,13 @@ pub(super) fn parse_agent(
                 .map(String::from)
                 .collect(),
         };
+    if store
+        .provider(&profile.provider)
+        .is_some_and(|p| p.kind == ProviderKind::Uzu)
+    {
+        profile.vision = false;
+        profile.tools.clear();
+    }
     if profile.vision
         && store
             .provider(&profile.provider)

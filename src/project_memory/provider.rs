@@ -15,7 +15,18 @@ impl AgentProvider {
     pub fn new(inner: CodeProvider, view: Option<View>) -> Self {
         Self { inner, view }
     }
+    pub(crate) fn is_text_chat(&self) -> bool {
+        #[cfg(feature = "uzu")]
+        return matches!(self.inner, CodeProvider::Uzu(_));
+        #[cfg(not(feature = "uzu"))]
+        false
+    }
+
     async fn request<'a>(&self, ctx: &'a AiContext) -> Cow<'a, AiContext> {
+        #[cfg(feature = "uzu")]
+        if self.is_text_chat() {
+            return Cow::Owned(crate::providers::uzu::text_request(ctx));
+        }
         match &self.view {
             Some(v) => v.prepare(ctx).await,
             None => Cow::Borrowed(ctx),

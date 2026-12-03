@@ -24,8 +24,12 @@ impl State {
                 .provider(&profile.provider)
                 .map(|p| p.kind)
                 .unwrap_or_default();
-            view.can_attach_images =
-                served && profile.vision && kind != crate::providers::ProviderKind::LlamaCpp;
+            view.can_attach_images = served
+                && profile.vision
+                && !matches!(
+                    kind,
+                    crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu
+                );
             // Match the engine's usage identity, including Responses over OAuth.
             let mut model = ModelInfo::new(kind.name(), &profile.model)
                 .with_effort(profile.reasoning_effort.as_deref().unwrap_or("default"));

@@ -72,7 +72,7 @@ setup. For Gemini, the next choices are `GOOGLE_API_KEY` and then
 `https://generativelanguage.googleapis.com/v1beta`. OpenRouter defaults to
 `https://openrouter.ai/api/v1` and accepts a custom API root.
 
-The selected model must support function calling and the provider's streaming protocol.
+Coding agents need a model with streaming and function calling. [Local Uzu chat](#local-uzu-chat) supports text conversations.
 API requests go to the selected endpoint. File contents returned by tools can
 be included in those requests.
 
@@ -665,6 +665,28 @@ Sequence counters and exclusive reporter locks live under
 same pane. An unavailable/invalid counter or another reporter holding that pane
 disables the TUI adapter for that launch and records `sequence_unavailable`.
 These files contain counters, not conversation content or resume arguments.
+
+## Local Uzu chat
+
+Uzu runs text chat on an Apple Silicon Mac with macOS 26.4 or later. You can
+discuss pasted code and continue the conversation across turns. Workspace tools,
+image attachments and voice are outside this provider's capabilities.
+
+For this preview, build from source with Rust 1.98 or later and Xcode's Metal
+toolchain. From the checkout, start the terminal or desktop with one of these commands.
+
+```sh
+cargo run --locked --features uzu
+cargo run --locked --features uzu --manifest-path desktop/Cargo.toml -- --gui
+```
+
+Open **/providers → + Add provider → Local Uzu**, leave the URL empty and
+select **No key**. Save, choose a model and create the agent. The first message
+downloads the selected weights if needed. Later sessions reuse the Mirai cache
+in `~/.cache/mirai`. Use **/model** to browse compatible models.
+
+For a new project, `--provider uzu` selects the provider's default model,
+`trymirai/Qwen3.5-0.8B-M`. Use `--model` for a different Mirai model ID.
 
 ## Local GGUF models
 

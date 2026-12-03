@@ -96,7 +96,7 @@ ROOMKIT_BASE_URL=http://localhost:8000/v1 ROOMKIT_MODEL=your-model \
   roomkit-code /path/to/project
 ```
 
-The model must support streaming and tool calling. Provider access and charges
+For [local text chat with Uzu](USER_GUIDE.md#local-uzu-chat), build with the `uzu` feature on Apple Silicon. Coding agents require streaming and tool calling. Provider access and charges
 are governed by your provider account; RoomKit Code does not include inference.
 
 | Action | Terminal | Desktop |

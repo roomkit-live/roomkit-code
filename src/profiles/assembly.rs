@@ -92,6 +92,17 @@ impl Profiles {
         )?;
         provider.validate()?;
         let provider_instance = self.generation_provider(profile, provider)?;
+        if provider.kind == crate::providers::ProviderKind::Uzu {
+            return crate::agent::text_chat(
+                channel,
+                &self.resources,
+                profile,
+                provider_instance,
+                conversation,
+                ceiling(profile, provider.kind),
+            )
+            .map_err(|e| e.to_string());
+        }
         let extensions = crate::agent::Extensions {
             project_memory: self.project_memory.clone(),
             history: crate::project_memory::History::for_agent(

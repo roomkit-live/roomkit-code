@@ -4,6 +4,7 @@ version = 2
 # A yanked version was withdrawn by its authors: it fails the audit.
 yanked = "deny"
 ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "Uzu 0.7.7 uses the unmaintained paste macro through tokenizers and rav1e at build time" },
     # Inherited from the TUI: Syntect loads only its embedded syntax grammars.
     # Revisit when the upstream highlighter replaces bincode 1.3.3.
     { id = "RUSTSEC-2025-0141", reason = "Syntect only loads trusted bundled grammars; no external bincode input" },
@@ -27,6 +28,35 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "IS
 multiple-versions = "deny"
 wildcards = "deny"
 skip = [
+    # Versions pulled in by the embedded Uzu backend.
+    { crate = "base64@=0.13.1", reason = "The Uzu build also resolves base64 0.22.1 through async-openai, jsonwebtoken, openai-harmony, reqwest, tiktoken-rs, usvg" },
+    { crate = "bit-set@=0.5.3", reason = "The Uzu build also resolves bit-set 0.8.0 through fancy-regex" },
+    { crate = "bit-vec@=0.6.3", reason = "The Uzu build also resolves bit-vec 0.8.0 through bit-set" },
+    { crate = "block-buffer@=0.12.1", reason = "The Uzu build also resolves block-buffer 0.10.4 through digest" },
+    { crate = "convert_case@=0.10.0", reason = "The Uzu build also resolves convert_case 0.12.0 through bindings" },
+    { crate = "cpal@=0.17.3", reason = "The Uzu build also resolves cpal 0.18.2 through rodio" },
+    { crate = "cpufeatures@=0.3.1", reason = "The Uzu build also resolves cpufeatures 0.2.17 through sha1, sha2" },
+    { crate = "crypto-common@=0.2.2", reason = "The Uzu build also resolves crypto-common 0.1.7 through digest" },
+    { crate = "darling@=0.24.1", reason = "The Uzu build also resolves darling 0.20.11 through derive_builder_core" },
+    { crate = "darling_core@=0.24.1", reason = "The Uzu build also resolves darling_core 0.20.11 through darling, darling_macro" },
+    { crate = "darling_macro@=0.24.1", reason = "The Uzu build also resolves darling_macro 0.20.11 through darling" },
+    { crate = "digest@=0.11.3", reason = "The Uzu build also resolves digest 0.10.7 through sha1, sha2" },
+    { crate = "fancy-regex@=0.13.0", reason = "The Uzu build also resolves fancy-regex 0.16.2 through syntect" },
+    { crate = "fancy-regex@=0.14.0", reason = "The Uzu build also resolves fancy-regex 0.16.2 through syntect" },
+    { crate = "getrandom@=0.3.4", reason = "The Uzu build also resolves getrandom 0.2.17 through rand_core, ring" },
+    { crate = "itertools@=0.14.0", reason = "The Uzu build also resolves itertools 0.13.0 through bindgen" },
+    { crate = "itertools@=0.15.0", reason = "The Uzu build also resolves itertools 0.13.0 through bindgen" },
+    { crate = "mach2@=0.5.0", reason = "The Uzu build also resolves mach2 0.6.0 through cpal" },
+    { crate = "monostate@=1.0.3", reason = "The Uzu build also resolves monostate 0.1.18 through tokenizers" },
+    { crate = "monostate-impl@=1.0.3", reason = "The Uzu build also resolves monostate-impl 0.1.18 through monostate" },
+    { crate = "nom@=8.0.0", reason = "The Uzu build also resolves nom 7.1.3 through cexpr, eventsource-stream, spm_precompiled" },
+    { crate = "pastey@=0.2.3", reason = "The Uzu build also resolves pastey 0.1.1 through av-scenechange" },
+    { crate = "rand@=0.10.4", reason = "The Uzu build also resolves rand 0.9.5 through async-openai, tokenizers" },
+    { crate = "rand_core@=0.6.4", reason = "The Uzu build also resolves rand_core 0.9.5 through rand, rand_chacha" },
+    { crate = "rand_core@=0.10.1", reason = "The Uzu build also resolves rand_core 0.9.5 through rand, rand_chacha" },
+    { crate = "reqwest@=0.13.5", reason = "The Uzu build also resolves reqwest 0.12.28 through openai-harmony" },
+    { crate = "sha1@=0.11.0", reason = "The Uzu build also resolves sha1 0.10.7 through openai-harmony" },
+    { crate = "sha2@=0.11.3", reason = "The Uzu build also resolves sha2 0.10.9 through openai-harmony" },
     { crate = "base64@0.23", reason = "jsonwebtoken and the GPT-Live tokenizer still use 0.22" },
     { crate = "fancy-regex@=0.19.2", reason = "tiktoken-rs uses 0.19 for GPT-Live tokenization" },
     { crate = "fancy-regex@0.20", reason = "syntect 5.3 (roomkit-tui) still uses 0.16" },
@@ -73,23 +103,43 @@ skip = [
     { crate = "windows_x86_64_msvc@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
 ]
 deny = [
-    { crate = "base64@0.22", wrappers = ["jsonwebtoken", "tiktoken-rs", "usvg"] },
-    { crate = "fancy-regex@0.19", wrappers = ["tiktoken-rs"] },
+    { crate = "block-buffer@=0.10.4", wrappers = ["digest"] },
+    { crate = "convert_case@=0.12.0", wrappers = ["bindings"] },
+    { crate = "cpal@=0.18.2", wrappers = ["rodio"] },
+    { crate = "cpufeatures@=0.2.17", wrappers = ["sha1", "sha2"] },
+    { crate = "crypto-common@=0.1.7", wrappers = ["digest"] },
+    { crate = "darling@=0.20.11", wrappers = ["derive_builder_core"] },
+    { crate = "darling_core@=0.20.11", wrappers = ["darling", "darling_macro"] },
+    { crate = "darling_macro@=0.20.11", wrappers = ["darling"] },
+    { crate = "digest@=0.10.7", wrappers = ["sha1", "sha2"] },
+    { crate = "itertools@=0.13.0", wrappers = ["bindgen"] },
+    { crate = "mach2@=0.6.0", wrappers = ["cpal"] },
+    { crate = "monostate-impl@=0.1.18", wrappers = ["monostate"] },
+    { crate = "monostate@=0.1.18", wrappers = ["tokenizers"] },
+    { crate = "nom@=7.1.3", wrappers = ["cexpr", "eventsource-stream", "spm_precompiled"] },
+    { crate = "pastey@=0.1.1", wrappers = ["av-scenechange"] },
+    { crate = "rand@=0.9.5", wrappers = ["async-openai", "tokenizers"] },
+    { crate = "rand_core@=0.9.5", wrappers = ["rand", "rand_chacha"] },
+    { crate = "reqwest@=0.12.28", wrappers = ["openai-harmony"] },
+    { crate = "sha1@=0.10.7", wrappers = ["openai-harmony"] },
+    { crate = "sha2@=0.10.9", wrappers = ["openai-harmony"] },
+    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "openai-harmony", "reqwest", "tiktoken-rs", "usvg"] },
+    { crate = "fancy-regex@0.19", wrappers = ["json-transform", "tiktoken-rs", "uzu"] },
     { crate = "fancy-regex@0.16", wrappers = ["syntect"] },
     { crate = "foldhash@0.1", wrappers = ["hashbrown"] },
     { crate = "getrandom@0.2", wrappers = ["ring", "jsonwebtoken"] },
     { crate = "hashbrown@0.15", wrappers = ["petgraph"] },
     { crate = "jiff@1", wrappers = ["rmcp"] },
     { crate = "jiff-core@1", wrappers = ["jiff"] },
-    { crate = "miniz_oxide@0.8", wrappers = ["png"] },
+    { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },
     { crate = "nix@0.31", wrappers = ["roomkit-mcp"] },
     { crate = "untrusted@0.7", wrappers = ["aws-lc-rs"] },
     { crate = "windows-sys@0.52", wrappers = ["ring", "winit"] },
     { crate = "bit-set@=0.8.0", wrappers = ["fancy-regex"] },
     { crate = "bit-vec@=0.8.0", wrappers = ["bit-set"] },
-    { crate = "bitflags@=1.3.2", wrappers = ["core-graphics", "core-graphics-types", "png", "redox_syscall"] },
+    { crate = "bitflags@=1.3.2", wrappers = ["core-graphics", "core-graphics-types", "png", "redox_syscall", "symphonia-core"] },
     { crate = "block2@=0.5.1", wrappers = ["objc2-foundation", "winit"] },
-    { crate = "core-foundation@=0.9.4", wrappers = ["core-graphics", "core-graphics-types", "winit"] },
+    { crate = "core-foundation@=0.9.4", wrappers = ["core-graphics", "core-graphics-types", "system-configuration", "winit"] },
     { crate = "jni@=0.21.1", wrappers = ["accesskit_android", "cpal"] },
     { crate = "jni-sys@=0.3.1", wrappers = ["jni", "ndk", "ndk-sys", "rune"] },
     { crate = "linux-raw-sys@=0.4.15", wrappers = ["rustix"] },
@@ -99,9 +149,9 @@ deny = [
     { crate = "png@=0.17.16", wrappers = ["tiny-skia"] },
     { crate = "redox_syscall@=0.4.1", wrappers = ["winit"] },
     { crate = "roxmltree@=0.20.0", wrappers = ["usvg"] },
-    { crate = "rustc-hash@=1.1.0", wrappers = ["naga", "naga-types", "wgpu-core"] },
+    { crate = "rustc-hash@=1.1.0", wrappers = ["naga", "naga-types", "openai-harmony", "wgpu-core"] },
     { crate = "rustix@=0.38.44", wrappers = ["calloop", "calloop-wayland-source", "smithay-client-toolkit", "winit"] },
-    { crate = "thiserror@=1.0.69", wrappers = ["calloop", "jni", "ndk", "smithay-client-toolkit"] },
+    { crate = "thiserror@=1.0.69", wrappers = ["calloop", "jni", "llm_json", "ndk", "smithay-client-toolkit"] },
     { crate = "thiserror-impl@=1.0.69", wrappers = ["thiserror"] },
     { crate = "windows-sys@=0.45.0", wrappers = ["jni"] },
     { crate = "windows-targets@=0.42.2", wrappers = ["windows-sys"] },
@@ -118,7 +168,7 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 required-git-spec = "rev"
-allow-git = ["https://github.com/anomalyco/rune", "https://github.com/roomkit-live/roomkit-gui", "https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers"]
+allow-git = ["https://github.com/anomalyco/rune", "https://github.com/roomkit-live/roomkit-gui", "https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers", "https://github.com/trymirai/uzu"]
 
 # arboard's optional Windows clipboard backend, inherited from roomkit-tui.
 [[licenses.exceptions]]
@@ -140,3 +190,29 @@ allow = ["Apache-2.0 WITH LLVM-exception"]
 [[licenses.exceptions]]
 crate = "spellbook@=0.4.2"
 allow = ["MPL-2.0"]
+
+# Pinned dependencies of the local Uzu engine.
+[[licenses.exceptions]]
+crate = "option-ext@=0.2.0"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "smartstring@=1.0.1"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia@=0.5.5"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-codec-pcm@=0.5.5"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-core@=0.5.5"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-format-riff@=0.5.5"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "symphonia-metadata@=0.5.5"
+allow = ["MPL-2.0"]
+[[licenses.exceptions]]
+crate = "tiny-keccak@=2.0.2"
+allow = ["CC0-1.0"]

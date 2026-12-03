@@ -71,7 +71,7 @@ impl Settings {
         use crate::profiles::model::Authentication;
         use crate::providers::ProviderKind;
         let variables: &[&str] = match self.provider {
-            ProviderKind::LlamaCpp => return Authentication::None,
+            ProviderKind::LlamaCpp | ProviderKind::Uzu => return Authentication::None,
             ProviderKind::OpenAi | ProviderKind::OpenAiApi => &["ROOMKIT_API_KEY"],
             ProviderKind::Anthropic => &["ROOMKIT_API_KEY", "ANTHROPIC_API_KEY"],
             ProviderKind::Gemini => &["ROOMKIT_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"],
@@ -197,13 +197,28 @@ impl FirstAgent {
             check_base_url(&base_url)?;
             provider.check_endpoint(&base_url)?;
         }
-        let model = given(&cli.model, file.model);
+        let mut model = given(&cli.model, file.model);
+        if provider == crate::providers::ProviderKind::Uzu {
+            crate::providers::uzu::check_platform()?;
+            if model.is_empty() {
+                model = crate::providers::uzu::default_model();
+            }
+        }
         if base_url.is_empty() && !model.is_empty() {
             base_url = provider.default_url().into();
         }
-        if provider == crate::providers::ProviderKind::LlamaCpp {
+        if matches!(
+            provider,
+            crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu
+        ) {
             if !base_url.is_empty() {
-                return Err("Managed llama.cpp chooses its own local address".into());
+                return Err(match provider {
+                    crate::providers::ProviderKind::Uzu => {
+                        "Local Uzu runs on this Mac and requires an empty API base URL"
+                    }
+                    _ => "Managed llama.cpp chooses its own local address",
+                }
+                .into());
             }
         } else if base_url.is_empty() != model.is_empty() {
             return Err(

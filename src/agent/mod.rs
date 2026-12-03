@@ -240,6 +240,53 @@ pub(crate) async fn create(
     ))
 }
 
+/// Local text chat has no workspace, skill, MCP or delegation tools.
+pub(crate) fn text_chat(
+    channel: &str,
+    resources: &Resources,
+    profile: &Agent,
+    provider: CodeProvider,
+    conversation: Option<&str>,
+    ceiling: Option<u64>,
+) -> Result<(PreparedAgent, Inventory)> {
+    let mut prompt = String::from(
+        "You are a local text chat assistant in RoomKit Code. Discuss the conversation and code supplied by the user. You have no access to workspace files or commands.",
+    );
+    if !profile.instructions.is_empty() {
+        prompt.push_str("\n\n");
+        prompt.push_str(&profile.instructions);
+    }
+    let mut inventory = Inventory::default();
+    inventory.composition.system = prompt.chars().count();
+    let memory = tiered_memory(channel, ceiling, &provider, &resources.compactions);
+    let options = AiChannelOptions {
+        system_prompt: Some(prompt),
+        max_context_events: HISTORY,
+        reasoning_effort: profile.reasoning_effort.clone(),
+        memory: memory
+            .clone()
+            .map(|m| m as Arc<dyn roomkit_ai::memory::MemoryProvider>),
+        ..Default::default()
+    };
+    let agent = AiChannel::new(
+        ChannelId::new(channel)?,
+        crate::project_memory::AgentProvider::new(provider, None),
+        options,
+    )?;
+    Ok((
+        PreparedAgent {
+            agent,
+            names: Vec::new(),
+            profile: profile.id.clone(),
+            conversation: conversation.map(str::to_owned),
+            turn_ends: resources.turn_ends.clone(),
+            compactions: resources.compactions.clone(),
+            memory: memory.map(|m| m as Arc<dyn crate::compaction::Compactor>),
+        },
+        inventory,
+    ))
+}
+
 /// Publish an assembled configuration only when its slot accepts it.
 pub(crate) struct PreparedAgent {
     agent: CodeAgent,

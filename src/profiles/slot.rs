@@ -395,7 +395,13 @@ impl Channel for AgentSlot {
         };
         // A delegated task's room takes its conversation's mode.
         self.policy.adopt(&context.room);
-        let input = self.turn_input(event, &mut context, profile).await;
+        // A text-only chat answers the message directly. The coding preamble names
+        // workspace tools and delegation actions that this agent cannot perform.
+        let input = if agent.provider().is_some_and(|p| p.is_text_chat()) {
+            event
+        } else {
+            self.turn_input(event, &mut context, profile).await
+        };
         agent.on_event(input, binding, context).await
     }
     /// Records what the shell calls the kit's close cut changed, while the

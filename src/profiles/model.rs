@@ -248,12 +248,22 @@ impl Provider {
                 "Use a short provider name and an ID containing letters, digits, - or _".into(),
             );
         }
-        if self.kind == crate::providers::ProviderKind::LlamaCpp {
+        if matches!(
+            self.kind,
+            crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu
+        ) {
             if !self.base_url.is_empty()
                 || !matches!(self.authentication, Authentication::None)
                 || self.subscription.is_some()
             {
-                return Err("Local llama.cpp requires an empty URL and no authentication".into());
+                return Err(format!(
+                    "Local {} requires an empty URL and no authentication",
+                    if self.kind == crate::providers::ProviderKind::Uzu {
+                        "Uzu"
+                    } else {
+                        "llama.cpp"
+                    }
+                ));
             }
             return self.validate_timeout();
         }

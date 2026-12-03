@@ -77,7 +77,8 @@ msrv:
 	cargo +1.94.0 test --locked --workspace
 
 audit:
-	cargo deny $(DENY_FLAGS) check
+	cargo deny $(DENY_FLAGS) --locked check
+	cargo deny $(DENY_FLAGS) --features uzu --target aarch64-apple-darwin --locked check
 
 # Optional Linux integration; owns a private display, never the user's clipboard.
 .PHONY: clipboard-check
@@ -137,7 +138,8 @@ uninstall:
 # Native Linux rendering, accessibility and keyboard/mouse input on a private display.
 .PHONY: gui-check gui-audit
 gui-audit:
-	cargo deny $(DENY_FLAGS) --all-features --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
+	cargo deny $(DENY_FLAGS) --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
+	cargo deny $(DENY_FLAGS) --features uzu --target aarch64-apple-darwin --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
 
 gui-check: gui-debug
 	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS GSETTINGS_BACKEND=memory xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- sh -ec '\

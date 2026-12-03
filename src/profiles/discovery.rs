@@ -26,6 +26,15 @@ pub(super) async fn discover(
                 .map_err(|_| "Cannot initialize connection check")?;
             native("Anthropic", client).await
         }
+        ProviderKind::Uzu => {
+            let models = crate::providers::uzu::list_models().await?;
+            accepted(
+                models
+                    .into_iter()
+                    .map(|m| (m.id, m.context_window))
+                    .collect(),
+            )
+        }
         ProviderKind::LlamaCpp => Err("Choose a local model from the GGUF picker".into()),
     }
 }

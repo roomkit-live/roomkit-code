@@ -99,16 +99,42 @@ jobs:
           roomkit-code --version
           python3 scripts/check-release-window.py "$bin/roomkit-code"
 
+  uzu:
+    name: Apple Silicon chat provider
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Configure dependency access when a token is supplied
+        env:
+          ROOMKIT_DEPS_READ_CI: ${{ secrets.ROOMKIT_DEPS_READ_CI }}
+        run: bash scripts/ci-dependency-access.sh
+      - run: xcodebuild -downloadComponent MetalToolchain
+      - run: cargo test --locked --features uzu --lib providers::uzu
+      - name: Remove temporary credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
+
   dependencies:
     runs-on: ubuntu-latest
-    name: Dependency audit (${{ matrix.manifest }})
+    name: Dependency audit (${{ matrix.manifest }} ${{ matrix.flags }})
     strategy:
       matrix:
         include:
           - manifest: Cargo.toml
             policy: deny.toml
+            flags: ''
           - manifest: desktop/Cargo.toml
             policy: desktop/deny.toml
+            flags: ''
+          # Uzu embeds Metal only on Apple Silicon. Audit the exact feature graph for that target.
+          - manifest: Cargo.toml
+            policy: deny.toml
+            flags: '--features uzu --target aarch64-apple-darwin'
+          - manifest: desktop/Cargo.toml
+            policy: desktop/deny.toml
+            flags: '--features uzu --target aarch64-apple-darwin'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -118,5 +144,5 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
         with:
           manifest-path: ${{ matrix.manifest }}
-          arguments: --all-features --locked --config ${{ matrix.policy }}
+          arguments: ${{ matrix.flags }} --locked --config ${{ matrix.policy }}
           credentials: ${{ secrets.ROOMKIT_DEPS_READ_CI != '' && format('https://x-access-token:{0}@github.com', secrets.ROOMKIT_DEPS_READ_CI) || '' }}

@@ -159,7 +159,7 @@ fn provider_type(kind: ProviderKind) -> FormField {
         "The API protocol this connection uses",
         true,
         FieldKind::Choice {
-            choices: vec![
+            choices: [
                 choice("openai", "OpenAI-compatible", "Chat Completions"),
                 choice(
                     "openai-api",
@@ -170,7 +170,19 @@ fn provider_type(kind: ProviderKind) -> FormField {
                 choice("gemini", "Google Gemini", "Gemini Developer API"),
                 choice("openrouter", "OpenRouter", "OpenRouter Chat Completions"),
                 choice("llamacpp", "Local llama.cpp", "Run a GGUF on this computer"),
-            ],
+            ]
+            .into_iter()
+            .chain(
+                (kind == ProviderKind::Uzu || crate::providers::uzu::check_platform().is_ok())
+                    .then(|| {
+                        choice(
+                            "uzu",
+                            "Local Uzu",
+                            "Text chat on Apple Silicon · no tools or API key",
+                        )
+                    }),
+            )
+            .collect(),
         },
     )
 }
@@ -222,7 +234,7 @@ pub(super) fn provider_form(
                 "url",
                 "API base URL",
                 &p.base_url,
-                "OpenAI API, Gemini, Anthropic and OpenRouter have default endpoints. For OpenAI-compatible servers, enter the API base URL. Leave empty for local llama.cpp.",
+                "OpenAI API, Gemini, Anthropic and OpenRouter have default endpoints. For OpenAI-compatible servers, enter the API base URL. Leave empty for local providers.",
                 false,
                 FieldKind::Text,
             ),
@@ -354,12 +366,23 @@ pub(super) fn agent_form(
     let scope = existing
         .and_then(|agent| store.scope(&agent.id))
         .unwrap_or(Scope::Global);
-    fields.extend(agent_settings_fields(a, scope));
+    let text_chat = store
+        .provider(&a.provider)
+        .is_some_and(|p| p.kind == ProviderKind::Uzu);
+    fields.extend(
+        agent_settings_fields(a, scope)
+            .into_iter()
+            .filter(|f| !text_chat || !matches!(f.name.as_str(), "tools" | "vision")),
+    );
 
     Ok(FormSpec::new(
         id,
         "agents",
-        "Agent profile · save and select",
+        if text_chat {
+            "Agent profile · local text chat"
+        } else {
+            "Agent profile · save and select"
+        },
         fields,
     ))
 }

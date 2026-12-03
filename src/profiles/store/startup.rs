@@ -82,7 +82,9 @@ fn starts_a_new_project(documents: &ProfileStore, settings: &Settings) -> bool {
         && documents.project.value.agents.is_empty()
         && documents.global.value.agents.is_empty()
         && match settings.provider {
-            crate::providers::ProviderKind::LlamaCpp => !settings.model.is_empty(),
+            crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu => {
+                !settings.model.is_empty()
+            }
             _ => !settings.base_url.is_empty(),
         }
 }
@@ -110,7 +112,11 @@ fn add_first_agent(
         max_output_tokens: settings.max_output_tokens,
         thinking_budget: settings.thinking_budget,
         instructions: String::new(),
-        tools: TOOLS.iter().map(|s| (*s).into()).collect(),
+        tools: if settings.provider == crate::providers::ProviderKind::Uzu {
+            Vec::new()
+        } else {
+            TOOLS.iter().map(|s| (*s).into()).collect()
+        },
     };
     agent.validate()?;
     let mut project = documents.project.value.clone();
