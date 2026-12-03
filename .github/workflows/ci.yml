@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -37,6 +37,9 @@ jobs:
       - name: Install native audio build dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Install the Metal compiler for Apple Silicon
+        if: runner.os == 'macOS'
+        run: xcodebuild -downloadComponent MetalToolchain
       - run: make check
       - name: Exercise the remote Linux worker
         if: runner.os == 'Linux'
@@ -56,8 +59,6 @@ jobs:
         run: |
           python3 scripts/check-session-key.py
           python3 scripts/check-session-titles.py --network
-      - name: Install minimum supported Rust
-        run: rustup toolchain install 1.94.0 --profile minimal
       - run: make msrv
       - name: Remove temporary credentials
         if: always()
@@ -71,7 +72,7 @@ jobs:
         include:
           - os: ubuntu-latest
             name: Native desktop session
-          - os: macos-latest
+          - os: macos-26
             name: Desktop source installation (macOS)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -84,6 +85,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev pkg-config at-spi2-core dbus-x11 gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers python3-gi x11-utils xauth xdotool xvfb
+      - name: Install the Metal compiler for Apple Silicon
+        if: runner.os == 'macOS'
+        run: xcodebuild -downloadComponent MetalToolchain
       - run: rustup show active-toolchain
       - run: cargo fmt --manifest-path desktop/Cargo.toml --check
       - if: runner.os == 'Linux'
@@ -99,42 +103,18 @@ jobs:
           roomkit-code --version
           python3 scripts/check-release-window.py "$bin/roomkit-code"
 
-  uzu:
-    name: Apple Silicon chat provider
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Configure dependency access when a token is supplied
-        env:
-          ROOMKIT_DEPS_READ_CI: ${{ secrets.ROOMKIT_DEPS_READ_CI }}
-        run: bash scripts/ci-dependency-access.sh
-      - run: xcodebuild -downloadComponent MetalToolchain
-      - run: cargo test --locked --features uzu --lib providers::uzu
-      - name: Remove temporary credentials
-        if: always()
-        run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
-
   dependencies:
     runs-on: ubuntu-latest
-    name: Dependency audit (${{ matrix.manifest }} ${{ matrix.flags }})
+    name: Dependency audit (${{ matrix.manifest }}, ${{ matrix.target }})
     strategy:
       matrix:
+        manifest: [Cargo.toml, desktop/Cargo.toml]
+        target: [aarch64-apple-darwin, x86_64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu]
         include:
           - manifest: Cargo.toml
             policy: deny.toml
-            flags: ''
           - manifest: desktop/Cargo.toml
             policy: desktop/deny.toml
-            flags: ''
-          # Uzu embeds Metal only on Apple Silicon. Audit the exact feature graph for that target.
-          - manifest: Cargo.toml
-            policy: deny.toml
-            flags: '--features uzu --target aarch64-apple-darwin'
-          - manifest: desktop/Cargo.toml
-            policy: desktop/deny.toml
-            flags: '--features uzu --target aarch64-apple-darwin'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -144,5 +124,5 @@ jobs:
           CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
         with:
           manifest-path: ${{ matrix.manifest }}
-          arguments: ${{ matrix.flags }} --locked --config ${{ matrix.policy }}
+          arguments: --locked --target ${{ matrix.target }} --config ${{ matrix.policy }}
           credentials: ${{ secrets.ROOMKIT_DEPS_READ_CI != '' && format('https://x-access-token:{0}@github.com', secrets.ROOMKIT_DEPS_READ_CI) || '' }}

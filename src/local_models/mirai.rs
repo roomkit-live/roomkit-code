@@ -36,13 +36,13 @@ pub(crate) struct Entry {
     pub capabilities: crate::providers::uzu::Capabilities,
 }
 
-#[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 fn client() -> Result<roomkit_providers_uzu::Uzu, String> {
     roomkit_providers_uzu::Uzu::new(Default::default()).map_err(|e| e.to_string())
 }
 
 pub(crate) async fn models() -> Result<Vec<Entry>, String> {
-    #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         let client = client()?;
         let entries =
@@ -65,11 +65,11 @@ pub(crate) async fn models() -> Result<Vec<Entry>, String> {
             })
             .collect())
     }
-    #[cfg(not(all(feature = "uzu", target_os = "macos", target_arch = "aarch64")))]
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     Err(unavailable())
 }
 
-#[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub(super) async fn install(
     model: &Checkpoint,
     cancel: &CancellationToken,
@@ -81,7 +81,7 @@ pub(super) async fn install(
         .map_err(|e| e.to_string())
 }
 
-#[cfg(not(all(feature = "uzu", target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 pub(super) async fn install(
     _: &Checkpoint,
     _: &CancellationToken,
@@ -90,7 +90,7 @@ pub(super) async fn install(
     Err(unavailable())
 }
 
-#[cfg(not(all(feature = "uzu", target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 fn unavailable() -> String {
     crate::providers::uzu::check_platform()
         .err()
@@ -98,12 +98,12 @@ fn unavailable() -> String {
 }
 
 pub(crate) async fn remove(checkpoint: &Checkpoint) -> Result<(), String> {
-    #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     return client()?
         .remove_model(&checkpoint.repo, &checkpoint.revision)
         .await
         .map_err(|e| e.to_string());
-    #[cfg(not(all(feature = "uzu", target_os = "macos", target_arch = "aarch64")))]
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     {
         let _ = checkpoint;
         Err(unavailable())

@@ -98,7 +98,7 @@ ROOMKIT_BASE_URL=http://localhost:8000/v1 ROOMKIT_MODEL=your-model \
 
 Open **Models** on desktop or **/models** in the terminal to browse the [local model library](USER_GUIDE.md#local-model-library), download in the background and manage installed models.
 
-For [local chat and coding with Uzu](USER_GUIDE.md#local-uzu-chat), build with the `uzu` feature on Apple Silicon. The Mirai catalogue marks models that support tool calling. Provider access and charges
+For [local chat and coding with Uzu](USER_GUIDE.md#local-uzu-chat), use the standard terminal or desktop build on Apple Silicon with macOS 26.4 or later. The Mirai catalogue marks models that support tool calling. Provider access and charges
 are governed by your provider account; RoomKit Code does not include inference.
 
 | Action | Terminal | Desktop |
@@ -216,8 +216,7 @@ a narrow window, open it from the navigation rail.
 To continue `my-work` from the desktop example above, close the window and run
 `roomkit-code /path/to/project --session my-work` in a terminal. Use the same
 workspace and `--state-dir` if you supplied one. Each interface runs the engine
-in its own process and opens the saved conversation directly. The terminal
-distribution supports Rust 1.94. The desktop workspace uses Rust 1.99 or newer.
+in its own process and opens the saved conversation directly. The desktop workspace uses Rust 1.99 or newer.
 
 ## Updates
 
@@ -238,7 +237,7 @@ Source builds and unrelated binaries are never overwritten by the updater.
 On Debian and Ubuntu, install `libasound2-dev` and `pkg-config` before building.
 
 Install [Rust with rustup](https://rustup.rs/). The repository selects its pinned
-toolchain; Rust 1.94 is the minimum supported version.
+toolchain. The terminal build requires Rust 1.98 on Apple Silicon and Rust 1.94 on Linux and Intel Macs. On Apple Silicon, install Xcode and its Metal compiler with `xcodebuild -downloadComponent MetalToolchain` before building.
 
 ```sh
 git clone https://github.com/roomkit-live/roomkit-code.git
