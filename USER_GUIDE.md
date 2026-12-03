@@ -299,6 +299,7 @@ to choose an exact live address when several sessions have the same name.
 You can also ask your agent, in ordinary chat, “Ask the review session which
 commit it has checked out. While it checks, read our local revision.”
 Agents in the group discover the other open sessions with `list_sessions`.
+In Ask and Plan, an agent needs your approval before it sends a group message or reply. It can message its own delegated tasks directly, and those tasks can reply to their parent directly.
 The asking agent calls `send_message(to, text)` and gets a message ID as soon
 as the peer accepts it. It can run other tools or finish its turn. When the
 peer calls `send_message(reply_to, text)`, the answer returns to the agent that
@@ -1775,7 +1776,7 @@ the last source wins for duplicate names:
 The state directory is selected with `--state-dir`; by default it is
 `$XDG_DATA_HOME/roomkit-code` (or `~/.local/share/roomkit-code`) on Linux and
 `~/Library/Application Support/roomkit-code` on macOS. No other assistant's
-configuration or ancestor directory is imported automatically.
+configuration or ancestor directory is imported automatically. An enabled skill is bound to its discovery source. If a higher-priority source takes over the name, review and enable it again in `/skills`. Older selections saved by name alone also require this one-time review.
 
 For example, `.agents/skills/project-review/SKILL.md`:
 
@@ -2037,9 +2038,11 @@ For a delegated executor tool, the coordinator runs its project hooks in the coo
 ones in `.roomkit/hooks.json`. Both sources are additive, global first. No command
 runs until you inspect it and choose **Enable this hook** in `/hooks`. Approval is
 stored privately for this project and exact definition. Use **Reload configuration**
-after editing; new or changed definitions need review again. The review panel lists
-the project scripts it found in the command (`./check.sh`, `sh tools/run.sh`): once
-one changes, the hook fails until reviewed again. Nothing else the command runs is
+after editing; new or changed definitions need review again. The panel shows the
+full command with control characters escaped. A command an older version may have
+displayed incompletely requires review again. The panel also lists the project
+scripts it found in the command (`./check.sh`, `sh tools/run.sh`). A change to a
+listed script's contents or symlink target requires a new review. Nothing else the command runs is
 pinned, such as what `make` or those scripts run in turn.
 Existing `.claude` and `.codex` configurations are not imported automatically.
 
@@ -2169,7 +2172,7 @@ An agent with the `memory` tool receives a short index of note IDs and titles. I
 
 You can explicitly ask the agent to save an ordinary personal preference, even when it is unrelated to the project. For example, say “I like tea. Remember that.” A new session in the same project can then answer “Which drink do I like?” The agent saves preferences only on request and confirms after the save succeeds. It can also propose notes about stable conventions or decisions and wait for consent. Keep credentials and sensitive personal data out of shared notes. Ask prompts before a save or deletion. Plan permits search and read. Yolo applies the selected write directly. Notes are reference material. Repository instructions still come from AGENTS.md.
 
-Markdown is the default. On Linux, state lives in `$XDG_DATA_HOME/roomkit-code` or `~/.local/share/roomkit-code`. On macOS it lives in `~/Library/Application Support/roomkit-code`. You can also select `--state-dir`. Under that directory, `projects/<project-hash>/memory/MEMORY.md` lists the notes and `<note-id>.md` holds each body. For Git the hash identifies the canonical common Git directory. All linked worktrees on the same machine and state directory share notes. Separate clones and remote executors have their own scope. Outside Git the canonical workspace path identifies the project. Deleting a session leaves project notes available to other sessions.
+Markdown is the default. On Linux, state lives in `$XDG_DATA_HOME/roomkit-code` or `~/.local/share/roomkit-code`. On macOS it lives in `~/Library/Application Support/roomkit-code`. You can also select `--state-dir`. Under that directory, `projects/<project-hash>/memory/MEMORY.md` lists the notes and `<note-id>.md` holds each body. For a checkout with a local `.git` directory, the hash identifies that directory. A linked worktree shares those notes when its Git registration points back to the checkout. An unverified Git pointer or a home-directory repository above the workspace leaves memory scoped to the workspace. Separate clones and remote executors have their own scope. Outside Git the canonical workspace path identifies the project. Deleting a session leaves project notes available to other sessions.
 
 Storage is capped at 256 KiB per project including the index, 256 notes and 32 KiB of body per note. A full store refuses additional writes and keeps existing notes. Shorten or forget a note to free space. At each generation the index and memory results share at most 1/32 of the known context window, capped at 1,024 estimated tokens (512 for a 16,384-token window). An unknown window uses 256. Tool results take priority over the index. A long result may appear as an excerpt. A note read in part ends by saying how many characters it leaves out: a save replaces the note with the text it is given, so a note longer than a read shows cannot be edited by reading it and saving it back.
 

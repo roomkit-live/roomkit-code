@@ -11,7 +11,7 @@ def verify_recipients(binary, args, env, model, find, process):
         peer_args = args.copy()
         for flag, value in [("--session", "desktop-recipient"), ("--mode", "plan")]:
             peer_args[peer_args.index(flag) + 1] = value
-        Terminal(stack, [binary, *peer_args], env)
+        peer = Terminal(stack, [binary, *peer_args], env)
         before = len(model.requests)
 
         def reply():
@@ -43,6 +43,7 @@ def verify_recipients(binary, args, env, model, find, process):
         xdo("type", "Check the note from the desktop.")
         xdo("key", "ctrl+s")
         find("Message to @desktop-recipient", Atspi.Role.LABEL)
+        peer.approve_message(0, "The peer checked the desktop note.")
         find("The peer checked the desktop note.", Atspi.Role.LABEL)
         wait_for(lambda: len(model.requests) == before + 2, "recipient finishing its turn", process)
         editor = find("Message", Atspi.Role.ENTRY)

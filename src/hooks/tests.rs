@@ -24,12 +24,13 @@ fn a_hook_receives_the_session_and_mode_used_for_its_policy() {
 
 #[test]
 fn a_reviewed_command_shows_its_control_characters() {
-    assert_eq!(reviewed("echo ok\n\tdone", 100), "echo ok\n\tdone");
+    assert_eq!(reviewed("echo ok\n\tdone"), "echo ok\n\\u{9}done");
     assert_eq!(
-        reviewed("echo safe\u{1b}[2K\rrm -rf .", 100),
+        reviewed("echo safe\u{1b}[2K\rrm -rf ."),
         "echo safe\\u{1b}[2K\\u{d}rm -rf ."
     );
-    assert_eq!(reviewed(&"é".repeat(10), 5), "éé");
+    let command = format!("{}\u{202e}\nlast line", "\u{1b}".repeat(1500));
+    assert!(reviewed(&command).ends_with("\\u{202e}\nlast line"));
 }
 use clap::Parser;
 
@@ -240,4 +241,55 @@ fn a_tool_outcome_is_read_from_the_event_markers() {
     ]
     .map(|event| tool_outcome(&event));
     assert_eq!(outcomes, ["served", "refused", "cancelled", "failed"]);
+}
+
+#[tokio::test]
+async fn worker_reports_are_issued_only_for_allowed_calls_and_consumed_once() {
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (hooks, _) = hooks(state.path(), workspace.path());
+    let path = state.path().join("hooks.json");
+    std::fs::write(
+        &path,
+        json!({"hooks":{"PostToolUseFailure":[{"hooks":[{"type":"command","command":"true"}]}]}})
+            .to_string(),
+    )
+    .unwrap();
+    {
+        let mut state = hooks.state();
+        state.catalogue.reload();
+        let id = state.catalogue.entries[0].id.clone();
+        state.catalogue.set_enabled(&id, true).unwrap();
+    }
+    let mut room = roomkit::model::Room::new(roomkit::model::RoomId::new("task").unwrap());
+    room.metadata
+        .insert("parent_room_id".into(), json!("parent"));
+    let mut event = answered(json!("ok"), json!(null));
+    event.room_id = Some(room.id.clone());
+    let pending = || Some(hooks.worker_post_hook(&event, &room, "turn").unwrap());
+    let refused = hooks
+        .worker_authorization(pending(), true, crate::permissions::block("denied"))
+        .await;
+    assert_eq!(refused, json!("denied"));
+    assert!(hooks.state().worker_reports.is_empty());
+    assert_eq!(
+        hooks.state().recent.back().unwrap().event,
+        HookEvent::PostToolUseFailure
+    );
+    let allowed = hooks
+        .worker_authorization(pending(), true, crate::permissions::allow())
+        .await;
+    assert_eq!(allowed["decision"], true);
+    let key = allowed["report_receipt"].as_str().unwrap();
+    let outcome = || crate::remote::ToolOutcome::from_owner_action(&Ok(json!("ok")), false);
+    hooks
+        .finish_worker_report(&room, key, outcome())
+        .await
+        .unwrap();
+    assert!(
+        hooks
+            .finish_worker_report(&room, key, outcome())
+            .await
+            .is_err()
+    );
 }

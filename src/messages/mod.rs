@@ -348,3 +348,10 @@ async fn writable(
             && b.access == roomkit::model::Access::ReadWrite
     }))
 }
+
+/// Child room IDs cannot fall back to a same-named group peer.
+pub(crate) fn is_child_address(parent: &str, target: &str) -> bool {
+    target
+        .strip_prefix(parent)
+        .is_some_and(|rest| rest.starts_with("::task-"))
+}

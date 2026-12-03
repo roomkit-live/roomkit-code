@@ -212,7 +212,7 @@ impl Hooks {
 
     fn context(&self, session: &Session, agent: &str, turn: Option<&str>) -> Context {
         let mut payload = json!({
-            "cwd": self.workspace,
+            "cwd": self.workspace.to_string_lossy(),
             "roomkit": {"version":1, "execution_id":session.execution, "agent_id":agent, "origin":"agent"},
         });
         if let Some(turn) = turn {

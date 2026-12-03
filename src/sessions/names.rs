@@ -65,7 +65,7 @@ pub(crate) fn parse(arguments: &str) -> Result<String, String> {
 
 /// Bidirectional controls and line or paragraph separators: they could
 /// reverse the ID printed after a name at exit, or break its line.
-fn reorders(c: char) -> bool {
+pub(crate) fn reorders(c: char) -> bool {
     matches!(
         c,
         '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}'

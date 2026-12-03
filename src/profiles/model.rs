@@ -416,7 +416,12 @@ impl Agent {
         }
 
         if self.skills.len() > 128
-            || self.skills.iter().any(|name| {
+            || self.skills.iter().any(|key| {
+                let name = match key.split_once('/') {
+                    Some(("user" | "agents" | "roomkit", name)) => name,
+                    Some(_) => return true,
+                    None => key.as_str(), // Older selections require an explicit source on re-enable.
+                };
                 name.is_empty()
                     || name.len() > 64
                     || !name

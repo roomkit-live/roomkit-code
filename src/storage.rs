@@ -1,5 +1,6 @@
 //! Shared project persistence and exclusive ownership of open conversations.
 
+pub(crate) mod directory;
 pub(crate) mod document;
 
 use std::{
@@ -253,6 +254,39 @@ pub(crate) fn directory_exists(path: &Path) -> io::Result<bool> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e),
     }
+}
+
+/// Open a bounded regular input without following a final symlink or waiting on a FIFO.
+pub(crate) fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32);
+    }
+    read_limited(options.open(path)?, limit)
+}
+
+pub(crate) fn read_limited(file: File, limit: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Expected a regular file within its size limit",
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "File grew beyond its size limit",
+        ));
+    }
+    Ok(bytes)
 }
 
 pub(crate) fn private_file(path: &Path) -> std::io::Result<File> {

@@ -13,6 +13,7 @@ import termios
 import socket
 import subprocess
 import time
+from pty_checks import screen_text, wait_for_exit
 
 
 def tool(name, call_id, **arguments):
@@ -95,7 +96,7 @@ def child(args, env, **kwargs):
 
 
 class Terminal:
-    def __init__(self, stack, args, env):
+    def __init__(self, stack, args, env, *, ready="[Plan]"):
         self.master, slave = pty.openpty()
         stack.callback(os.close, self.master)
         stack.callback(os.close, slave)
@@ -103,7 +104,7 @@ class Terminal:
         self.proc = stack.enter_context(child(args, env, stdin=slave, stdout=slave,
                                               stderr=slave, start_new_session=True))
         self.output = bytearray()
-        self.wait("[Plan]", 0)
+        self.wait(ready, 0)
 
     def wait(self, text, offset):
         markers = (text,) if isinstance(text, str) else text
@@ -116,11 +117,33 @@ class Terminal:
                 return
         raise AssertionError(f"Terminal did not show {text!r}: {self.output[-2800:]!r}")
 
+    def approve_message(self, offset, text):
+        # Consecutive requests can keep the title row on screen. Inspect the
+        # current card and its armed state, including rows the renderer reused.
+        self.wait(text, offset)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            frame = screen_text(self.output, 58, 200)
+            if all(label in frame for label in ("Allow send_message?", text, "Ctrl+Y allow once")):
+                break
+            if select.select([self.master], [], [], .1)[0]:
+                self.output.extend(os.read(self.master, 65536))
+        else:
+            raise AssertionError(f"Message approval did not become ready: {text}")
+        offset = len(self.output)
+        os.write(self.master, b"\x19")
+        self.wait("approved", offset)
+        return offset
+
     def send(self, message, expect):
         offset = len(self.output)
         os.write(self.master, message.encode() + b"\r")
         self.wait(expect, offset)
         return offset
+
+    def close(self):
+        os.write(self.master, b"\x04")
+        assert wait_for_exit(self.proc, self.master, self.output, timeout=15) == 0
 
 
 def start_from_composer(term, task, worker="macbook"):

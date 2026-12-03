@@ -3,11 +3,18 @@
 mod action;
 
 use super::*;
+use crate::storage::directory;
 use action::Action;
-use roomkit_ai::{LoadedSkill, Skill, SkillMetadata, SkillRegistry};
+use roomkit_ai::{LoadedSkill, Skill, SkillRegistry};
 use roomkit_tui::protocol::{Choice, Event, PanelSpec};
 use roomkit_tui_engine::CommandResult;
-use std::path::{Path, PathBuf};
+use rustix::fs::{self as at, AtFlags, FileType, OFlags};
+use std::{
+    ffi::OsStr,
+    fs::File,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
 
 const MAX_ENTRIES: usize = 256;
 
@@ -21,55 +28,86 @@ const INVOCATION_FIELDS: [&str; 4] = [
     "agent",
 ];
 
-/// The skill in `path`, whose directory is named `directory`, as the engine
+/// The skill in `path`, whose directory is named `name`, as the engine
 /// loads it, or why the application does not take it. Each skill is loaded
 /// in a registry of its own: the engine bounds the manifest of the skills a
 /// registry holds together, which is an agent's selection and not all that
 /// the roots hold.
-fn load(path: &Path, directory: &str) -> Result<Skill, String> {
-    let alone = SkillRegistry::default();
-    let declared = alone.register(path).map_err(|error| error.to_string())?;
-    accepted(&declared, path, directory)?;
-    match alone.get_skill(&declared.name) {
-        Ok(Some(LoadedSkill::Local(skill))) => Ok(skill),
-        _ => Err("The engine did not keep the skill it registered".into()),
+fn load(path: &Path, name: &str) -> Result<(Skill, PathBuf), String> {
+    let dir = directory::open(path).map_err(|e| e.to_string())?;
+    if path.file_name() != Some(OsStr::new(name)) {
+        return Err("Skill name must match the directory entry".into());
     }
-}
-
-/// Why the application does not take the skill the engine registered from
-/// `path`, whose directory is named `directory`, if it does not.
-fn accepted(skill: &SkillMetadata, path: &Path, directory: &str) -> Result<(), String> {
-    if skill.name != directory {
-        return Err(
-            "Skill name must match the directory entry; renamed aliases are not supported".into(),
-        );
+    match directory::descend(&dir, Path::new("agents"), false) {
+        Ok(agents) => {
+            if !matches!(
+                at::statat(&agents, "openai.yaml", AtFlags::SYMLINK_NOFOLLOW),
+                Err(rustix::io::Errno::NOENT)
+            ) {
+                return Err(
+                    "Provider-specific agents/openai.yaml policies are not supported".into(),
+                );
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err("Cannot verify the skill's agents directory".into()),
     }
-    let manifest = manifest_file(path).and_then(|file| std::fs::read_to_string(file).ok());
-    let manifest = manifest.ok_or("The skill's manifest cannot be read again")?;
-    if let Some(field) = invocation_field(&manifest) {
+    let manifest = manifest_name(&dir)?;
+    let resolved = path
+        .join(&manifest)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    if !resolved.starts_with(path) || resolved == path {
+        return Err("SKILL.md escapes its skill directory".into());
+    }
+    let parent = directory::open(resolved.parent().ok_or("Invalid manifest path")?)
+        .map_err(|e| e.to_string())?;
+    let file = directory::file(
+        &parent,
+        resolved.file_name().ok_or("Invalid manifest name")?,
+        OFlags::RDONLY,
+    )
+    .map_err(|e| e.to_string())?;
+    let bytes = crate::storage::read_limited(file, 256 * 1024).map_err(|e| e.to_string())?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| "SKILL.md must be UTF-8")?;
+    if let Some(field) = invocation_field(&text.replace("\r\n", "\n").replace('\r', "\n")) {
         return Err(format!(
             "The frontmatter declares an invocation policy this application does not enforce: {field}"
         ));
     }
-    Ok(())
+    // RoomKit validates a directory, so give it a private snapshot of the
+    // very bytes checked above. Keep the original path for bundled references.
+    let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let snapshot = temp.path().join(name);
+    std::fs::create_dir(&snapshot).map_err(|e| e.to_string())?;
+    std::fs::write(snapshot.join("SKILL.md"), bytes).map_err(|e| e.to_string())?;
+    let alone = SkillRegistry::default();
+    let declared = alone.register(snapshot).map_err(|e| e.to_string())?;
+    match alone.get_skill(&declared.name) {
+        Ok(Some(LoadedSkill::Local(mut skill))) => {
+            skill.path = path.to_owned();
+            Ok((skill, path.join(manifest)))
+        }
+        _ => Err("The engine did not keep the skill it registered".into()),
+    }
 }
 
-/// The manifest of the skill in `path`, found as the engine finds it:
-/// `SKILL.md`, else `skill.md`, else a file of that name in another case.
-fn manifest_file(path: &Path) -> Option<PathBuf> {
-    let named = |file: &PathBuf| {
-        let name = file.file_name().and_then(|name| name.to_str());
-        file.is_file() && name.is_some_and(|name| name.eq_ignore_ascii_case("skill.md"))
-    };
-    let usual = ["SKILL.md", "skill.md"].map(|name| path.join(name));
-    if let Some(found) = usual.into_iter().find(|file| file.is_file()) {
-        return Some(found);
+fn manifest_name(dir: &File) -> Result<std::ffi::OsString, String> {
+    for name in ["SKILL.md", "skill.md"] {
+        match at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(_) => return Ok(name.into()),
+            Err(rustix::io::Errno::NOENT) => {}
+            Err(e) => return Err(e.to_string()),
+        }
     }
-    let mut files = std::fs::read_dir(path)
-        .ok()?
-        .flatten()
-        .map(|file| file.path());
-    files.find(named)
+    for entry in at::Dir::read_from(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_bytes();
+        if name.eq_ignore_ascii_case(b"skill.md") {
+            return Ok(OsStr::from_bytes(name).into());
+        }
+    }
+    Err("No SKILL.md found".into())
 }
 
 /// The first of [`INVOCATION_FIELDS`] the frontmatter of `manifest` declares,
@@ -105,6 +143,7 @@ fn key(line: &str) -> Option<&str> {
 #[derive(Clone)]
 struct Entry {
     source: &'static str,
+    selection: String,
     /// Its manifest, where the engine finds it.
     manifest: PathBuf,
     /// The skill as it was loaded, or why it was not.
@@ -136,12 +175,25 @@ impl Catalogue {
     pub async fn load(workspace: PathBuf, state: PathBuf) -> Result<Self, String> {
         tokio::task::spawn_blocking(move || {
             let mut catalogue = Self::default();
-            for (source, root) in [
-                ("User", state.join("skills")),
-                ("Project · .agents", workspace.join(".agents/skills")),
-                ("Project · .roomkit", workspace.join(".roomkit/skills")),
+            for (key, source, root) in [
+                ("user", "User", state.join("skills")),
+                (
+                    "agents",
+                    "Project · .agents",
+                    workspace.join(".agents/skills"),
+                ),
+                (
+                    "roomkit",
+                    "Project · .roomkit",
+                    workspace.join(".roomkit/skills"),
+                ),
             ] {
-                catalogue.scan(source, &root);
+                catalogue.scan(
+                    key,
+                    source,
+                    &root,
+                    (key != "user").then_some(workspace.as_path()),
+                );
                 catalogue.roots.push(root);
             }
             catalogue
@@ -150,39 +202,55 @@ impl Catalogue {
         .map_err(|_| "Skill discovery could not finish".into())
     }
 
-    fn scan(&mut self, source: &'static str, root: &Path) {
-        let children = match std::fs::read_dir(root) {
-            Ok(children) => children,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+    fn scan(&mut self, key: &str, source: &'static str, root: &Path, boundary: Option<&Path>) {
+        let resolved = match root.canonicalize() {
+            Ok(path) => path,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
             Err(_) => {
                 self.notes.push(format!("Cannot scan {}", root.display()));
                 return;
             }
         };
-        let Ok(resolved) = root.canonicalize() else {
+        if boundary.is_some_and(|base| {
+            !base
+                .canonicalize()
+                .is_ok_and(|base| resolved != base && resolved.starts_with(base))
+        }) {
+            self.notes
+                .push(format!("{} escapes the workspace", root.display()));
+            return;
+        }
+        let entries = directory::open(&resolved).and_then(|dir| Ok(at::Dir::read_from(dir)?));
+        let Ok(children) = entries else {
+            self.notes.push(format!("Cannot scan {}", root.display()));
             return;
         };
         let mut paths = Vec::new();
-        for (index, child) in children.enumerate() {
-            if index >= MAX_ENTRIES {
+        for child in children {
+            let Ok(child) = child else {
+                self.notes
+                    .push(format!("Cannot inspect {}", root.display()));
+                return;
+            };
+            let name = child.file_name().to_bytes();
+            if matches!(name, b"." | b"..") {
+                continue;
+            }
+            if paths.len() == MAX_ENTRIES {
                 self.notes.push(format!(
                     "{} exceeds {MAX_ENTRIES} entries; this root was not loaded",
                     root.display()
                 ));
                 return;
             }
-            match child {
-                Ok(child) => paths.push(child.path()),
-                Err(_) => {
-                    self.notes
-                        .push(format!("Cannot inspect {}", root.display()));
-                    return;
-                }
-            }
+            paths.push((
+                resolved.join(OsStr::from_bytes(name)),
+                child.file_type() == FileType::RegularFile,
+            ));
         }
         paths.sort();
-        for path in paths {
-            if !path.is_dir() {
+        for (path, regular_file) in paths {
+            if regular_file {
                 continue;
             }
             let Some(name) = path.file_name().and_then(|s| s.to_str()).map(str::to_owned) else {
@@ -192,23 +260,27 @@ impl Catalogue {
             if name.starts_with('.') {
                 continue;
             }
-            let inside = path.canonicalize().is_ok_and(|p| p.starts_with(&resolved));
-            let loaded = if path.join("agents/openai.yaml").exists() {
-                Err("Provider-specific agents/openai.yaml policies are not supported; install a reviewed portable skill without this sidecar".into())
-            } else if inside {
-                load(&path, &name)
-            } else {
-                Err("Skill directory escapes its discovery root".into())
+            let loaded = path
+                .canonicalize()
+                .ok()
+                .filter(|p| p != &resolved && p.starts_with(&resolved))
+                .ok_or_else(|| "Skill directory escapes its discovery root".to_owned())
+                .and_then(|path| load(&path, &name));
+            let (loaded, manifest) = match loaded {
+                Ok((skill, manifest)) => (Ok(skill), manifest),
+                Err(error) => (Err(error), path.join("SKILL.md")),
             };
             if self.entries.contains_key(&name) {
                 self.notes
                     .push(format!("{name}: {source} overrides the earlier source"));
             }
+            let selection = format!("{key}/{name}");
             self.entries.insert(
                 name,
                 Entry {
                     source,
-                    manifest: manifest_file(&path).unwrap_or_else(|| path.join("SKILL.md")),
+                    selection,
+                    manifest,
                     loaded,
                 },
             );
@@ -220,9 +292,15 @@ impl Catalogue {
     /// passes its bound.
     pub fn selected(&self, names: &[String]) -> Result<SkillRegistry, String> {
         let registry = SkillRegistry::default();
-        let loaded = names
-            .iter()
-            .filter_map(|name| self.entries.get(name)?.loaded.as_ref().ok());
+        let loaded = names.iter().filter_map(|key| {
+            let (_, name) = key.split_once('/')?;
+            let entry = self.entries.get(name)?;
+            entry
+                .loaded
+                .as_ref()
+                .ok()
+                .filter(|_| entry.selection == *key)
+        });
         for skill in loaded {
             registry
                 .add(skill.clone())
@@ -265,7 +343,7 @@ impl Catalogue {
                 ));
             } else {
                 actions.push(ui::choice(
-                    Action::Enable(name).to_string(),
+                    Action::Enable(&entry.selection).to_string(),
                     "Enable for this agent",
                     "Allow the model to select these instructions when relevant",
                 ));
@@ -293,6 +371,10 @@ impl Catalogue {
     }
 }
 
+fn selection_name(key: &str) -> &str {
+    key.split_once('/').map_or(key, |(_, name)| name)
+}
+
 /// `/skills`: the skills discovered, each with whether `agent` has it, the
 /// ones it selected that are no longer found, and the catalogue's actions.
 fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) -> CommandResult {
@@ -311,8 +393,10 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
     for (name, entry) in &catalogue.entries {
         let status = if entry.error().is_some() {
             "unavailable"
-        } else if agent.skills.contains(name) {
+        } else if agent.skills.contains(&entry.selection) {
             "enabled"
+        } else if agent.skills.iter().any(|key| selection_name(key) == name) {
+            "source needs review"
         } else {
             "disabled"
         };
@@ -324,7 +408,7 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
     let missing = agent
         .skills
         .iter()
-        .filter(|name| !catalogue.entries.contains_key(*name));
+        .filter(|key| !catalogue.entries.contains_key(selection_name(key)));
     for name in missing {
         choices.push(ui::choice(
             Action::Disable(name).to_string(),
@@ -410,7 +494,7 @@ impl Profiles {
                 let enable = matches!(action, Action::Enable(_));
                 self.set_skill(kit, &mut state, &mut agent, name, enable)
                     .await?;
-                name
+                selection_name(name)
             }
             Action::Open(name) => name,
         };
@@ -421,7 +505,14 @@ impl Profiles {
                 text: format!("Removed missing skill {name} from this agent"),
             }]));
         }
-        catalogue.detail(&current, name, agent.skills.iter().any(|n| n == name))
+        catalogue.detail(
+            &current,
+            name,
+            catalogue
+                .entries
+                .get(name)
+                .is_some_and(|e| agent.skills.contains(&e.selection)),
+        )
     }
 
     /// `/skills reload`: reads the skill directories again and assembles
@@ -470,15 +561,26 @@ impl Profiles {
     ) -> Result<(), String> {
         if enable {
             let catalogue = self.skill_catalogue.read().await;
-            let entry = catalogue.entries.get(name).ok_or("Unknown skill")?;
+            let entry = catalogue
+                .entries
+                .get(selection_name(name))
+                .ok_or("Unknown skill")?;
+            if name.contains('/') && name != entry.selection {
+                return Err(
+                    "The source of this skill changed. Reopen /skills to review it.".into(),
+                );
+            }
             if entry.error().is_some() {
                 return Err("This skill is unavailable; inspect it with /skills".into());
             }
-            if !agent.skills.iter().any(|n| n == name) {
-                agent.skills.push(name.into());
-            }
+            agent
+                .skills
+                .retain(|key| selection_name(key) != selection_name(name));
+            agent.skills.push(entry.selection.clone());
         } else {
-            agent.skills.retain(|n| n != name);
+            agent
+                .skills
+                .retain(|key| selection_name(key) != selection_name(name));
         }
         agent.validate()?;
         let provider = state
@@ -502,9 +604,10 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let task = task.unwrap_or("Load the skill and explain briefly how you can help with it.");
         let catalogue = self.skill_catalogue.read().await;
-        let found = catalogue.selected(&[name.into()]);
-        if !agent.skills.iter().any(|n| n == name)
-            || !found.is_ok_and(|selected| selected.has_entries())
+        if !catalogue
+            .entries
+            .get(name)
+            .is_some_and(|entry| entry.loaded.is_ok() && agent.skills.contains(&entry.selection))
         {
             return Err("Enable this skill for the current agent with /skills first".into());
         }

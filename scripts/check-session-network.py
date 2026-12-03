@@ -58,10 +58,10 @@ class Reviewer(StreamingModel):
         return tool("read", "read-proof", path="proof.txt")
 
 
-def args_for(binary, work, name, pool, port):
+def args_for(binary, work, name, pool, port, *, mode="plan"):
     return [binary, str(work / "workspace"), "--state-dir", str(work / "state"),
             "--session", name, "--session-group", pool, "--model", "fixture",
-            "--base-url", f"http://127.0.0.1:{port}/v1", "--mode", "plan",
+            "--base-url", f"http://127.0.0.1:{port}/v1", "--mode", mode,
             "--no-update-check", "--no-herdr", "--no-terminal-status", "--color", "never"]
 
 
@@ -104,10 +104,10 @@ def run(options):
         remote_url = f"redis://127.0.0.1:{peer.port(urlsplit(broker).port)}"
         model_port = peer.port(model.server_port)
 
-        def open_reviewer(work, scope):
+        def open_reviewer(work, scope, mode="plan"):
             argv = ["env", "TERM=xterm-256color", "ROOMKIT_EXECUTOR_REDIS_URL=" + remote_url,
-                    *args_for(options.peer_binary or binary, work, "review", scope, model_port)]
-            return Terminal(stack, peer.command(argv, tty=True), env)
+                    *args_for(options.peer_binary or binary, work, "review", scope, model_port, mode=mode)]
+            return Terminal(stack, peer.command(argv, tty=True), env, ready=f"[{mode.title()}]")
 
         reviewer = open_reviewer(peer.work, group)
         sender = Terminal(stack, args_for(binary, owner, "api", group, unused.server_port), env)
@@ -129,13 +129,17 @@ def run(options):
         offset = len(sender.output)
         os.write(sender.master, b"Read proof.txt and send back its value.\x13")
         sender.wait("Message to @review", offset)
+        reviewer.approve_message(0, token)
         sender.wait(token, 0)
         reviewer.wait("PRIVATE_REVIEW_FINISHED", 0)
-        os.write(reviewer.master, b"HOLD_FOR_MESSAGE\r")
-        assert model.waiting.wait(12), "recipient did not enter the busy turn"
+        with drain_terminal(reviewer):
+            os.write(reviewer.master, b"HOLD_FOR_MESSAGE\r")
+            assert model.waiting.wait(12), "recipient did not enter the busy turn"
         sender.send("@review BUSY_PROBE", "Message to @review")
         reviewer.wait("BUSY_PROBE", 0)
+        start = len(reviewer.output)
         model.release.set()
+        reviewer.approve_message(start, "BUSY_ANSWER")
         sender.wait("BUSY_ANSWER", 0)
 
         sender.send("@review SILENT_PROBE", "Message to @review")
@@ -144,24 +148,22 @@ def run(options):
 
         duplicate = another_session("duplicate", "review", group)
         sender.send("@review AMBIGUOUS", "Recipient unavailable or ambiguous")
-        os.write(duplicate.master, b"\x04")
-        duplicate.proc.wait(timeout=15)
+        duplicate.close()
         check_histories(stack, owner, peer)
         assert not unused.called.is_set()
-        os.write(reviewer.master, b"\x04")
-        reviewer.proc.wait(timeout=15)
+        reviewer.close()
         sender.send("@review second question", "Recipient unavailable")
-        os.write(sender.master, b"\x04")
-        sender.proc.wait(timeout=15)
+        sender.close()
         agent_group = uuid.uuid4().hex
         workspace = peer.work / "agents" / "workspace"
         peer.run(["mkdir", "-p", str(workspace)])
         peer.run(["cp", str(peer.work / "workspace/proof.txt"), str(workspace / "proof.txt")])
-        participant = open_reviewer(workspace.parent, agent_group)
+        # This recipient is drained in the background while the Plan-mode author
+        # approves each outgoing question in its foreground terminal.
+        participant = open_reviewer(workspace.parent, agent_group, mode="yolo")
         with drain_terminal(participant):
             exercise_agents(stack, root, lambda port: another_session("author", "author", agent_group, port), model, token)
-            os.write(participant.master, b"\x04")
-            participant.proc.wait(timeout=15)
+        participant.close()
         print("PASS", peer.run(["uname", "-sm"]).strip(), "read its own file and replied while idle and busy. Its transcript stayed private.")
         print("PASS separate stores, zero sender model requests, exact reply counts, ambiguous names, isolated groups, closed recipient.")
 

@@ -179,15 +179,17 @@ async fn send(
                     .await
                     .map_err(ToolError::refused);
             }
-            if messages.pool().is_some() && !target.starts_with("peer:") {
-                if let Ok(id) = RoomId::new(target.as_str())
+            let child_address = super::is_child_address(room.id.as_str(), &target);
+            if child_address || (messages.pool().is_some() && !target.starts_with("peer:")) {
+                if messages.pool().is_some()
+                    && let Ok(id) = RoomId::new(target.as_str())
                     && let Some(child) = super::delegated::destination(kit, room, &id)
                         .await
                         .map_err(|e| ToolError::refused(e.to_string()))?
                 {
                     return super::delegated::send(kit, room, child, input.text).await;
                 }
-                if messages.group_for(&room.id).is_err() {
+                if child_address || messages.group_for(&room.id).is_err() {
                     return Err(ToolError::refused(
                         "Session unavailable. Choose an exact address from list_sessions.",
                     ));

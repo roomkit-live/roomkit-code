@@ -177,6 +177,7 @@ impl Hooks {
     reason = "Debt recorded when the limit was set: split it, never grow it"
 )]
 fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
+    const PANEL_BYTES: usize = roomkit_tui::protocol::limits::MAX_TEXT_BYTES;
     let prefix = &panel.id;
     let (title, body, actions) = if let Some(id) = &panel.hook {
         let entry = state
@@ -204,32 +205,44 @@ fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
             })
             .collect::<Vec<_>>()
             .join("\n\n");
+        let mut body = format!(
+            "State: {}\nSource: {}\nEvent: {}\nMatcher: {}\nTimeout: {} s\nRuns in Plan: {}\nWorking directory: project root\n\nCommand:\n{}\n\nEnabling trusts this exact definition for this project. Commands run with your user permissions and may read or modify data. {}\nChanges to the definition require review after reload.\n\nRecent executions in this session (output is not saved to diagnostics):\n",
+            if enabled {
+                "enabled"
+            } else {
+                "disabled / needs review"
+            },
+            super::reviewed(&entry.source.to_string_lossy()),
+            entry.event.name(),
+            if entry.group.matcher.is_empty() {
+                "*".to_owned()
+            } else {
+                super::reviewed(&entry.group.matcher)
+            },
+            entry.hook.timeout,
+            entry.hook.roomkit.run_in_plan,
+            super::reviewed(&entry.hook.command),
+            super::reviewed(&pinned_scripts(entry)),
+        );
+        let receipts = if receipts.is_empty() {
+            "None"
+        } else {
+            &receipts
+        };
+        let available = PANEL_BYTES.saturating_sub(body.len());
+        if receipts.len() <= available {
+            body.push_str(receipts);
+        } else {
+            let marker = "…";
+            let end = receipts.floor_char_boundary(available.saturating_sub(marker.len()));
+            body.push_str(&receipts[..end]);
+            if available >= marker.len() {
+                body.push_str(marker);
+            }
+        }
         (
             format!("Hook · {}", entry.label()),
-            format!(
-                "State: {}\nSource: {}\nEvent: {}\nMatcher: {}\nTimeout: {} s\nRuns in Plan: {}\nWorking directory: project root\n\nCommand:\n{}\n\nEnabling trusts this exact definition for this project. Commands run with your user permissions and may read or modify data. {}\nChanges to the definition require review after reload.\n\nRecent executions in this session (output is not saved to diagnostics):\n{}",
-                if enabled {
-                    "enabled"
-                } else {
-                    "disabled / needs review"
-                },
-                entry.source.display(),
-                entry.event.name(),
-                if entry.group.matcher.is_empty() {
-                    "*"
-                } else {
-                    &entry.group.matcher
-                },
-                entry.hook.timeout,
-                entry.hook.roomkit.run_in_plan,
-                super::reviewed(&entry.hook.command, 8192),
-                pinned_scripts(entry),
-                if receipts.is_empty() {
-                    "None"
-                } else {
-                    &receipts
-                }
-            ),
+            body,
             vec![
                 action(
                     format!("{prefix}:{}", if enabled { "disable" } else { "enable" }),
@@ -303,9 +316,14 @@ fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
             actions,
         )
     };
-    Ok(PanelSpec::new(panel.id.clone(), "hooks", title, body)
-        .with_actions(actions)
-        .with_dismiss(format!("{prefix}:dismiss")))
+    if body.len() > PANEL_BYTES {
+        return Err("This hook panel exceeds the review limit. Shorten the definition to review it in full.".into());
+    }
+    Ok(
+        PanelSpec::new(panel.id.clone(), "hooks", bounded(&title, 256), body)
+            .with_actions(actions)
+            .with_dismiss(format!("{prefix}:dismiss")),
+    )
 }
 
 /// What the review of `entry` says of the scripts its command runs: those

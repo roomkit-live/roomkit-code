@@ -1,7 +1,6 @@
 """Exercise storage failures at the boundaries between two independent owners."""
 from contextlib import contextmanager
 import json
-import os
 import re
 import socket
 import sqlite3
@@ -75,7 +74,9 @@ def exercise_recovery(stack, directory, binary, env, args_for):
     def launch(name, model, scope=group, launch_env=env):
         path = directory / name
         (path / "workspace").mkdir(parents=True, exist_ok=True)
-        terminal = Terminal(stack, args_for(binary, path, name, scope, model.server_port), launch_env)
+        # Recovery restarts unattended owners across the reply/receipt boundary.
+        args = args_for(binary, path, name, scope, model.server_port, mode="yolo")
+        terminal = Terminal(stack, args, launch_env, ready="[Yolo]")
         database = next((path / "state").glob("projects/*/history.sqlite3"))
         return terminal, database
 
@@ -145,8 +146,7 @@ def exercise_recovery(stack, directory, binary, env, args_for):
               AND coalesce(json_extract(value,'$.index'), -1) < events.idx""", waiting))
         assert not rows(remote, "SELECT 1 FROM events WHERE id=? OR idempotency_key=?",
                         "uncertain-"+waiting, "dispatch-"+waiting)
-        os.write(offline.master, b"\x04")
-        offline.proc.wait(timeout=15)
+        offline.close()
     reviewer, _ = launch("review", responder)
     sender.wait("Answer to " + waiting, 0)
     assert len(rows(remote, "SELECT 1 FROM events WHERE idempotency_key=?", "dispatch-"+waiting)) == 1
@@ -157,6 +157,5 @@ def exercise_recovery(stack, directory, binary, env, args_for):
     assert not rows(remote, "SELECT 1 FROM events WHERE idempotency_key=?", "dispatch-"+expired)
     assert not sender_model.called.is_set()
     for terminal in (sender, outsider):
-        os.write(terminal.master, b"\x04")
-        terminal.proc.wait(timeout=15)
+        terminal.close()
     print("PASS Durable outgoing history, reply receipt recovery, accepted mail across an offline restart and group isolation.", flush=True)

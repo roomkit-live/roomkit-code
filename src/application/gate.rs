@@ -83,6 +83,11 @@ async fn decide(
     if let Some(refusal) = standing_refusal(gate, &event).await {
         return block(refusal);
     }
+    // The verified worker reply verb can only answer its own parent's local
+    // question. It checks the stored message and has no group transport.
+    if worker_turn.is_some() && event.name == crate::names::SEND_MESSAGE && review.is_none() {
+        return crate::permissions::allow();
+    }
     let asker = policy
         .delegated(crate::permissions::room_of(&event))
         .then(|| {

@@ -42,10 +42,26 @@ fn detail(
     } else {
         detail
     };
+    let detail = visible(&detail);
     if detail.len() > MAX_DETAIL {
         return Err("The action is too large to review; split it into smaller calls.");
     }
     Ok(detail)
+}
+
+/// serde_json already quotes C0 controls inside strings. Escape characters
+/// the frontend would otherwise discard or reorder, retaining valid JSON.
+fn visible(text: &str) -> String {
+    use std::fmt::Write;
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if (c.is_control() && c != '\n') || crate::sessions::names::reorders(c) {
+            let _ = write!(shown, "\\u{:04x}", c as u32);
+        } else {
+            shown.push(c);
+        }
+    }
+    shown
 }
 
 /// A command as the shell runs it, its other parameters below; control
@@ -56,7 +72,10 @@ fn command(name: &str, arguments: &Arguments, label: &str) -> Option<String> {
     }
     let mut parameters = arguments.clone();
     let command = parameters.remove("command")?.as_str()?.to_owned();
-    let command = if command.chars().any(|c| c.is_control() && c != '\n') {
+    let command = if command
+        .chars()
+        .any(|c| (c.is_control() && c != '\n') || crate::sessions::names::reorders(c))
+    {
         serde_json::to_string(&command).unwrap_or_default()
     } else {
         command
@@ -82,7 +101,7 @@ fn summary(name: &str, arguments: &Arguments) -> String {
     } else {
         ""
     };
-    format!("{name} · {preview}{ellipsis}")
+    visible(&format!("{name} · {preview}{ellipsis}"))
 }
 
 #[cfg(test)]
@@ -108,6 +127,13 @@ mod tests {
         let write = arguments(json!({"path": "a.rs"}));
         let shown = detail("write", &write, "Change", None).unwrap();
         assert!(shown.starts_with("Change:\n{"), "{shown}");
+    }
+
+    #[test]
+    fn message_approval_shows_formatting_controls_in_its_arguments() {
+        let args = arguments(json!({"to":"peer:review", "text":"one\u{202e}two\u{85}three"}));
+        let body = detail("send_message", &args, "Session message", None).unwrap();
+        assert!(body.contains(r"one\u202etwo\u0085three"));
     }
 
     #[test]

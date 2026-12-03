@@ -3,47 +3,55 @@ use super::{
     cache::io,
     hub::{Asset, Hub},
 };
+use crate::storage::directory;
 use reqwest::{StatusCode, header};
+use rustix::fs::{self as at, AtFlags, OFlags};
 use sha2::{Digest, Sha256};
-use std::path::Path;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::fs::File;
+use std::os::unix::fs::MetadataExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 pub(super) async fn ensure_blob(
     hub: &Hub,
     asset: &Asset,
-    target: &Path,
+    blobs: &File,
     progress: impl Fn(u64),
 ) -> Result<(), String> {
-    match tokio::fs::metadata(target).await {
-        Ok(meta) => {
-            if meta.len() == asset.size && checksum(target).await? == asset.sha {
+    match directory::file(blobs, asset.sha.as_ref(), OFlags::RDONLY) {
+        Ok(existing) => {
+            if existing.metadata().map_err(io)?.len() == asset.size
+                && checksum(&mut tokio::fs::File::from_std(existing)).await? == asset.sha
+            {
                 return Ok(());
             }
-            // Existing snapshots can link to this blob even if fetching its replacement fails.
-            tokio::fs::remove_file(target).await.map_err(io)?;
+            at::unlinkat(blobs, &asset.sha, AtFlags::empty()).map_err(|e| io(e.into()))?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(io(e)),
     }
-    download(hub, asset, target, progress).await
+    download(hub, asset, blobs, progress).await
 }
 
 async fn download(
     hub: &Hub,
     asset: &Asset,
-    target: &Path,
+    blobs: &File,
     progress: impl Fn(u64),
 ) -> Result<(), String> {
-    let partial = target.with_extension("incomplete");
-    let mut offset = match tokio::fs::metadata(&partial).await {
-        Ok(meta) if meta.len() <= asset.size => meta.len(),
-        Ok(_) => {
-            tokio::fs::remove_file(&partial).await.map_err(io)?;
-            0
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(e) => return Err(io(e)),
-    };
+    let partial = format!("{}.incomplete", asset.sha);
+    let file =
+        directory::file(blobs, partial.as_ref(), OFlags::CREATE | OFlags::RDWR).map_err(io)?;
+    let identity = at::fstat(&file).map_err(|e| io(e.into()))?;
+    let meta = file.metadata().map_err(io)?;
+    if meta.nlink() != 1 {
+        return Err("Cannot write a multiply linked partial download".into());
+    }
+    let mut file = tokio::fs::File::from_std(file);
+    let mut offset = meta.len();
+    if offset > asset.size {
+        offset = 0;
+        file.set_len(0).await.map_err(io)?;
+    }
     if offset < asset.size {
         let mut parts: Vec<_> = asset.file.repo.split('/').collect();
         parts.extend(["resolve", &asset.file.revision]);
@@ -62,28 +70,32 @@ async fn download(
             StatusCode::PARTIAL_CONTENT if valid_range(&response, offset, asset.size) => {}
             StatusCode::PARTIAL_CONTENT | StatusCode::RANGE_NOT_SATISFIABLE => {
                 if offset != 0 {
-                    tokio::fs::remove_file(&partial).await.map_err(io)?;
+                    at::unlinkat(blobs, &partial, AtFlags::empty()).map_err(|e| io(e.into()))?;
                 }
                 return Err("Unexpected model byte range. Select the file again to retry.".into());
             }
             status => return Err(format!("Model download failed (HTTP {status})")),
         }
-        receive(response, &partial, offset, asset.size, progress).await?;
+        if offset == 0 {
+            file.set_len(0).await.map_err(io)?;
+        }
+        file.seek(std::io::SeekFrom::Start(offset))
+            .await
+            .map_err(io)?;
+        receive(response, &mut file, offset, asset.size, progress).await?;
     }
     // Re-read the prefix too: an interrupted transfer may have been made by another client.
-    if checksum(&partial).await? != asset.sha {
-        tokio::fs::remove_file(&partial).await.map_err(io)?;
+    file.rewind().await.map_err(io)?;
+    if checksum(&mut file).await? != asset.sha {
+        at::unlinkat(blobs, &partial, AtFlags::empty()).map_err(|e| io(e.into()))?;
         return Err("Model SHA-256 differs from the Hub metadata".into());
     }
-    publish(&partial, target).await
-}
-
-/// Gives the verified file `partial` its name, `target`, once it is on
-/// disk: a file found under that name is listed as installed from then on.
-async fn publish(partial: &Path, target: &Path) -> Result<(), String> {
-    let whole = tokio::fs::File::open(partial).await.map_err(io)?;
-    whole.sync_all().await.map_err(io)?;
-    tokio::fs::rename(partial, target).await.map_err(io)
+    file.sync_all().await.map_err(io)?;
+    let entry = at::statat(blobs, &partial, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| io(e.into()))?;
+    if entry.st_ino != identity.st_ino || entry.st_dev != identity.st_dev {
+        return Err("Partial download changed during verification".into());
+    }
+    at::renameat(blobs, partial, blobs, &asset.sha).map_err(|e| io(e.into()))
 }
 
 fn valid_range(response: &reqwest::Response, offset: u64, size: u64) -> bool {
@@ -97,19 +109,11 @@ fn valid_range(response: &reqwest::Response, offset: u64, size: u64) -> bool {
 
 async fn receive(
     mut response: reqwest::Response,
-    path: &Path,
+    output: &mut tokio::fs::File,
     mut received: u64,
     size: u64,
     progress: impl Fn(u64),
 ) -> Result<(), String> {
-    let mut output = tokio::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .append(received != 0)
-        .truncate(received == 0)
-        .open(path)
-        .await
-        .map_err(io)?;
     progress(received);
     while let Some(chunk) = response
         .chunk()
@@ -132,8 +136,7 @@ async fn receive(
     Ok(())
 }
 
-async fn checksum(path: &Path) -> Result<String, String> {
-    let mut file = tokio::fs::File::open(path).await.map_err(io)?;
+async fn checksum(file: &mut tokio::fs::File) -> Result<String, String> {
     let mut hash = Sha256::new();
     let mut buf = vec![0; 256 * 1024];
     loop {
@@ -184,9 +187,11 @@ mod tests {
             )
             .unwrap();
             let handle = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
-            let target = dir.path().join(format!("weights-{partial}"));
+            let target = dir.path().join(&asset.sha);
             std::fs::write(target.with_extension("incomplete"), &data[..7]).unwrap();
-            download(&hub, &asset, &target, |_| ()).await.unwrap();
+            download(&hub, &asset, &File::open(dir.path()).unwrap(), |_| ())
+                .await
+                .unwrap();
             assert_eq!(std::fs::read(target).unwrap(), data);
             handle.abort();
         }

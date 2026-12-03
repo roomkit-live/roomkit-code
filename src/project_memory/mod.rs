@@ -53,35 +53,59 @@ async fn project_root(workspace: &Path) -> Result<PathBuf, String> {
     let workspace = workspace
         .canonicalize()
         .map_err(|_| "Cannot resolve workspace for memory")?;
-    // A linked worktree and the primary checkout refer to the same common directory.
-    let git = tokio::process::Command::new("git")
-        .args(["rev-parse", "--path-format=absolute", "--git-common-dir"])
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_COMMON_DIR")
-        .current_dir(&workspace)
-        .output()
-        .await;
-    if let Ok(output) = git
-        && output.status.success()
-    {
-        let path = output.stdout.strip_suffix(b"\n").unwrap_or(&output.stdout);
-        #[cfg(unix)]
-        let path = {
-            use std::os::unix::ffi::OsStrExt;
-            Path::new(std::ffi::OsStr::from_bytes(path))
+    tokio::task::spawn_blocking(move || {
+        let home = std::env::home_dir().and_then(|p| p.canonicalize().ok());
+        repository_scope(&workspace, home.as_deref()).unwrap_or(workspace)
+    })
+    .await
+    .map_err(|_| "Cannot determine the project memory scope".into())
+}
+
+/// Keep subdirectories and registered worktrees in the same scope. A checkout
+/// can name another repository in its .git file, but cannot register itself
+/// in that repository's administrative directory.
+fn repository_scope(workspace: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    for directory in workspace.ancestors() {
+        if Some(directory) == home && directory != workspace {
+            break;
+        }
+        let marker = directory.join(".git");
+        let metadata = match marker.symlink_metadata() {
+            Ok(metadata) => metadata,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
         };
-        #[cfg(not(unix))]
-        let path = Path::new(
-            std::str::from_utf8(path)
-                .map_err(|_| "Invalid repository path")?
-                .trim_end_matches('\r'),
-        );
-        return path
+        if metadata.is_dir() {
+            return (marker.join("HEAD").is_file() && marker.canonicalize().ok()? == marker)
+                .then_some(marker);
+        }
+        if !metadata.is_file() {
+            return None;
+        }
+        let admin = directory
+            .join(git_path(&marker, b"gitdir: ")?)
             .canonicalize()
-            .map_err(|_| "Cannot resolve Git common directory for memory".into());
+            .ok()?;
+        let common = admin
+            .join(git_path(&admin.join("commondir"), b"")?)
+            .canonicalize()
+            .ok()?;
+        if admin.parent()? != common.join("worktrees") {
+            return None;
+        }
+        let backlink = admin.join(git_path(&admin.join("gitdir"), b"")?);
+        return (backlink.canonicalize().ok()? == marker).then_some(common);
     }
-    Ok(workspace)
+    None
+}
+
+fn git_path(file: &Path, prefix: &[u8]) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = crate::storage::read_regular(file, 16 * 1024).ok()?;
+    let path = bytes.strip_prefix(prefix)?;
+    let path = path.strip_suffix(b"\n").unwrap_or(path);
+    let path = path.strip_suffix(b"\r").unwrap_or(path);
+    (!path.is_empty()).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(path)))
 }
 
 pub(crate) async fn bind(

@@ -251,3 +251,28 @@ async fn a_note_fitted_again_still_says_what_it_leaves_out() {
     assert!(shown < 607, "{shown}");
     assert_eq!(shown + count, whole.chars().count());
 }
+
+#[tokio::test]
+async fn only_registered_checkouts_share_the_primary_memory_scope() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    git(&home, &["init", "-q"]);
+    let child = home.join("independent");
+    std::fs::create_dir(&child).unwrap();
+    assert_eq!(repository_scope(&child, Some(&home)), None);
+    let marker = child.join(".git");
+    std::fs::write(
+        &marker,
+        format!("gitdir: {}\n", home.join(".git").display()),
+    )
+    .unwrap();
+    assert_eq!(project_root(&child).await.unwrap(), child);
+    std::fs::remove_file(&marker).unwrap();
+    git(&child, &["init", "-q"]);
+    std::fs::write(
+        marker.join("commondir"),
+        home.join(".git").as_os_str().as_encoded_bytes(),
+    )
+    .unwrap();
+    assert_ne!(project_root(&child).await.unwrap(), home.join(".git"));
+}

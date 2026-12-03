@@ -76,23 +76,15 @@ pub(super) fn bounded(text: &str, limit: usize) -> String {
     text
 }
 
-/// At most `limit` bytes of a command as it is reviewed: every control
-/// character other than a newline or a tab shown as its escape, `\u{1b}`
-/// for one, rather than left out. A command read without them is not the
-/// command that runs: an escape sequence could hide part of it from the
-/// person who enables it.
-pub(super) fn reviewed(command: &str, limit: usize) -> String {
-    let mut shown = String::new();
+/// The complete command for approval. Configuration already bounds its input.
+pub(super) fn reviewed(command: &str) -> String {
+    let mut shown = String::with_capacity(command.len());
     for c in command.chars() {
-        if c.is_control() && !matches!(c, '\n' | '\t') {
+        if (c.is_control() && c != '\n') || crate::sessions::names::reorders(c) {
             shown.extend(c.escape_unicode());
         } else {
             shown.push(c);
         }
-        if shown.len() >= limit {
-            break;
-        }
     }
-    shown.truncate(shown.floor_char_boundary(limit.min(shown.len())));
     shown
 }

@@ -29,9 +29,12 @@ async fn roots_have_deterministic_precedence_and_bad_skills_do_not_hide_valid_on
     let catalogue = Catalogue::load(workspace.path().into(), state.path().into())
         .await
         .unwrap();
+    for old in ["review", "user/review", "agents/review"] {
+        assert!(!catalogue.selected(&[old.into()]).unwrap().has_entries());
+    }
     assert_eq!(
         catalogue
-            .selected(&["review".into()])
+            .selected(&["roomkit/review".into()])
             .unwrap()
             .get_skill("review")
             .unwrap()
@@ -42,7 +45,7 @@ async fn roots_have_deterministic_precedence_and_bad_skills_do_not_hide_valid_on
     assert!(catalogue.entries["broken"].error().is_some());
     assert_eq!(
         catalogue
-            .selected(&["valid".into(), "broken".into()])
+            .selected(&["agents/valid".into(), "agents/broken".into()])
             .unwrap()
             .skill_count(),
         1
@@ -58,7 +61,7 @@ async fn roots_have_deterministic_precedence_and_bad_skills_do_not_hide_valid_on
         .unwrap();
     assert!(
         !catalogue
-            .selected(&["review".into()])
+            .selected(&["roomkit/review".into()])
             .unwrap()
             .has_entries()
     );
@@ -72,6 +75,8 @@ async fn discovery_refuses_escape_links_and_foreign_invocation_sidecars() {
     skill(outside.path(), "linked", "Outside");
     let root = workspace.path().join(".agents/skills");
     std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir(workspace.path().join(".roomkit")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), workspace.path().join(".roomkit/skills")).unwrap();
     std::os::unix::fs::symlink(outside.path().join("linked"), root.join("linked")).unwrap();
     skill(&root, "policy", "Instructions");
     std::fs::create_dir_all(root.join("policy/agents")).unwrap();
@@ -91,8 +96,15 @@ async fn discovery_refuses_escape_links_and_foreign_invocation_sidecars() {
     );
     assert!(catalogue.entries["policy"].error().is_some());
     assert!(
+        catalogue
+            .notes
+            .iter()
+            .any(|note| note.contains("escapes the workspace"))
+    );
+    assert_eq!(catalogue.entries["linked"].source, "Project · .agents");
+    assert!(
         !catalogue
-            .selected(&["linked".into(), "policy".into()])
+            .selected(&["agents/linked".into(), "agents/policy".into()])
             .unwrap()
             .has_entries()
     );
@@ -137,8 +149,11 @@ async fn a_skill_declaring_another_assistant_s_invocation_field_is_refused() {
             "{name}: {error:?}"
         );
     }
-    let mut names: Vec<String> = declared.iter().map(|skill| skill.0.to_owned()).collect();
-    names.push("plain".to_owned());
+    let mut names: Vec<String> = declared
+        .iter()
+        .map(|skill| format!("agents/{}", skill.0))
+        .collect();
+    names.push("agents/plain".to_owned());
     let selected = catalogue.selected(&names).unwrap();
     assert_eq!(selected.skill_count(), 1);
     assert!(selected.get_skill("plain").unwrap().is_some());
@@ -208,6 +223,10 @@ async fn the_manifest_bound_is_a_selection_s_not_the_discovery_s() {
         .filter_map(|(name, entry)| Some((name, entry.error()?)))
         .collect();
     assert!(refused.is_empty(), "{refused:?}");
+    let names: Vec<_> = names
+        .into_iter()
+        .map(|name| format!("agents/{name}"))
+        .collect();
     let few = catalogue.selected(&names[77..]).unwrap();
     assert_eq!(few.skill_count(), 3);
     let all = catalogue.selected(&names);

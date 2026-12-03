@@ -33,15 +33,18 @@ fn install_authorization(kit: &RoomKit<SqliteStore>, permissions: Gate) -> Resul
         let gate = permissions.clone();
         async move {
             let reports = fields.remove("report_outcomes") == Some(Value::Bool(true));
-            let request = serde_json::from_value(Value::Object(fields))
+            let request: Request = serde_json::from_value(Value::Object(fields))
                 .map_err(|_| "Invalid worker tool request")?;
+            if remote::owner_action(&request.name) {
+                return Ok(Value::String(
+                    "This tool must be served by its coordinator verb".into(),
+                ));
+            }
             let (event, room, turn) = match worker_call(request, &gate).await {
                 Ok(call) => call,
                 Err(reason) => return Ok(Value::String(reason)),
             };
-            let receipt = reports
-                .then(|| gate.hooks.request_worker_report(&event, &room, &turn))
-                .flatten();
+            let pending = gate.hooks.worker_post_hook(&event, &room, &turn);
             let verdict = decide(
                 &gate,
                 event,
@@ -49,20 +52,10 @@ fn install_authorization(kit: &RoomKit<SqliteStore>, permissions: Gate) -> Resul
                 Some(&turn),
             )
             .await;
-            let decision = if verdict.action == HookAction::Allow {
-                Value::Bool(true)
-            } else {
-                Value::String(
-                    verdict
-                        .reason
-                        .unwrap_or_else(|| "Authorization refused".into()),
-                )
-            };
-            Ok(if let Some(receipt) = receipt {
-                serde_json::json!({"decision": decision, "report_receipt": receipt})
-            } else {
-                decision
-            })
+            Ok(gate
+                .hooks
+                .worker_authorization(pending, reports, verdict)
+                .await)
         }
     });
     Ok(kit.declare_host_verb(remote::AUTHORIZE, verb, Default::default())?)
@@ -140,7 +133,7 @@ fn install_action(kit: &RoomKit<SqliteStore>, gate: Gate, action: WorkerAction) 
                 id,
             };
             let (event, room, turn) = worker_call(request, &gate).await?;
-            let receipt = gate.hooks.request_worker_report(&event, &room, &turn);
+            let pending = gate.hooks.worker_post_hook(&event, &room, &turn);
             let verdict = decide(
                 &gate,
                 event,
@@ -156,11 +149,9 @@ fn install_action(kit: &RoomKit<SqliteStore>, gate: Gate, action: WorkerAction) 
             } else {
                 action.run(&gate, &room, args).await
             };
-            if let Some(receipt) = receipt {
+            if let Some(pending) = pending {
                 let outcome = remote::ToolOutcome::from_owner_action(&result, refused);
-                gate.hooks
-                    .finish_worker_report(&room, &receipt, outcome)
-                    .await?;
+                gate.hooks.post_worker_outcome(pending, outcome).await;
             }
             Ok(result?)
         }

@@ -90,7 +90,14 @@ const RULES: &[(&str, Rule)] = &[
     ("docs_read", READ),
     (crate::names::ASK_PEER, DELEGATION),
     (crate::names::ANSWER_PEER, DELEGATION),
-    (crate::names::SEND_MESSAGE, DELEGATION),
+    (
+        crate::names::SEND_MESSAGE,
+        Rule {
+            direct: false,
+            plan: true,
+            label: "Session message · sends this text to another session",
+        },
+    ),
     (crate::names::LIST_SESSIONS, READ),
     ("delegate_task", DELEGATION),
     ("task_status", DELEGATION),
@@ -171,8 +178,13 @@ pub(crate) fn summary(has: impl Fn(&str) -> bool) -> String {
     } else {
         ""
     };
+    let messages = if has(crate::names::SEND_MESSAGE) {
+        " Messages to this conversation's child rooms or task:<id> run directly."
+    } else {
+        ""
+    };
     format!(
-        "In Ask mode these tools run without approval: {}, as does patch while it only previews. Every other tool, MCP tools included, asks for approval before it runs. In Yolo mode selected tools run without prompts. Plan permits only these tools without approval: {}, plus patch while it only previews; it also permits {}, with approval. A command hook may still refuse a call or require its approval.{memory}",
+        "In Ask mode these tools run without approval: {}, as does patch while it only previews. Every other tool, MCP tools included, asks for approval before it runs. In Yolo mode selected tools run without prompts. Plan permits only these tools without approval: {}, plus patch while it only previews; it also permits {}, with approval. A command hook may still refuse a call or require its approval.{memory}{messages}",
         names(|rule| rule.direct),
         names(|rule| rule.direct && rule.plan),
         names(|rule| !rule.direct && rule.plan),
@@ -181,10 +193,29 @@ pub(crate) fn summary(has: impl Fn(&str) -> bool) -> String {
 
 /// The rule for this call, or none: such a tool is blocked.
 pub(crate) fn rule(event: &ToolCallEvent) -> Option<Rule> {
+    if event.name == crate::names::SEND_MESSAGE
+        && let (Some(room), Some(to)) = (
+            &event.room_id,
+            event.arguments.get("to").and_then(|v| v.as_str()),
+        )
+        && crate::messages::is_child_address(room.as_str(), to)
+    {
+        return Some(DELEGATION);
+    }
     rule_for(event.name.as_str(), &event.arguments)
 }
 
 fn rule_for(name: &str, arguments: &serde_json::Map<String, serde_json::Value>) -> Option<Rule> {
+    // Only this address form is guaranteed to resolve exclusively within the
+    // caller's own delegated tasks. Bare addresses can fall back to a peer.
+    if name == crate::names::SEND_MESSAGE
+        && arguments
+            .get("to")
+            .and_then(|v| v.as_str())
+            .is_some_and(|to| to.starts_with("task:"))
+    {
+        return Some(DELEGATION);
+    }
     // The tool's schema defines an omitted dry_run as true.
     if name == "patch" && arguments.get("dry_run").is_none_or(|value| value == true) {
         return Some(READ);
@@ -254,6 +285,25 @@ mod tests {
         assert_eq!(rule_for("rm_rf", &Map::new()), None);
         let mcp = rule_for("mcp__files__read", &Map::new()).unwrap();
         assert!(!mcp.direct && !mcp.plan);
+    }
+
+    #[test]
+    fn group_messages_and_replies_require_approval_in_ask_and_plan() {
+        for address in [
+            json!({"to":"peer:review"}),
+            json!({"to":"review"}),
+            json!({"reply_to":"session-msg-1"}),
+        ] {
+            let rule = rule_for(crate::names::SEND_MESSAGE, &arguments(address)).unwrap();
+            assert!(!rule.direct && rule.plan);
+        }
+        assert_eq!(
+            rule_for(
+                crate::names::SEND_MESSAGE,
+                &arguments(json!({"to":"task:review"}))
+            ),
+            Some(DELEGATION)
+        );
     }
 
     #[test]

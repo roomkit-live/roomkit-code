@@ -3,42 +3,84 @@ use super::{Context, Hooks};
 use roomkit::{ToolCallEvent, model::Room};
 use roomkit_hooks::Decision;
 
-pub(super) struct Pending {
+pub(crate) struct Pending {
     at: std::time::Instant,
     event: ToolCallEvent,
     context: Context,
 }
 
 impl Hooks {
-    pub(crate) fn request_worker_report(
+    pub(crate) fn worker_post_hook(
         &self,
         event: &ToolCallEvent,
         room: &Room,
         turn: &str,
-    ) -> Option<String> {
-        let context = self.worker_context(room, turn).ok()?;
-        if !context.entries.iter().any(|entry| {
+    ) -> Option<Pending> {
+        let mut context = self.worker_context(room, turn).ok()?;
+        context.entries.retain(|entry| {
             matches!(
                 entry.event,
                 super::HookEvent::PostToolUse | super::HookEvent::PostToolUseFailure
             ) && entry.group.matches(&event.name)
-        }) {
-            return None;
+        });
+        (!context.entries.is_empty()).then(|| Pending {
+            at: std::time::Instant::now(),
+            event: event.clone(),
+            context,
+        })
+    }
+
+    /// The wire response for a worker. The coordinator handles every refusal
+    /// locally, including refusing a call whose outcome it cannot track.
+    pub(crate) async fn worker_authorization(
+        &self,
+        pending: Option<Pending>,
+        reports: bool,
+        verdict: crate::permissions::Verdict,
+    ) -> serde_json::Value {
+        let mut refusal = (verdict.action != roomkit::model::HookAction::Allow).then(|| {
+            verdict
+                .reason
+                .unwrap_or_else(|| "Authorization refused".into())
+        });
+        if let Some(mut pending) = pending {
+            if refusal.is_none() && reports {
+                const MAX_PENDING: usize = 128;
+                let event = &pending.event;
+                let mut state = self.state();
+                state
+                    .worker_reports
+                    .retain(|_, p| p.at.elapsed() < crate::remote::REPORT_LIFETIME);
+                if state.worker_reports.len() >= MAX_PENDING {
+                    refusal = Some("Too many worker calls are awaiting post-tool reports".into());
+                } else if !serde_json::to_vec(&(&event.tool_call_id, &event.name, &event.arguments))
+                    .is_ok_and(|bytes| bytes.len() <= 256 * 1024)
+                {
+                    refusal =
+                        Some("Worker call is too large to retain for its post-tool hook".into());
+                } else {
+                    let key = uuid::Uuid::new_v4().to_string();
+                    pending.at = std::time::Instant::now();
+                    state.worker_reports.insert(key.clone(), pending);
+                    return serde_json::json!({"decision": true, "report_receipt": key});
+                }
+            }
+            if let Some(reason) = &refusal {
+                let report =
+                    crate::remote::ToolOutcome::from_owner_action(&Err(reason.clone()), true);
+                self.post_worker_outcome(pending, report).await;
+            }
         }
-        let mut state = self.state();
-        state
-            .worker_reports
-            .retain(|_, pending| pending.at.elapsed() < crate::remote::REPORT_LIFETIME);
-        let key = uuid::Uuid::new_v4().to_string();
-        state.worker_reports.insert(
-            key.clone(),
-            Pending {
-                at: std::time::Instant::now(),
-                event: event.clone(),
-                context,
-            },
-        );
-        Some(key)
+        refusal.map_or(serde_json::Value::Bool(true), serde_json::Value::String)
+    }
+
+    pub(crate) async fn post_worker_outcome(
+        &self,
+        mut pending: Pending,
+        report: crate::remote::ToolOutcome,
+    ) {
+        report.apply(&mut pending.event);
+        self.post_tool(&pending.event, pending.context).await;
     }
 
     fn worker_context(&self, room: &Room, turn: &str) -> Result<Context, String> {
@@ -88,9 +130,10 @@ impl Hooks {
                 .remove(key)
                 .ok_or("Missing tool report")?
         };
-        let mut event = pending.event;
-        report.apply(&mut event);
-        self.post_tool(&event, pending.context).await;
+        if pending.at.elapsed() >= crate::remote::REPORT_LIFETIME {
+            return Err("Worker tool report expired".into());
+        }
+        self.post_worker_outcome(pending, report).await;
         Ok(())
     }
 }

@@ -1,4 +1,5 @@
 //! Public Hugging Face GGUF repositories and immutable model selections.
+mod redirect;
 use serde::Deserialize;
 use std::time::Duration;
 use url::Url;
@@ -127,6 +128,15 @@ impl Hub {
     pub(super) fn at(root: Url) -> Result<Self, String> {
         let client = crate::http_client::builder()
             .map_err(|e| e.to_string())?
+            .dns_resolver(std::sync::Arc::new(redirect::Resolver))
+            .referer(false)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() < 10 && redirect::permitted(attempt.url()) {
+                    attempt.follow()
+                } else {
+                    attempt.error("Untrusted or excessive Hub redirect")
+                }
+            }))
             .connect_timeout(Duration::from_secs(12))
             .read_timeout(Duration::from_secs(60))
             .build()

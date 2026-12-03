@@ -103,7 +103,7 @@ async fn a_global_agent_opens_ready_in_a_new_project_with_its_own_choices() {
     let b_project = json_file(&b._storage.database.with_file_name("agents.json"));
     assert_eq!(
         b_project["extensions"]["reviewer"]["skills"],
-        json!(["project-review"])
+        json!(["agents/project-review"])
     );
     assert!(b_project["agents"].as_object().unwrap().is_empty());
     let global = json_file(&state.path().join("agents.json"));
@@ -114,7 +114,7 @@ async fn a_global_agent_opens_ready_in_a_new_project_with_its_own_choices() {
     let b_project = json_file(&b._storage.database.with_file_name("agents.json"));
     assert_eq!(
         b_project["agents"]["reviewer"]["skills"],
-        json!(["project-review"])
+        json!(["agents/project-review"])
     );
     assert!(b_project.get("extensions").is_none());
     let global = json_file(&state.path().join("agents.json"));
@@ -523,7 +523,7 @@ async fn a_change_to_one_copy_leaves_the_other_file_alone() {
         .unwrap();
     assert_eq!(
         json_file(&project_file)["agents"]["shared"]["skills"],
-        json!(["project-review"])
+        json!(["agents/project-review"])
     );
     assert!(json_file(&global_file)["agents"].get("shared").is_some());
 
@@ -636,7 +636,7 @@ async fn a_stale_form_never_clears_a_live_agents_choices() {
     let b_file = b._storage.database.with_file_name("agents.json");
     assert_eq!(
         json_file(&b_file)["extensions"]["x"]["skills"],
-        json!(["project-review"])
+        json!(["agents/project-review"])
     );
     a.close().await.unwrap();
     b.close().await.unwrap();

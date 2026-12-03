@@ -1,21 +1,22 @@
 //! Locks shared with other Hub clients, held until all shards have been published.
 use super::{Cache, io};
+use crate::storage::directory;
+use rustix::fs::OFlags;
+use std::path::Path;
 use std::{collections::BTreeSet, fs, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 impl Cache {
     pub(super) fn blob_lock(&self, repo: &str, sha: &str) -> Result<fs::File, String> {
-        let dir = self
-            .0
-            .join(".locks")
-            .join(format!("models--{}", repo.replace('/', "--")));
-        fs::create_dir_all(&dir).map_err(io)?;
-        fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(dir.join(format!("{sha}.lock")))
-            .map_err(io)
+        let root = directory::open(&self.0.canonicalize().map_err(io)?).map_err(io)?;
+        let relative = Path::new(".locks").join(format!("models--{}", repo.replace('/', "--")));
+        let dir = directory::descend(&root, &relative, true).map_err(io)?;
+        directory::file(
+            &dir,
+            format!("{sha}.lock").as_ref(),
+            OFlags::CREATE | OFlags::WRONLY,
+        )
+        .map_err(io)
     }
 
     pub(super) async fn reserve_blobs(

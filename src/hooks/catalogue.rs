@@ -2,7 +2,6 @@
 use roomkit_hooks::{CommandHook, Configuration, Event, HookGroup};
 use std::{
     collections::BTreeSet,
-    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -10,7 +9,7 @@ use std::{
 pub(super) struct Entry {
     pub id: String,
     pub event: Event,
-    pub group: HookGroup,
+    pub group: std::sync::Arc<HookGroup>,
     pub hook: CommandHook,
     pub source: PathBuf,
     /// The project's scripts the command launches, as reviewed: part of
@@ -21,6 +20,7 @@ pub(super) struct Entry {
 /// One project script a hook's command launches.
 #[derive(Clone)]
 struct Script {
+    invoked: PathBuf,
     path: PathBuf,
     /// Its path within the project, as the review panel lists it.
     shown: String,
@@ -43,10 +43,17 @@ const WRAPPERS: [&str; 7] = ["exec", "command", "nohup", "time", "env", "nice", 
 
 /// `word` as the shell hands it to the program: without its quotes, and
 /// `$ROOMKIT_PROJECT_DIR` read as `project`.
-fn unquoted(word: &str, project: &str) -> String {
-    word.replace(['"', '\''], "")
-        .replace("${ROOMKIT_PROJECT_DIR}", project)
-        .replace("$ROOMKIT_PROJECT_DIR", project)
+fn unquoted(word: &str, project: &Path) -> std::ffi::OsString {
+    let word = word
+        .replace(['"', '\''], "")
+        .replace("${ROOMKIT_PROJECT_DIR}", "$ROOMKIT_PROJECT_DIR");
+    let mut parts = word.split("$ROOMKIT_PROJECT_DIR");
+    let mut value = std::ffi::OsString::from(parts.next().unwrap_or_default());
+    for part in parts {
+        value.push(project);
+        value.push(part);
+    }
+    value
 }
 
 /// The words of one simple command from its program on: past the leading
@@ -95,7 +102,6 @@ fn scripts(command: &str, workspace: &Path) -> Vec<Script> {
     let Ok(root) = workspace.canonicalize() else {
         return Vec::new();
     };
-    let project = workspace.to_string_lossy();
     let mut directory = workspace.to_owned();
     // The directory each open subshell was entered from: a `cd` inside
     // `( … )` ends with it.
@@ -109,13 +115,16 @@ fn scripts(command: &str, workspace: &Path) -> Vec<Script> {
             None => (rest, None),
         };
         rest = end.map_or("", |end| &rest[end + 1..]);
-        let launched = launched(simple, &mut directory, (&root, &project));
-        if let Some(path) = launched.filter(|path| found.iter().all(|known| known.path != *path))
+        let launched = launched(simple, &mut directory, workspace);
+        if let Some(invoked) = launched.filter(|p| found.iter().all(|known| known.invoked != *p))
+            && let Ok(path) = invoked.canonicalize()
+            && path.starts_with(&root)
             && let Some(digest) = digest(&path)
         {
             let shown = path.strip_prefix(&root).unwrap_or(&path);
             found.push(Script {
                 shown: shown.to_string_lossy().into_owned(),
+                invoked,
                 path,
                 digest,
             });
@@ -130,38 +139,35 @@ fn scripts(command: &str, workspace: &Path) -> Vec<Script> {
 }
 
 /// The project script the simple command `simple` launches from
-/// `directory`, if any; a `cd` moves `directory` instead. `root` is the
-/// project's resolved directory and `project` the one its variable reads.
-fn launched(
-    simple: &str,
-    directory: &mut PathBuf,
-    (root, project): (&Path, &str),
-) -> Option<PathBuf> {
+/// `directory`, if any; a `cd` moves `directory` instead. `project` is
+/// the workspace the shell variable names.
+fn launched(simple: &str, directory: &mut PathBuf, project: &Path) -> Option<PathBuf> {
     let words: Vec<&str> = simple.split_whitespace().collect();
     let words = program(&words);
     let first = words.first()?;
-    let inside = |word: &str, from: &Path| {
-        let path = from.join(unquoted(word, project)).canonicalize().ok()?;
-        path.starts_with(root).then_some(path)
-    };
+    let invoked = |word: &str, from: &Path| from.join(unquoted(word, project));
     if *first == "cd" {
-        if let Some(moved) = words.get(1).and_then(|to| inside(to, directory)) {
-            *directory = moved;
+        if let Some(to) = words.get(1) {
+            *directory = invoked(to, directory);
         }
         return None;
     }
     let name = first.rsplit('/').next().unwrap_or(first);
     if INTERPRETERS.contains(&name) {
         let given = words[1..].iter().find(|word| !word.starts_with('-'));
-        given.and_then(|word| inside(word, directory))
+        given.map(|word| invoked(word, directory))
     } else {
-        inside(first, directory)
+        Some(invoked(first, directory))
     }
 }
 
 /// The digest of the regular file at `path`, within [`SCRIPT_BYTES`].
 fn digest(path: &Path) -> Option<String> {
-    let bytes = read(path, SCRIPT_BYTES).ok()??;
+    let parent = crate::storage::directory::open(path.parent()?).ok()?;
+    let file =
+        crate::storage::directory::file(&parent, path.file_name()?, rustix::fs::OFlags::RDONLY)
+            .ok()?;
+    let bytes = crate::storage::read_limited(file, SCRIPT_BYTES).ok()?;
     Some(crate::digest::sha256_hex(bytes))
 }
 
@@ -170,9 +176,10 @@ impl Entry {
     /// they were reviewed. A hook whose script changed since does not run until
     /// it is reviewed again.
     pub fn scripts_unchanged(&self) -> bool {
-        self.scripts
-            .iter()
-            .all(|script| digest(&script.path).as_ref() == Some(&script.digest))
+        self.scripts.iter().all(|script| {
+            script.invoked.canonicalize().ok().as_ref() == Some(&script.path)
+                && digest(&script.path).as_ref() == Some(&script.digest)
+        })
     }
 
     /// The project scripts this hook's review covers, by their path within
@@ -202,19 +209,48 @@ pub(super) struct Catalogue {
 }
 
 fn read(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
-    match std::fs::symlink_metadata(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Ok(meta) if meta.file_type().is_file() && meta.len() <= limit => {}
-        _ => return Err("Expected a regular hook file within its size limit".into()),
+    match crate::storage::read_regular(path, limit) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err("Expected a readable regular hook file within its size limit".into()),
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(limit + 1).read_to_end(&mut bytes))
-        .map_err(|_| "Cannot read hook file")?;
-    if bytes.len() as u64 > limit {
-        return Err("Hook file grew beyond its size limit".into());
-    }
-    Ok(Some(bytes))
+}
+
+/// Keep existing approvals for fully visible definitions and distinguish native
+/// paths even when they cannot be represented as a JSON string.
+fn trust_id(
+    path: &Path,
+    event: Event,
+    matcher: &str,
+    hook: &CommandHook,
+    scripts: &[Script],
+) -> serde_json::Result<String> {
+    let source = match path.to_str() {
+        Some(path) => serde_json::json!(path),
+        None => serde_json::json!(path.as_os_str().as_encoded_bytes()),
+    };
+    let described = (source, event, matcher, hook);
+    let pinned: Vec<_> = scripts
+        .iter()
+        .map(|s| {
+            let name = if s.path.to_str().is_some() {
+                serde_json::json!(s.shown)
+            } else {
+                serde_json::json!(s.path.as_os_str().as_encoded_bytes())
+            };
+            (name, &s.digest)
+        })
+        .collect();
+    let shown = super::reviewed(&hook.command);
+    let bytes = if shown.len() > 8192 || hook.command.chars().any(crate::sessions::names::reorders)
+    {
+        serde_json::to_vec(&("full-command-review", described, pinned))?
+    } else if pinned.is_empty() {
+        serde_json::to_vec(&described)?
+    } else {
+        serde_json::to_vec(&(described, pinned))?
+    };
+    Ok(crate::digest::sha256_hex(bytes))
 }
 
 impl Catalogue {
@@ -267,23 +303,14 @@ impl Catalogue {
                 Ok(Some(config)) => {
                     for (event, groups) in config.hooks {
                         for group in groups {
+                            let group = std::sync::Arc::new(group);
                             for hook in &group.hooks {
                                 let scripts = scripts(&hook.command, &self.workspace);
-                                let pinned: Vec<(&str, &str)> = scripts
-                                    .iter()
-                                    .map(|script| (script.shown.as_str(), script.digest.as_str()))
-                                    .collect();
-                                let described = (path, event, &group.matcher, hook);
-                                // A hook that launches no project script is
-                                // identified as it was before scripts were
-                                // read: the trust given it then still holds.
-                                let definition = if pinned.is_empty() {
-                                    serde_json::to_vec(&described)
-                                } else {
-                                    serde_json::to_vec(&(described, &pinned))
-                                }
-                                .unwrap_or_default();
-                                let id = crate::digest::sha256_hex(definition);
+                                let Ok(id) = trust_id(path, event, &group.matcher, hook, &scripts)
+                                else {
+                                    next.problems.push("Cannot identify hook definition".into());
+                                    continue;
+                                };
                                 if next.entries.iter().any(|entry| entry.id == id) {
                                     continue;
                                 }

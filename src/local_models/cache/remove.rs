@@ -10,7 +10,11 @@ use std::{
 impl Cache {
     // Called while the transfer still owns every blob lock. A transport error or
     // application shutdown leaves these files resumable; explicit cancellation frees them.
-    pub(super) fn discard_partial(&self, model: &super::Variant) -> Result<(), String> {
+    pub(super) fn discard_partial(
+        &self,
+        model: &super::Variant,
+        blobs: &fs::File,
+    ) -> Result<(), String> {
         let root = self.checked_repository(&model.first.repo)?;
         let dir = root.join("blobs");
         real_directory(&dir)?;
@@ -20,7 +24,7 @@ impl Cache {
             .map(|asset| dir.join(&asset.sha))
             .collect();
         for path in &all {
-            remove_if_present(&path.with_extension("incomplete"))?;
+            remove_if_present(blobs, &path.with_extension("incomplete"))?;
         }
         let mut unshared = all;
         let snapshots = root.join("snapshots");
@@ -29,7 +33,7 @@ impl Cache {
             keep_referenced(&snapshots, &BTreeSet::new(), &mut unshared)?;
         }
         for path in unshared {
-            remove_if_present(&path)?;
+            remove_if_present(blobs, &path)?;
         }
         Ok(())
     }
@@ -105,11 +109,11 @@ fn linked_blobs(paths: &BTreeSet<PathBuf>, directory: &Path) -> Result<BTreeSet<
     Ok(blobs)
 }
 
-fn remove_if_present(path: &Path) -> Result<(), String> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(io(e)),
+fn remove_if_present(blobs: &fs::File, path: &Path) -> Result<(), String> {
+    let name = path.file_name().ok_or("Invalid cache blob name")?;
+    match rustix::fs::unlinkat(blobs, name, rustix::fs::AtFlags::empty()) {
+        Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(()),
+        Err(e) => Err(io(e.into())),
     }
 }
 

@@ -2,6 +2,8 @@
 mod locks;
 mod remove;
 use super::hub::{Asset, Hub, ModelFile, Variant, shard};
+use crate::storage::directory;
+use rustix::fs::{self as at, AtFlags, OFlags};
 use std::io::Write;
 use std::{
     fs,
@@ -155,14 +157,16 @@ impl Cache {
         cancel: &tokio_util::sync::CancellationToken,
         progress: impl Fn(u64),
     ) -> Result<(), String> {
-        let root = self.repository(&model.first.repo);
-        let blobs = root.join("blobs");
-        fs::create_dir_all(&blobs).map_err(io)?;
+        fs::create_dir_all(&self.0).map_err(io)?;
+        let cache = directory::open(&self.0.canonicalize().map_err(io)?).map_err(io)?;
+        let repo = format!("models--{}", model.first.repo.replace('/', "--"));
+        let root = directory::descend(&cache, Path::new(&repo), true).map_err(io)?;
+        let blobs = directory::descend(&root, Path::new("blobs"), true).map_err(io)?;
         let _locks = self.reserve_blobs(model, cancel).await?;
         tokio::select! {
             biased;
             () = cancel.cancelled() => {
-                self.discard_partial(model)?;
+                self.discard_partial(model, &blobs)?;
                 Err("Download cancelled".into())
             }
             result = self.fetch_and_publish(hub, model, &root, &blobs, progress) => result,
@@ -173,51 +177,63 @@ impl Cache {
         &self,
         hub: &Hub,
         model: &Variant,
-        root: &Path,
-        blobs: &Path,
+        root: &fs::File,
+        blobs: &fs::File,
         progress: impl Fn(u64),
     ) -> Result<(), String> {
         let mut done = 0;
         for file in &model.files {
-            let target = blobs.join(&file.sha);
-            super::transfer::ensure_blob(hub, file, &target, |bytes| progress(done + bytes))
-                .await?;
+            super::transfer::ensure_blob(hub, file, blobs, |bytes| progress(done + bytes)).await?;
             done += file.size;
             progress(done);
         }
         let main = hub.is_main(&model.first).await.unwrap_or(false);
         // Publish the first shard last: a model is selectable only once all its files exist.
         for file in model.files.iter().rev() {
-            let path = self.path(&file.file);
-            publish_link(&path, file)?;
+            publish_link(root, file)?;
         }
         if main {
-            let refs = root.join("refs");
-            fs::create_dir_all(&refs).map_err(io)?;
-            let mut temp = tempfile::NamedTempFile::new_in(&refs).map_err(io)?;
-            temp.write_all(model.first.revision.as_bytes())
-                .map_err(io)?;
-            temp.persist(refs.join("main")).map_err(|e| io(e.error))?;
+            let refs = directory::descend(root, Path::new("refs"), true).map_err(io)?;
+            publish_entry(&refs, "main".as_ref(), |temp| {
+                let mut file = directory::file(
+                    &refs,
+                    temp.as_ref(),
+                    OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY,
+                )?;
+                file.write_all(model.first.revision.as_bytes())
+            })?;
         }
         Ok(())
     }
 }
 
-fn publish_link(path: &Path, asset: &Asset) -> Result<(), String> {
-    let parent = path.parent().ok_or("Invalid snapshot path")?;
-    fs::create_dir_all(parent).map_err(io)?;
-    // Snapshots remain usable if the whole Hub cache moves.
+fn publish_entry(
+    parent: &fs::File,
+    name: &std::ffi::OsStr,
+    write: impl FnOnce(&str) -> std::io::Result<()>,
+) -> Result<(), String> {
+    let temp = format!(".roomkit-{}", uuid::Uuid::new_v4());
+    let result = write(&temp).and_then(|()| Ok(at::renameat(parent, &temp, parent, name)?));
+    if result.is_err() {
+        let _ = at::unlinkat(parent, &temp, AtFlags::empty());
+    }
+    result.map_err(io)
+}
+
+fn publish_link(root: &fs::File, asset: &Asset) -> Result<(), String> {
+    let path = Path::new("snapshots")
+        .join(&asset.file.revision)
+        .join(&asset.file.name);
+    let parent = directory::descend(root, path.parent().ok_or("Invalid snapshot path")?, true)
+        .map_err(io)?;
+    let name = path.file_name().ok_or("Invalid model name")?;
     let depth = Path::new(&asset.file.name).components().count() + 1;
     let target: PathBuf = std::iter::repeat_n("..", depth)
         .chain(["blobs", asset.sha.as_str()])
         .collect();
-    if fs::read_link(path).is_ok_and(|old| old == target) {
-        return Ok(());
-    }
-    let stage = tempfile::tempdir_in(parent).map_err(io)?;
-    let link = stage.path().join("link");
-    std::os::unix::fs::symlink(target, &link).map_err(io)?;
-    fs::rename(link, path).map_err(io)
+    publish_entry(&parent, name, |temp| {
+        Ok(at::symlinkat(&target, &parent, temp)?)
+    })
 }
 
 fn directories(path: &Path) -> impl Iterator<Item = PathBuf> {
@@ -230,4 +246,48 @@ fn directories(path: &Path) -> impl Iterator<Item = PathBuf> {
 }
 pub(super) fn io(error: std::io::Error) -> String {
     format!("Hugging Face cache: {error}")
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use tokio_util::sync::CancellationToken;
+
+    #[tokio::test]
+    async fn downloads_require_real_blob_directories_and_regular_partial_files() -> crate::Result<()>
+    {
+        let temp = tempfile::tempdir()?;
+        let other = tempfile::tempdir()?;
+        let cache = Cache(temp.path().to_owned());
+        let hub = Hub::at("http://127.0.0.1:1".parse()?)?;
+        let file =
+            ModelFile::new("fixture/model", &"1".repeat(40), "weights.gguf").ok_or("file")?;
+        let sha = crate::digest::sha256_hex("data");
+        let model = Variant {
+            first: file.clone(),
+            size: 4,
+            files: vec![Asset {
+                file,
+                size: 4,
+                sha: sha.clone(),
+            }],
+        };
+        let repo = cache.repository(&model.first.repo);
+        fs::create_dir(&repo)?;
+        let blobs = repo.join("blobs");
+        symlink(other.path(), &blobs)?;
+        let cancel = CancellationToken::new();
+        assert!(cache.download(&hub, &model, &cancel, |_| ()).await.is_err());
+        assert_eq!(fs::read_dir(other.path())?.count(), 0);
+        fs::remove_file(&blobs)?;
+        fs::create_dir(&blobs)?;
+        let existing = other.path().join("existing");
+        fs::write(&existing, "data")?;
+        symlink(&existing, blobs.join(format!("{sha}.incomplete")))?;
+        assert!(cache.download(&hub, &model, &cancel, |_| ()).await.is_err());
+        assert!(!blobs.join(&sha).exists());
+        assert_eq!(fs::read(&existing)?, b"data");
+        Ok(())
+    }
 }

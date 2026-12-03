@@ -159,3 +159,47 @@ fn simultaneous_trust_edits_preserve_both_choices() -> crate::Result<()> {
     assert!(actual.enabled.contains(&first) && actual.enabled.contains(&second));
     Ok(())
 }
+
+#[test]
+fn a_review_rechecks_the_invoked_script_and_its_directory() -> crate::Result<()> {
+    use std::{fs, os::unix::fs::symlink};
+    let workspace = tempfile::tempdir()?;
+    let state = tempfile::tempdir()?;
+    for version in ["first", "second"] {
+        fs::create_dir(workspace.path().join(version))?;
+        fs::write(workspace.path().join(version).join("check"), "true")?;
+    }
+    let current = workspace.path().join("current");
+    symlink("first", &current)?;
+    fs::write(
+        state.path().join("hooks.json"),
+        serde_json::json!({"hooks":{"PreToolUse":[{"hooks":[
+            {"type":"command", "command":"cd current && ./check"}
+        ]}]}})
+        .to_string(),
+    )?;
+    let mut catalogue = Catalogue::load(workspace.path(), state.path(), state.path());
+    let reviewed = catalogue.entries[0].clone();
+    assert!(reviewed.scripts_unchanged());
+    catalogue.set_enabled(&reviewed.id, true)?;
+    fs::remove_file(&current)?;
+    symlink("second", &current)?;
+    assert!(!reviewed.scripts_unchanged());
+    catalogue.reload();
+    assert!(catalogue.selected().is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_native_source_path_identifies_each_definition() -> crate::Result<()> {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let path = Path::new(OsStr::from_bytes(b"profiles-\xff/hooks.json"));
+    let mut hook: CommandHook =
+        serde_json::from_value(serde_json::json!({"type":"command", "command":"echo one"}))?;
+    let first = trust_id(path, Event::TurnStart, "", &hook, &[])?;
+    hook.command = "echo two".into();
+    let second = trust_id(path, Event::TurnStart, "", &hook, &[])?;
+    assert_ne!(first, second);
+    assert_ne!(second, crate::digest::sha256_hex([]));
+    Ok(())
+}

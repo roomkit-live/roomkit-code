@@ -9,7 +9,7 @@ import time
 
 from executor_fixture import StreamingModel, Terminal, tool
 from session_messages_fixture import provider
-from pty_checks import screen_text, wait_for_exit
+from pty_checks import screen_text
 
 
 class Initiator(StreamingModel):
@@ -160,6 +160,10 @@ def exercise_agents(stack, root, launch, reviewer, token):
         model.local_work.clear()
         start = len(author.output)
         os.write(author.master, ("BEGIN_" + phase + "\r").encode())
+        approval = start
+        if phase == "IDLE":
+            approval = author.approve_message(approval, "INVALID_MESSAGE")
+        author.approve_message(approval, "AGENT_" + phase)
         author.wait("local.txt", start)
         assert model.local_work.wait(15), "The asking agent could not work before the reply"
         if phase != "BUSY":
@@ -186,14 +190,12 @@ def exercise_agents(stack, root, launch, reviewer, token):
         author.wait("RESUMED_" + phase, start)
         if phase == "BUSY":
             check_reading_order(author, (WRITING, REPLY, SUMMARY))
-            os.write(author.master, b"\x04")
-            assert wait_for_exit(author.proc, author.master, author.output) == 0
+            author.close()
             author = launch(model.server_port)
             author.wait("RESUMED_BUSY", 0)
             check_reading_order(author, (WRITING, REPLY, SUMMARY))
             # Reopen the same fixture in the format used before the engine stored anchors.
-            os.write(author.master, b"\x04")
-            assert wait_for_exit(author.proc, author.master, author.output) == 0
+            author.close()
             with sqlite3.connect(next((root / "author/state").glob("projects/*/history.sqlite3"))) as db:
                 updated = db.execute("""UPDATE events SET data = json_remove(data, '$.metadata.follows_index')
                     WHERE json_type(data, '$.metadata.follows_index') IS NOT NULL""").rowcount
@@ -209,7 +211,9 @@ def exercise_agents(stack, root, launch, reviewer, token):
         assert db.execute("SELECT 1 FROM events WHERE data LIKE '%PRIVATE_REVIEW_FINISHED%'").fetchone() is None
     model.phase = "OUTSIDE"
     author.send("/new", "Start a conversation")
-    author.send("BEGIN_OUTSIDE", "UNPUBLISHED_ROOM_REFUSED")
-    os.write(author.master, b"\x04")
-    author.proc.wait(timeout=15)
+    start = len(author.output)
+    os.write(author.master, b"BEGIN_OUTSIDE\r")
+    author.approve_message(start, "UNPUBLISHED_MESSAGE")
+    author.wait("UNPUBLISHED_ROOM_REFUSED", start)
+    author.close()
     print("PASS agent discovery and async send, local work before reply, idle resumption, active-turn steering, delivery notice and refusal from an unpublished room.")

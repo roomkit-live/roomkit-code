@@ -238,6 +238,14 @@ pub(crate) fn permits(tool: &str, pooled: bool) -> bool {
             ))
 }
 
+/// Only the coordinator's dedicated verbs may serve and report these tools.
+pub(crate) fn owner_action(tool: &str) -> bool {
+    matches!(
+        tool,
+        pool::ASK_PEER | pool::ANSWER_PEER | crate::names::SEND_MESSAGE
+    )
+}
+
 async fn authorize(
     event: roomkit::ToolCallEvent,
     pooled: bool,
@@ -249,10 +257,7 @@ async fn authorize(
     }
     // The owner applies the same permission gate inside its consultation verb,
     // immediately before the exchange. Running it here too would ask twice.
-    if matches!(
-        event.name.as_str(),
-        pool::ASK_PEER | pool::ANSWER_PEER | crate::names::SEND_MESSAGE
-    ) {
+    if owner_action(&event.name) {
         return allow();
     }
     let Some(host) = roomkit::current_turn_host() else {
