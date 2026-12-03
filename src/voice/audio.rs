@@ -235,9 +235,8 @@ pub(crate) struct Call {
     pub(super) events: mpsc::Receiver<Heard>,
     preview: watch::Receiver<String>,
     output: Arc<Output>,
-    next_frame: std::time::Instant,
     talking: watch::Receiver<bool>,
-    speaking: watch::Receiver<Option<uuid::Uuid>>,
+    speaking: bool,
     pub(super) context: mpsc::Sender<String>,
     stop: CancellationToken,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -286,8 +285,7 @@ impl Call {
         });
         let (preview_tx, preview) = watch::channel(String::new());
         let (ended, talking) = watch::channel(false);
-        let (state, speaking) = watch::channel(None);
-        let output = Output::new(events_tx.clone(), state);
+        let output = Output::new(events_tx.clone());
         output.subscribe(&*provider);
         dialogue.speech(&*provider, transport.clone(), ended, output.clone());
         observe_output(output.clone());
@@ -361,8 +359,7 @@ impl Call {
             events,
             preview,
             output,
-            next_frame: std::time::Instant::now(),
-            speaking,
+            speaking: false,
             talking,
             context,
             stop,
@@ -371,25 +368,24 @@ impl Call {
     }
 
     pub(super) fn indicator(&mut self) -> Option<String> {
-        let now = std::time::Instant::now();
-        if now < self.next_frame
+        let speaking = self.output.audible_now();
+        if speaking == self.speaking
             && !self.preview.has_changed().unwrap_or(false)
-            && !self.speaking.has_changed().unwrap_or(false)
             && !self.talking.has_changed().unwrap_or(false)
         {
             return None;
         }
-        self.next_frame = now + Duration::from_millis(super::meter::FRAME_MS);
-        let speaking = *self.speaking.borrow_and_update();
+        self.speaking = speaking;
         let talking = *self.talking.borrow_and_update();
         let words = self.preview.borrow_and_update();
         if talking || !words.is_empty() {
             let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(210))..];
             return Some(format!("Mic › {recent}"));
         }
-        Some(match speaking.filter(|_| self.output.audible_now()) {
-            Some(id) => format!("Voice {} › voice-reply-{id}", self.output.speaker.icon()),
-            None => "Mic · listening".into(),
+        Some(if speaking {
+            "GPT-Live · speaking".into()
+        } else {
+            "Mic · listening".into()
         })
     }
 

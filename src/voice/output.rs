@@ -4,13 +4,20 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use tokio::sync::{mpsc, watch};
+use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use super::{
-    audio::{Caption, Heard},
-    meter::{Meter, audible},
-};
+use super::audio::{Caption, Heard};
+
+/// Detect PCM16 speech at approximately -60 dB, as the live provider does.
+fn audible(pcm: &[u8]) -> bool {
+    let (samples, _) = pcm.as_chunks::<2>();
+    let energy: u64 = samples
+        .iter()
+        .map(|v| u64::from(i16::from_le_bytes(*v).unsigned_abs()).pow(2))
+        .sum();
+    !samples.is_empty() && energy >= samples.len() as u64 * 33 * 33
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct Response {
@@ -52,21 +59,14 @@ impl Segment {
 /// A silent device callback or PCM discarded on interruption is no playback proof.
 pub(crate) struct Output {
     current: Mutex<Segment>,
-    pub(super) speaker: Meter,
     events: mpsc::Sender<Heard>,
-    speaking: watch::Sender<Option<Uuid>>,
 }
 
 impl Output {
-    pub(super) fn new(
-        events: mpsc::Sender<Heard>,
-        speaking: watch::Sender<Option<Uuid>>,
-    ) -> Arc<Self> {
+    pub(super) fn new(events: mpsc::Sender<Heard>) -> Arc<Self> {
         Arc::new(Self {
             current: Mutex::default(),
-            speaker: Meter::default(),
             events,
-            speaking,
         })
     }
     /// GPT-Live finalizes both speakers independently. After a cut the final
@@ -87,7 +87,6 @@ impl Output {
             split: true,
             ..Default::default()
         };
-        self.speaking.send_replace(None);
         Some(old)
     }
 
@@ -101,7 +100,6 @@ impl Output {
                 open: true,
                 ..Default::default()
             };
-            start.speaking.send_replace(None);
             Box::pin(async { Ok(()) })
         }));
         let audio = self.clone();
@@ -126,28 +124,14 @@ impl Output {
         }));
     }
     pub(crate) fn played(&self, pcm: &[u8]) {
-        let mut current = crate::sync::lock(&self.current);
         if !audible(pcm) {
-            if current
-                .last_played
-                .is_some_and(|t| t.elapsed() >= std::time::Duration::from_millis(180))
-            {
-                current.last_played = None;
-                self.speaking.send_replace(None);
-            }
             return;
         }
+        let mut current = crate::sync::lock(&self.current);
         if !current.has_audio {
             return;
         }
-        self.speaker.pulse();
         current.last_played = Some(std::time::Instant::now());
-        let id = current.response.id;
-        self.speaking.send_if_modified(|state| {
-            let changed = *state != Some(id);
-            *state = Some(id);
-            changed
-        });
         if current.response.played.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -163,8 +147,14 @@ impl Output {
 mod tests {
     use super::*;
     #[test]
+    fn silence_and_speech_are_distinguished_in_pcm16_frames() {
+        assert!(!audible(&[0; 480]));
+        assert!(audible(&640_i16.to_le_bytes().repeat(240)));
+    }
+
+    #[test]
     fn silence_and_a_finished_response_do_not_mark_the_next_turn_as_a_cut() {
-        let output = Output::new(mpsc::channel(4).0, watch::channel(None).0);
+        let output = Output::new(mpsc::channel(4).0);
         let mut current = crate::sync::lock(&output.current);
         current.open = true;
         drop(current);

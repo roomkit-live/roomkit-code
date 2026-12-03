@@ -206,7 +206,7 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
             .any(|(_, data)| data.as_ref() == speaker)
     );
     output.played(&speaker);
-    wait_for_indicator(&client, "Voice ").await;
+    wait_for_indicator(&client, "GPT-Live · speaking").await;
     (client, bridge, engine, provider, session, output)
 }
 
