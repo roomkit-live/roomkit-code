@@ -16,7 +16,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use roomkit::{ConversationStore, RoomKit, model::RoomId};
+use roomkit::{ConversationStore, RoomKit, WeakRoomKit, model::RoomId};
 use roomkit_providers_sqlite::SqliteStore;
 use tokio::sync::{Mutex, OnceCell, watch};
 
@@ -34,7 +34,7 @@ pub(crate) struct Files {
     root: PathBuf,
     /// The root as tools may resolve it, to relate absolute paths to it.
     resolved: Option<PathBuf>,
-    kit: OnceLock<RoomKit<SqliteStore>>,
+    kit: OnceLock<WeakRoomKit<SqliteStore>>,
     rooms: std::sync::Mutex<HashMap<String, Slot>>,
     digests: Arc<std::sync::Mutex<Digests>>,
     /// Comparisons that outlive their shell call, awaited when closing.
@@ -60,7 +60,7 @@ impl Files {
 
     /// Keep records in this conversation store. Before it, they stay in memory.
     pub fn install(&self, kit: &RoomKit<SqliteStore>) {
-        let _ = self.kit.set(kit.clone());
+        let _ = self.kit.set(kit.downgrade());
     }
 
     /// Wait, at most `bound`, for comparisons of shell calls that closing the
@@ -224,7 +224,10 @@ impl Files {
     /// The stored record, empty when there is none; `None` when it cannot be
     /// read or decoded.
     async fn load(&self, room: &str) -> Option<Record> {
-        let (Some(kit), Ok(id)) = (self.kit.get(), RoomId::new(room)) else {
+        let (Some(kit), Ok(id)) = (
+            self.kit.get().and_then(WeakRoomKit::upgrade),
+            RoomId::new(room),
+        ) else {
             return Some(Record::default());
         };
         match kit.store().get_private_state(&id, STATE_KEY).await {
@@ -236,7 +239,7 @@ impl Files {
 
     /// Whether the record is stored; without a store it only lives in memory.
     async fn save(&self, room: &str, record: &Record) -> bool {
-        let Some(kit) = self.kit.get() else {
+        let Some(kit) = self.kit.get().and_then(WeakRoomKit::upgrade) else {
             return true;
         };
         let (Ok(id), Ok(serde_json::Value::Object(state))) =

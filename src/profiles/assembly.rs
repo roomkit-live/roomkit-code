@@ -8,7 +8,7 @@ impl Profiles {
         &self,
         profile: &Agent,
         provider: &Provider,
-    ) -> Result<(CodeAgent, Inventory), String> {
+    ) -> Result<(PreparedAgent, Inventory), String> {
         self.assemble_for(profile, provider, None).await
     }
 
@@ -20,7 +20,7 @@ impl Profiles {
         profile: &Agent,
         provider: &Provider,
         conversation: Option<&str>,
-    ) -> Result<(CodeAgent, Inventory), String> {
+    ) -> Result<(PreparedAgent, Inventory), String> {
         self.assemble_channel(profile, provider, conversation, &profile.id)
             .await
     }
@@ -31,7 +31,7 @@ impl Profiles {
         provider: &Provider,
         conversation: Option<&str>,
         channel: &str,
-    ) -> Result<(CodeAgent, Inventory), String> {
+    ) -> Result<(PreparedAgent, Inventory), String> {
         let inventory = self
             .active_pool()
             .map(|p| p.inventory())
@@ -47,7 +47,7 @@ impl Profiles {
         conversation: Option<&str>,
         channel: &str,
         inventory: Option<crate::remote::pool::Inventory>,
-    ) -> Result<(CodeAgent, Inventory), String> {
+    ) -> Result<(PreparedAgent, Inventory), String> {
         profile.validate()?;
         crate::local_models::validate_thinking_budget(
             provider.kind,
@@ -97,12 +97,6 @@ impl Profiles {
         .map_err(
             |_| "Could not configure this agent; verify its provider, credential and workspace",
         )?;
-        let compactions = &self.resources.compactions;
-        let bounded = ceiling(profile, provider.kind).is_some();
-        match conversation {
-            Some(room) => compactions.set_bounded_in(room, &profile.id, bounded),
-            None => compactions.set_bounded(&profile.id, bounded),
-        }
         Ok(created)
     }
 }

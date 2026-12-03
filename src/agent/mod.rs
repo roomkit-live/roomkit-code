@@ -108,6 +108,30 @@ pub(crate) struct Extensions {
     pub conversation: Option<String>,
 }
 
+fn tiered_memory(
+    channel: &str,
+    ceiling: Option<u64>,
+    provider: &CodeProvider,
+    compactions: &Arc<crate::compaction::Compactions>,
+) -> Option<Arc<crate::compaction::TieredMemory<CodeProvider>>> {
+    ceiling.map(|ceiling| {
+        Arc::new(crate::compaction::TieredMemory::new(
+            provider.clone(),
+            (ceiling, channel),
+            compactions.clone(),
+        ))
+    })
+}
+
+fn shell_facts(unattended: bool) -> preamble::ShellFacts {
+    let limits = shell_limits(unattended);
+    preamble::ShellFacts {
+        maximum_ms: limits.max_timeout_ms,
+        moves_on_timeout: limits.background_on_timeout,
+        told_ends: !unattended,
+    }
+}
+
 pub(crate) async fn create(
     root: &std::path::Path,
     channel: &str,
@@ -115,16 +139,11 @@ pub(crate) async fn create(
     profile: &Agent,
     provider: CodeProvider,
     extensions: Extensions,
-) -> Result<(CodeAgent, Inventory)> {
+) -> Result<(PreparedAgent, Inventory)> {
     profile.validate()?;
     let unattended = extensions.unattended;
     // An unattended launch's agent is told nothing of its jobs' end.
-    let limits = shell_limits(unattended);
-    let shell = preamble::ShellFacts {
-        maximum_ms: limits.max_timeout_ms,
-        moves_on_timeout: limits.background_on_timeout,
-        told_ends: !unattended,
-    };
+    let shell = shell_facts(unattended);
     let policy = extensions.policy.clone();
     let mut tools = native_tools(root, resources, policy).await?;
     let recall = tools::add_memory(&mut tools, profile, &extensions);
@@ -141,12 +160,8 @@ pub(crate) async fn create(
     if let Some(inventory) = extensions.executor_inventory {
         add_pool_tools(&mut tools, inventory, channel, profile, root, resources);
     }
-    let native: Vec<AiTool> = tools
-        .iter()
-        .map(|(definition, _)| definition.clone())
-        .collect();
-    let named = native.iter().map(|tool| tool.name.as_str());
-    resources.turn_ends.agent_reaches(&profile.id, named);
+    let native: Vec<_> = tools.iter().map(|(tool, _)| tool.clone()).collect();
+    let names = native.iter().map(|tool| tool.name.clone()).collect();
     let Extensions {
         skills,
         skill_roots,
@@ -170,10 +185,13 @@ pub(crate) async fn create(
         preamble::ToolOptions {
             intent_required,
             compact: compact_tools,
+            ceiling,
             engine: engine_tools(delegation, human_input.as_ref()),
         },
         shell,
     );
+    let compactions = resources.compactions.clone();
+    let memory = tiered_memory(channel, ceiling, &provider, &compactions);
     let options = AiChannelOptions {
         system_prompt: Some(preamble.prompt),
         tools: tool_entries(tools, &mcp),
@@ -196,11 +214,9 @@ pub(crate) async fn create(
         retry_policy: Some(retry_policy()),
         reasoning_effort: profile.reasoning_effort.clone(),
         thinking_budget: profile.thinking_budget.map(i64::from),
-        memory: memory(
-            (ceiling, &profile.id, channel),
-            &provider,
-            (resources, conversation.as_deref()),
-        ),
+        memory: memory
+            .clone()
+            .map(|memory| memory as Arc<dyn roomkit_ai::memory::MemoryProvider>),
         evict_threshold_tokens: stored_result_threshold(ceiling),
         image_resolver: Some(images),
         human_input_handler: human_input,
@@ -210,32 +226,39 @@ pub(crate) async fn create(
     };
     let provider = crate::project_memory::AgentProvider::new(provider, recall);
     let agent = AiChannel::new(ChannelId::new(channel)?, provider, options)?;
-    Ok((agent, preamble.inventory))
+    Ok((
+        PreparedAgent {
+            agent,
+            compactions,
+            turn_ends: resources.turn_ends.clone(),
+            names,
+            profile: profile.id.clone(),
+            conversation,
+            memory: memory.map(|m| m as Arc<dyn crate::compaction::Compactor>),
+        },
+        preamble.inventory,
+    ))
 }
 
-/// The memory of `agent`, whose history compacts under `ceiling` tokens,
-/// summarized by its own model, which also compacts its conversations
-/// outside its turns; none keeps its window of `HISTORY` messages.
-fn memory(
-    (ceiling, profile, channel): (Option<u64>, &str, &str),
-    provider: &CodeProvider,
-    (resources, conversation): (&Resources, Option<&str>),
-) -> Option<Arc<dyn roomkit_ai::memory::MemoryProvider>> {
-    let ceiling = ceiling?;
-    let summarizer = provider.clone();
-    let compactions = resources.compactions.clone();
-    let memory = Arc::new(crate::compaction::TieredMemory::new(
-        summarizer,
-        (ceiling, channel),
-        compactions.clone(),
-    ));
-    // Profile IDs identify the summarizer; history is authored by the transport
-    // channel, which all profiles of a remote worker share.
-    match conversation {
-        Some(room) => compactions.register_in(room, profile, memory.clone()),
-        None => compactions.register(profile, memory.clone()),
+/// Publish an assembled configuration only when its slot accepts it.
+pub(crate) struct PreparedAgent {
+    agent: CodeAgent,
+    compactions: Arc<crate::compaction::Compactions>,
+    turn_ends: Arc<crate::turn_ends::TurnEnds>,
+    names: Vec<String>,
+    profile: String,
+    conversation: Option<String>,
+    memory: Option<Arc<dyn crate::compaction::Compactor>>,
+}
+
+impl PreparedAgent {
+    pub(crate) fn install(self) -> CodeAgent {
+        self.turn_ends
+            .agent_reaches(&self.profile, self.names.iter().map(String::as_str));
+        self.compactions
+            .configure(self.conversation.as_deref(), &self.profile, self.memory);
+        self.agent
     }
-    Some(memory)
 }
 
 /// The most estimated tokens of a tool's result an agent reads whole,

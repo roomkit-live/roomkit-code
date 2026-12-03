@@ -89,9 +89,13 @@ impl Profiles {
         let connected = live::Connected::open(self, &saved).await?;
         let mut state = self.state.lock().await;
         // The form may have been closed or reopened meanwhile.
-        let checked = match pending(&state) {
-            Ok(_) => validate_profiles(&state, &saved),
-            Err(error) => Err(error.to_owned()),
+        let lease = super::store::edit_lease(&self.state_dir);
+        let checked = match (lease.as_ref(), pending(&state)) {
+            (Err(error), _) => Err(error.to_string()),
+            (Ok(_), Ok(_)) => state
+                .reload_agents()
+                .and_then(|()| validate_profiles(&state, &saved)),
+            (_, Err(error)) => Err(error.to_owned()),
         };
         if let Err(error) = checked {
             if let Some(connected) = connected {

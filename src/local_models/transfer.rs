@@ -124,6 +124,7 @@ async fn receive(
             .checked_add(chunk.len() as u64)
             .ok_or("Model is too large")?;
         if received > size {
+            output.set_len(0).await.map_err(io)?;
             return Err("Model exceeds its declared size".into());
         }
         output.write_all(&chunk).await.map_err(io)?;

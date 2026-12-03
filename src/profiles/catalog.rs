@@ -96,25 +96,25 @@ impl State {
     }
 
     fn write_agent(&mut self, agent: Agent, scope: Scope) -> Result<(), String> {
+        if !self.global.is_current()? || !self.project.is_current()? {
+            return Err("Profiles changed in another instance; reopen the form".into());
+        }
         let id = agent.id.clone();
         match scope {
-            Scope::Global => {
-                if !self.global.value.agents.contains_key(&id) {
-                    self.claim_global_id(&id)?;
-                }
-                self.write_global(agent)
-            }
+            Scope::Global => self.write_global(agent, true),
             Scope::Project => {
-                self.write_project(agent)?;
+                let mut project = self.with_project_agent(agent)?;
+                project.selected = Some(id.clone());
                 if self.global.value.agents.contains_key(&id) {
                     let mut global = self.global.value.clone();
                     global.agents.remove(&id);
                     if global.selected.as_deref() == Some(id.as_str()) {
                         global.selected = None;
                     }
-                    self.global.save(global)?;
+                    self.project.save_pair(project, &mut self.global, global)
+                } else {
+                    self.project.save(project)
                 }
-                Ok(())
             }
         }
     }
@@ -123,8 +123,10 @@ impl State {
     /// file: effort, MCP servers and skills.
     pub(super) fn update_agent(&mut self, agent: Agent) -> Result<(), String> {
         let updated = match self.scope(&agent.id).ok_or("Unknown agent")? {
-            Scope::Global => self.write_global(agent),
-            Scope::Project => self.write_project(agent),
+            Scope::Global => self.write_global(agent, false),
+            Scope::Project => self
+                .with_project_agent(agent)
+                .and_then(|project| self.project.save(project)),
         };
         self.refresh_roster();
         updated
@@ -132,8 +134,11 @@ impl State {
 
     /// The shared definition in the global file, then this project's MCP
     /// servers and skills in its extension, replacing a project copy it moves.
-    fn write_global(&mut self, agent: Agent) -> Result<(), String> {
+    fn write_global(&mut self, agent: Agent, select: bool) -> Result<(), String> {
         let id = agent.id.clone();
+        if !self.global.is_current()? || !self.project.is_current()? {
+            return Err("Profiles changed in another instance; reopen the form".into());
+        }
         let extension = Extension {
             skills: agent.skills.clone(),
             mcp: agent.mcp.clone(),
@@ -147,19 +152,33 @@ impl State {
         if !global.agents.contains_key(&id) && global.agents.len() >= MAX_AGENTS {
             return Err("Maximum of 64 global agents reached".into());
         }
-        global.agents.insert(id.clone(), shared);
-        self.global.save(global)?;
+        let new_id = global.agents.insert(id.clone(), shared).is_none();
         let mut project = self.project.value.clone();
-        project.agents.remove(&id);
+        let moving = project.agents.remove(&id).is_some();
+        if select {
+            global.selected = Some(id.clone());
+            project.selected = Some(id.clone());
+        }
         if extension == Extension::default() {
             project.extensions.remove(&id);
         } else {
-            project.extensions.insert(id, extension);
+            project.extensions.insert(id.clone(), extension);
         }
-        self.project.save(project)
+        if new_id {
+            Document::check_size(&global)?;
+            Document::check_size(&project)?;
+            self.claim_global_id(&id)?;
+        }
+        if moving {
+            self.global.save_pair(global, &mut self.project, project)
+        } else {
+            // Publish this project's tool restrictions before a new shared
+            // definition can become visible to it.
+            self.project.save_pair(project, &mut self.global, global)
+        }
     }
 
-    fn write_project(&mut self, agent: Agent) -> Result<(), String> {
+    fn with_project_agent(&self, agent: Agent) -> Result<Project, String> {
         let id = agent.id.clone();
         let mut project = self.project.value.clone();
         if !project.agents.contains_key(&id) && project.agents.len() >= MAX_AGENTS {
@@ -167,7 +186,7 @@ impl State {
         }
         project.extensions.remove(&id);
         project.agents.insert(id, agent);
-        self.project.save(project)
+        Ok(project)
     }
 
     /// Open agent `id` in this project, and remember a global one for new projects.
@@ -175,13 +194,13 @@ impl State {
         let scope = self.scope(id).ok_or("Unknown agent")?;
         let mut project = self.project.value.clone();
         project.selected = Some(id.into());
-        self.project.save(project)?;
         if scope == Scope::Global && self.global.value.selected.as_deref() != Some(id) {
             let mut global = self.global.value.clone();
             global.selected = Some(id.into());
-            self.global.save(global)?;
+            self.project.save_pair(project, &mut self.global, global)
+        } else {
+            self.project.save(project)
         }
-        Ok(())
     }
 
     /// Delete agent `id` where it is defined; a global one leaves every
@@ -203,16 +222,16 @@ impl State {
         if opened_with {
             project.selected = next.map(Into::into);
         }
-        self.project.save(project)?;
         if scope == Scope::Global {
             let mut global = self.global.value.clone();
             global.agents.remove(id);
             if global.selected.as_deref() == Some(id) {
                 global.selected = None;
             }
-            self.global.save(global)?;
+            self.global.save_pair(global, &mut self.project, project)
+        } else {
+            self.project.save(project)
         }
-        Ok(())
     }
 
     /// Refuse `id` as a new global agent when another project has its own
@@ -223,7 +242,7 @@ impl State {
 
     /// Before `id` becomes a new global agent: check it again under the lease,
     /// and forget the MCP servers and skills projects kept for an earlier global
-    /// agent of that ID, this one included before the global write, so a
+    /// agent of that ID. The paired write replaces this project’s own extension, so a
     /// failure after it resurrects none. The global file must be as this form
     /// saw it, or `id` may now be a live global agent whose choices are not stale.
     fn claim_global_id(&mut self, id: &str) -> Result<(), String> {
@@ -238,11 +257,6 @@ impl State {
                 value.extensions.remove(id);
                 other.save(value)?;
             }
-        }
-        if self.project.value.extensions.contains_key(id) {
-            let mut project = self.project.value.clone();
-            project.extensions.remove(id);
-            self.project.save(project)?;
         }
         Ok(())
     }
@@ -271,20 +285,29 @@ impl State {
 
     /// Reread both agent files before a form or a change.
     pub(super) fn reload_agents(&mut self) -> Result<(), String> {
-        let reloaded = self
-            .noting_changes(|state| state.project.reload().and_then(|()| state.global.reload()));
-        self.refresh_roster();
-        reloaded?;
-        if self.project.value.schema != PROJECT_SCHEMA || self.global.value.schema != PROJECT_SCHEMA
-        {
-            return Err("Unsupported profile file version".into());
+        let project: Document<Project> = Document::load(self.project.path().to_owned())?;
+        let global: Document<Project> = Document::load(self.global.path().to_owned())?;
+        for doc in [&project, &global] {
+            if doc.value.schema != PROJECT_SCHEMA {
+                return Err("Unsupported profile file version".into());
+            }
+            startup::validate_project(&doc.value)?;
         }
+        self.noting_changes(|state| {
+            state.project = project;
+            state.global = global;
+            Ok(())
+        })?;
+        self.refresh_roster();
         Ok(())
     }
-
-    /// Reread the connections before a form or a change.
     pub(super) fn reload_providers(&mut self) -> Result<(), String> {
-        self.noting_changes(|state| state.providers.reload())
+        let providers = Document::load(self.providers.path().to_owned())?;
+        startup::validate_providers(&providers.value)?;
+        self.noting_changes(|state| {
+            state.providers = providers;
+            Ok(())
+        })
     }
 
     /// What each assembled agent is assembled from, as the files read now:

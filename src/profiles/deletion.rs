@@ -146,6 +146,9 @@ impl Profiles {
         mut current: SessionConfig,
     ) -> Result<CommandResult, String> {
         state.scope(id).ok_or("Unknown agent")?;
+        if self.resources.tasks.agent_running(id) {
+            return Err("Wait for the delegated task to finish before deleting its agent".into());
+        }
         let remaining: Vec<String> = state
             .agents()
             .into_iter()
@@ -164,7 +167,10 @@ impl Profiles {
                 .map_err(|_| "Invalid agent ID")?;
             state.ensure_slot(kit, current.agent.as_str())?;
             attached = self.attach(kit, &current, terminal).await?;
-            match next.as_ref().and_then(|id| state.agent(id)) {
+            let unfitted = next
+                .as_ref()
+                .filter(|id| !state.tools.contains_key(*id) || state.outdated.contains(*id));
+            match unfitted.and_then(|id| state.agent(id)) {
                 Some(agent) => Some(match state.providers.value.profiles.get(&agent.provider) {
                     Some(provider) => self.assemble(&agent, provider).await,
                     None => Err("Configure the selected agent's provider with /agents".into()),
@@ -180,14 +186,20 @@ impl Profiles {
             .await?;
         state.disable(id);
         if selected {
-            state.disable(current.agent.as_str());
             state.setup_error = None;
             match replacement {
                 Some(Ok((agent, tools))) => {
                     self.installed(kit, state, current.agent.as_str(), agent, tools)
                         .await?;
                 }
-                Some(Err(error)) => state.setup_error = Some(error),
+                Some(Err(error)) => {
+                    let id = current.agent.as_str();
+                    if !self.resources.tasks.agent_running(id) {
+                        state.disable_configuration(id);
+                    }
+                    state.outdated.insert(id.to_owned());
+                    state.setup_error = Some(error);
+                }
                 None => {}
             }
             // The person confirmed the switch: the conversation designates
@@ -279,12 +291,16 @@ fn agent_deletion(
 impl State {
     /// Leaves agent `id` without a configuration: its turns are refused
     /// until it is assembled again, as it is shown.
-    pub(super) fn disable(&mut self, id: &str) {
+    pub(super) fn disable_configuration(&mut self, id: &str) {
         if let Some(slot) = self.slots.get(id) {
             slot.disable();
         }
         self.tools.remove(id);
         self.compositions.remove(id);
+    }
+
+    pub(super) fn disable(&mut self, id: &str) {
+        self.disable_configuration(id);
         // What the conversations keep for it is read again when it is shown.
         self.running.retain(|(_, agent), _| agent != id);
         self.unfitted.retain(|(_, agent), _| agent != id);

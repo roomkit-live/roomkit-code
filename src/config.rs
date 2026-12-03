@@ -189,7 +189,7 @@ impl FirstAgent {
                 .or_else(|| stated(file))
                 .unwrap_or_default()
         };
-        let mut base_url = given(&cli.base_url, file.base_url);
+        let mut base_url = given(&cli.base_url, file.base_url).trim().to_owned();
         if !base_url.is_empty() {
             check_base_url(&base_url)?;
             provider.check_endpoint(&base_url)?;

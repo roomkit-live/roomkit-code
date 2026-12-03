@@ -23,16 +23,19 @@ impl Cache {
         &self,
         model: &super::Variant,
         cancel: &CancellationToken,
-    ) -> Result<Vec<fs::File>, String> {
+    ) -> Result<Vec<crate::storage::FileLease>, String> {
         let mut locks = Vec::new();
         // Identical weights can be named in more than one variant. Every writer
         // reserves their digests once in the same order, including for cache hits.
         let hashes: BTreeSet<_> = model.files.iter().map(|a| &a.sha).collect();
         for hash in hashes {
-            let lock = self.blob_lock(&model.first.repo, hash)?;
             loop {
-                match fs2::FileExt::try_lock_exclusive(&lock) {
-                    Ok(()) => break,
+                match crate::storage::FileLease::exclusive(self.blob_lock(&model.first.repo, hash)?)
+                {
+                    Ok(lock) => {
+                        locks.push(lock);
+                        break;
+                    }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => tokio::select! {
                         () = cancel.cancelled() => return Err("Download cancelled".into()),
                         () = tokio::time::sleep(Duration::from_millis(200)) => {}
@@ -40,7 +43,6 @@ impl Cache {
                     Err(e) => return Err(io(e)),
                 }
             }
-            locks.push(lock);
         }
         Ok(locks)
     }

@@ -178,6 +178,17 @@ impl Profiles {
         action: Action<'_>,
         current: SessionConfig,
     ) -> Result<CommandResult, String> {
+        if self.resources.tasks.root_of(current.room.as_str()) != current.room.as_str()
+            && matches!(
+                action,
+                Action::SelectAgent(_)
+                    | Action::EditAgent(_)
+                    | Action::Delete { .. }
+                    | Action::ConfirmDelete { .. }
+            )
+        {
+            return Err("Return to the parent conversation before editing agents".into());
+        }
         if let Some(done) = self.unlocked(kit, terminal, action, &current).await {
             return done;
         }
@@ -424,9 +435,7 @@ impl Profiles {
         state.ensure_slot(kit, &profile.id)?;
         next.agent = ChannelId::new(&profile.id).map_err(|_| "Invalid agent ID")?;
         let attached = self.attach(kit, next, terminal).await?;
-        let written = state
-            .save_agent(profile, scope)
-            .and_then(|()| state.select_agent(next.agent.as_str()));
+        let written = state.save_agent(profile, scope);
         self.saved_or_detached(kit, next, attached, written).await?;
         self.installed(kit, state, next.agent.as_str(), runtime, tools)
             .await?;
@@ -489,12 +498,19 @@ impl Profiles {
             if state.providers.value.schema != 1 {
                 return Err("Unsupported profile file version".into());
             }
-            if !state.providers.value.profiles.contains_key(&provider_id) {
+            if let Some(existing) = state.providers.value.profiles.get(&provider_id) {
+                if !matches!(&existing.authentication, Authentication::ChatGpt { account } if account == id)
+                    || existing.kind != provider.kind
+                    || existing.base_url != provider.base_url
+                {
+                    return Err("This connection ID already belongs to another provider".into());
+                }
+            } else {
                 state.providers.value.check_room()?;
+                let mut providers = state.providers.value.clone();
+                providers.profiles.insert(provider_id.clone(), provider);
+                state.providers.save(providers)?;
             }
-            let mut providers = state.providers.value.clone();
-            providers.profiles.insert(provider_id.clone(), provider);
-            state.providers.save(providers)?;
         }
         self.accounts.close().await;
         Ok(choices(

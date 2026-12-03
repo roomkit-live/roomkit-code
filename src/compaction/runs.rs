@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Instant;
 
 use tokio::sync::watch;
@@ -51,11 +51,12 @@ pub(super) struct Runs {
     rooms: Mutex<HashMap<String, Room>>,
     /// One per room: a compaction holds it, a turn reading its history waits.
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    /// What compacts each agent's conversations, by agent ID.
-    compactors: Mutex<HashMap<String, Arc<dyn Compactor>>>,
+    /// The agent channel owns its memory. A strong reference here would keep
+    /// the memory and its compaction registry alive through each other.
+    compactors: Mutex<HashMap<String, Weak<dyn Compactor>>>,
     /// What compacts an agent's conversation where it runs with a
     /// configuration of its own, by room and agent.
-    fitted: Mutex<HashMap<(String, String), Arc<dyn Compactor>>>,
+    fitted: Mutex<HashMap<(String, String), Weak<dyn Compactor>>>,
     changes: Arc<watch::Sender<()>>,
 }
 
@@ -71,11 +72,16 @@ impl Runs {
     }
 
     pub fn register(&self, agent: &str, compactor: Arc<dyn Compactor>) {
-        crate::sync::lock(&self.compactors).insert(agent.into(), compactor);
+        crate::sync::lock(&self.compactors).insert(agent.into(), Arc::downgrade(&compactor));
     }
 
     pub fn register_in(&self, room: &str, agent: &str, compactor: Arc<dyn Compactor>) {
-        crate::sync::lock(&self.fitted).insert((room.into(), agent.into()), compactor);
+        crate::sync::lock(&self.fitted)
+            .insert((room.into(), agent.into()), Arc::downgrade(&compactor));
+    }
+
+    pub fn forget(&self, agent: &str) {
+        crate::sync::lock(&self.compactors).remove(agent);
     }
 
     pub fn forget_in(&self, room: &str, agent: &str) {
@@ -86,8 +92,12 @@ impl Runs {
     /// runs with there when it has one of its own, else the agent's.
     pub fn compactor(&self, room: &str, agent: &str) -> Option<Arc<dyn Compactor>> {
         let key = (room.to_owned(), agent.to_owned());
-        let fitted = crate::sync::lock(&self.fitted).get(&key).cloned();
-        fitted.or_else(|| crate::sync::lock(&self.compactors).get(agent).cloned())
+        if let Some(compactor) = crate::sync::lock(&self.fitted).get(&key) {
+            return compactor.upgrade();
+        }
+        crate::sync::lock(&self.compactors)
+            .get(agent)
+            .and_then(Weak::upgrade)
     }
 
     /// `room`'s lock, which a compaction holds while it runs.
@@ -96,6 +106,12 @@ impl Runs {
             .entry(room.into())
             .or_default()
             .clone()
+    }
+
+    pub(super) fn turning(&self, room: &str) -> bool {
+        crate::sync::lock(&self.rooms)
+            .get(room)
+            .is_some_and(|r| r.turns > 0)
     }
 
     /// Asks `agent`'s conversation in `room` to compact, decided under one

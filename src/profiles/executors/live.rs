@@ -1,7 +1,7 @@
 //! Stage the connection and agent tools before committing an interactive pool edit.
 use super::{PoolSettings, Profiles, State};
 use crate::{
-    agent::{CodeAgent, Inventory},
+    agent::{Inventory, PreparedAgent},
     remote::pool::{self, Coordinator, Scheduler},
 };
 use roomkit::RoomKit;
@@ -12,7 +12,7 @@ use tokio::sync::OwnedRwLockWriteGuard;
 pub(super) struct Change<'a> {
     coordinator: &'a Coordinator,
     next: Option<Arc<Scheduler>>,
-    agents: Vec<(String, CodeAgent, Inventory)>,
+    agents: Vec<(String, PreparedAgent, Inventory)>,
     // Keep new submissions out of the retired queue until it is closed.
     _permit: Option<OwnedRwLockWriteGuard<()>>,
 }
@@ -100,7 +100,7 @@ impl<'a> Change<'a> {
         connected: &Connected<'_>,
     ) -> Result<
         (
-            Vec<(String, CodeAgent, Inventory)>,
+            Vec<(String, PreparedAgent, Inventory)>,
             Option<OwnedRwLockWriteGuard<()>>,
         ),
         String,
@@ -173,7 +173,7 @@ async fn prepare_agents(
     profiles: &Profiles,
     state: &State,
     inventory: Option<pool::Inventory>,
-) -> Result<Vec<(String, CodeAgent, Inventory)>, String> {
+) -> Result<Vec<(String, PreparedAgent, Inventory)>, String> {
     let mut agents = Vec::new();
     for id in state.tools.keys() {
         let Some(profile) = state.agent(id) else {
@@ -209,8 +209,13 @@ pub(super) async fn save(
         .as_ref()
         .map(|c| c.next.is_some())
         .filter(|&next| next != state.remote_worker);
-    if let Some(enabled) = toggled {
-        set_declaration(kit, enabled)?;
+    if let Some(enabled) = toggled
+        && let Err(error) = set_declaration(kit, enabled)
+    {
+        if let Some(pool) = change.and_then(|change| change.next) {
+            let _ = pool.close().await;
+        }
+        return Err(error);
     }
     if let Err(error) = document.save(saved) {
         // The pool opened for this edit is not kept open for nothing.

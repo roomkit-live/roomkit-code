@@ -54,28 +54,30 @@ pub(super) async fn load(
 }
 
 fn validate(documents: &Documents) -> Result<(), String> {
-    let Documents {
-        providers,
-        project,
-        global,
-        ..
-    } = documents;
-    if providers.value.schema != 1 {
+    validate_providers(&documents.providers.value)?;
+    validate_project(&documents.project.value)?;
+    validate_project(&documents.global.value)
+}
+pub(super) fn validate_providers(providers: &Providers) -> Result<(), String> {
+    if providers.schema != 1 {
         return Err("Unsupported profile file version".into());
     }
-    if providers.value.profiles.len() > model::MAX_PROVIDERS
-        || project.value.agents.len() > catalog::MAX_AGENTS
-        || global.value.agents.len() > catalog::MAX_AGENTS
-    {
+    if providers.profiles.len() > model::MAX_PROVIDERS {
         return Err("Too many provider or agent profiles".into());
     }
-    for (id, provider) in &providers.value.profiles {
+    for (id, provider) in &providers.profiles {
         provider.validate()?;
         if id != &provider.id {
             return Err("Invalid provider identity".into());
         }
     }
-    for (id, agent) in project.value.agents.iter().chain(&global.value.agents) {
+    Ok(())
+}
+pub(super) fn validate_project(project: &Project) -> Result<(), String> {
+    if project.agents.len() > catalog::MAX_AGENTS {
+        return Err("Too many provider or agent profiles".into());
+    }
+    for (id, agent) in &project.agents {
         agent.validate()?;
         if id != &agent.id {
             return Err("Invalid agent identity".into());
@@ -106,6 +108,25 @@ fn add_first_agent(
 ) -> Result<(), String> {
     let digest = crate::digest::sha256_hex(settings.workspace.as_os_str().as_encoded_bytes());
     let id = format!("imported-{}", &digest[..12]);
+    let agent = Agent {
+        id: "code".into(),
+        label: "Code".into(),
+        provider: id.clone(),
+        model: settings.model.clone(),
+        reasoning_effort: settings.reasoning_effort.clone(),
+        vision: false,
+        skills: Vec::new(),
+        mcp: BTreeMap::new(),
+        context_window: settings.context_window,
+        max_output_tokens: settings.max_output_tokens,
+        thinking_budget: settings.thinking_budget,
+        instructions: String::new(),
+        tools: TOOLS.iter().map(|s| (*s).into()).collect(),
+    };
+    agent.validate()?;
+    let mut project = documents.project.value.clone();
+    project.selected = Some(agent.id.clone());
+    project.agents.insert(agent.id.clone(), agent);
     if !documents.providers.value.profiles.contains_key(&id) {
         let provider = Provider {
             subscription: None,
@@ -123,28 +144,12 @@ fn add_first_agent(
         documents.providers.value.check_room()?;
         let mut updated = documents.providers.value.clone();
         updated.profiles.insert(id.clone(), provider);
-        documents.providers.save(updated)?;
+        documents
+            .providers
+            .save_pair(updated, &mut documents.project, project)
+    } else {
+        documents.project.save(project)
     }
-    let agent = Agent {
-        id: "code".into(),
-        label: "Code".into(),
-        provider: id,
-        model: settings.model.clone(),
-        reasoning_effort: settings.reasoning_effort.clone(),
-        vision: false,
-        skills: Vec::new(),
-        mcp: BTreeMap::new(),
-        context_window: settings.context_window,
-        max_output_tokens: settings.max_output_tokens,
-        thinking_budget: settings.thinking_budget,
-        instructions: String::new(),
-        tools: TOOLS.iter().map(|s| (*s).into()).collect(),
-    };
-    agent.validate()?;
-    let mut updated = documents.project.value.clone();
-    updated.selected = Some(agent.id.clone());
-    updated.agents.insert(agent.id.clone(), agent);
-    documents.project.save(updated)
 }
 
 #[cfg(test)]

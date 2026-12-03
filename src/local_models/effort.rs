@@ -40,7 +40,7 @@ impl Local {
             };
             if !guard
                 .as_ref()
-                .is_some_and(|active| Arc::ptr_eq(active, &self.inner))
+                .is_some_and(|active| Arc::ptr_eq(&active.server, &self.inner))
             {
                 return Ok(EffortLevels::NotLoaded);
             }

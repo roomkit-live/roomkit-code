@@ -110,6 +110,24 @@ fn long_answer() -> String {
         .collect()
 }
 
+#[tokio::test]
+async fn closing_the_last_view_releases_the_engine_and_compactions() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.context_window = Some(64_000);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let kit = app.kit.downgrade();
+    let memory = Arc::downgrade(&app.profiles.resources.compactions);
+    app.close().await.unwrap();
+    drop(app);
+    until("release the engine and compactions", || {
+        kit.upgrade().is_none() && memory.upgrade().is_none()
+    })
+    .await;
+}
+
 /// The conversation compacts once its requests pass 80 % of the agent's
 /// window: its model summarizes the earlier turns, and the summary, with the
 /// project's rules, stands for them. It then stays as it is: the turn after

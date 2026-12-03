@@ -522,12 +522,16 @@ pub(super) fn delete(
     for extension in project.extensions.values_mut() {
         changed |= extension.mcp.remove(id).is_some();
     }
-    if changed {
-        state.project.save(project)?;
+    if !state.project.is_current()? || !state.mcp.is_current()? {
+        return Err("MCP settings changed; reopen the confirmation".into());
     }
     let mut config = state.mcp.value.clone();
     config.servers.remove(id);
-    state.mcp.save(config)?;
+    if changed {
+        state.mcp.save_pair(config, &mut state.project, project)?;
+    } else {
+        state.mcp.save(config)?;
+    }
     state.pending_mcp = None;
     Ok(CommandResult::Events(vec![Event::Notice {
         conversation: current.room.as_str().into(),

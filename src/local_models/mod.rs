@@ -48,7 +48,12 @@ pub(crate) fn validate_thinking_budget(
     Ok(())
 }
 
-type ActiveServer = Arc<tokio::sync::RwLock<Option<Arc<LlamaCpp>>>>;
+pub(crate) struct LoadedModel {
+    pub(crate) server: Arc<LlamaCpp>,
+    // A second instance cannot unlink weights that this llama-server has mapped.
+    _weights: Option<crate::storage::FileLease>,
+}
+type ActiveServer = Arc<tokio::sync::RwLock<Option<LoadedModel>>>;
 
 #[derive(Default)]
 pub(crate) struct LocalModels {
@@ -106,6 +111,12 @@ impl LocalModels {
         })
     }
 
+    pub(crate) async fn removal_guard(
+        &self,
+    ) -> tokio::sync::RwLockReadGuard<'_, Option<LoadedModel>> {
+        self.active.read().await
+    }
+
     pub fn cancel_preparation(&self) {
         self.stop.cancel();
         self.downloads.stop();
@@ -114,7 +125,7 @@ impl LocalModels {
     pub async fn close(&self) {
         self.downloads.join().await;
         if let Some(server) = self.active.write().await.take() {
-            server.close().await;
+            server.server.close().await;
         }
     }
 }

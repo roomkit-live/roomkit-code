@@ -27,6 +27,7 @@ pub(super) struct AgentSlot {
     turn_ends: Arc<crate::turn_ends::TurnEnds>,
     id: ChannelId,
     current: Arc<RwLock<Option<Arc<CodeAgent>>>>,
+    retired: Arc<RwLock<Vec<std::sync::Weak<CodeAgent>>>>,
     /// The conversations that keep a model or an effort of their own for
     /// the agent, by room: the configuration it runs with there, or why it
     /// could not be assembled.
@@ -55,6 +56,7 @@ impl AgentSlot {
             turn_ends: Arc::default(),
             id,
             current: Arc::new(RwLock::new(agent.map(Arc::new))),
+            retired: Arc::default(),
             fitted: Arc::default(),
             human_input: None,
         }
@@ -97,21 +99,25 @@ impl AgentSlot {
         }
     }
     pub fn replace(&self, agent: CodeAgent) {
-        *crate::sync::write(&self.current) = Some(Arc::new(agent));
+        self.retire(crate::sync::write(&self.current).replace(Arc::new(agent)));
     }
     pub fn disable(&self) {
-        *crate::sync::write(&self.current) = None;
-        crate::sync::write(&self.fitted).clear();
+        self.retire(crate::sync::write(&self.current).take());
+        for (_, prior) in crate::sync::write(&self.fitted).drain() {
+            self.retire(prior.ok());
+        }
     }
     /// Makes the agent's turns in conversation `room` run with `agent`, the
     /// configuration the conversation keeps for it, or refuse to start for
     /// the reason given.
     pub fn fit(&self, room: &str, agent: Result<CodeAgent, String>) {
-        crate::sync::write(&self.fitted).insert(room.into(), agent.map(Arc::new));
+        let old = crate::sync::write(&self.fitted).insert(room.into(), agent.map(Arc::new));
+        self.retire(old.and_then(Result::ok));
     }
     /// Makes the agent's turns in `room` run with its own configuration.
     pub fn unfit(&self, room: &str) {
-        crate::sync::write(&self.fitted).remove(room);
+        let old = crate::sync::write(&self.fitted).remove(room);
+        self.retire(old.and_then(Result::ok));
     }
     /// The configuration a turn in `room` runs with: the conversation's
     /// when it keeps one, else the agent's own. A conversation whose own
@@ -125,6 +131,14 @@ impl AgentSlot {
         own.ok_or_else(|| "Configure a provider and agent first".to_owned())
     }
     /// Every configuration the slot holds.
+    fn retire(&self, previous: Option<Arc<CodeAgent>>) {
+        let mut retired = crate::sync::write(&self.retired);
+        retired.retain(|agent| agent.strong_count() > 0);
+        if let Some(agent) = previous {
+            retired.push(Arc::downgrade(&agent));
+        }
+    }
+
     fn configurations(&self) -> Vec<Arc<CodeAgent>> {
         if let Some(remote) = &self.remote {
             return remote.runtimes();
@@ -132,7 +146,13 @@ impl AgentSlot {
         let own = crate::sync::read(&self.current).clone();
         let fitted = crate::sync::read(&self.fitted);
         let fitted = fitted.values().filter_map(|agent| agent.clone().ok());
-        own.into_iter().chain(fitted).collect()
+        let mut agents: Vec<_> = own.into_iter().chain(fitted).collect();
+        agents.extend(
+            crate::sync::read(&self.retired)
+                .iter()
+                .filter_map(std::sync::Weak::upgrade),
+        );
+        agents
     }
     /// What a turn reads as it starts: its mode's instruction, what a
     /// delegated task's worker must know, the agents it can hand a task to,

@@ -86,11 +86,11 @@ impl State {
         &mut self,
         kit: &RoomKit<SqliteStore>,
         id: &ChannelId,
-        agent: Option<CodeAgent>,
+        agent: Option<PreparedAgent>,
     ) -> Result<(), String> {
         let slot = AgentSlot::new(
             id.clone(),
-            agent,
+            None,
             self.policy.clone(),
             self.instructions.clone(),
             self.files.clone(),
@@ -106,6 +106,9 @@ impl State {
         if let Some(handler) = &self.delegation {
             crate::delegation::serve(kit, handler, id)
                 .map_err(|_| "Could not serve the agent its delegation tools")?;
+        }
+        if let Some(agent) = agent {
+            self.slots[id.as_str()].replace(agent.install());
         }
         Ok(())
     }
@@ -126,7 +129,7 @@ impl State {
         &mut self,
         kit: &RoomKit<SqliteStore>,
         id: &str,
-        agent: CodeAgent,
+        agent: PreparedAgent,
         inventory: Inventory,
     ) -> Result<(), String> {
         self.put(kit, id, agent, inventory)?;
@@ -139,11 +142,11 @@ impl State {
         &mut self,
         kit: &RoomKit<SqliteStore>,
         id: &str,
-        agent: CodeAgent,
+        agent: PreparedAgent,
         inventory: Inventory,
     ) -> Result<(), String> {
         if let Some(slot) = self.slots.get(id) {
-            slot.replace(agent);
+            slot.replace(agent.install());
         } else {
             let channel = ChannelId::new(id).map_err(|_| "Invalid agent ID")?;
             self.register(kit, &channel, Some(agent))?;

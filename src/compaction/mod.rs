@@ -149,6 +149,34 @@ impl Compactions {
             .unwrap_or_default()
     }
 
+    pub(crate) fn configure(
+        &self,
+        room: Option<&str>,
+        agent: &str,
+        memory: Option<Arc<dyn Compactor>>,
+    ) {
+        match room {
+            Some(room) => {
+                let bounded = memory.is_some();
+                if let Some(memory) = memory {
+                    self.register_in(room, agent, memory);
+                } else {
+                    self.runs.forget_in(room, agent);
+                }
+                self.set_bounded_in(room, agent, bounded);
+            }
+            None => {
+                let bounded = memory.is_some();
+                if let Some(memory) = memory {
+                    self.register(agent, memory);
+                } else {
+                    self.runs.forget(agent);
+                }
+                self.set_bounded(agent, bounded);
+            }
+        }
+    }
+
     /// What compacts `agent`'s conversations outside its turns.
     pub fn register(&self, agent: &str, compactor: Arc<dyn Compactor>) {
         self.runs.register(agent, compactor);
@@ -367,6 +395,10 @@ impl Compactions {
     }
 
     /// A turn was admitted in `room`.
+    pub(crate) fn turning(&self, room: &str) -> bool {
+        self.runs.turning(room)
+    }
+
     pub fn turn_admitted(&self, room: &str) {
         self.runs.admitted(room);
     }

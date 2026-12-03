@@ -103,7 +103,7 @@ impl Profiles {
                 return Err(format!("Duplicate worker profile {id}"));
             }
             let (agent, info) = self.build_worker_profile(&state, id).await?;
-            agents.insert(id.clone(), Arc::new(agent));
+            agents.insert(id.clone(), agent);
             offered.push(info);
         }
         let slot = AgentSlot::new(
@@ -119,7 +119,10 @@ impl Profiles {
             slot.on_remote_executor(WorkerAgents {
                 pooled: self.executor_inventory.is_some(),
                 default: ids[0].clone(),
-                agents,
+                agents: agents
+                    .into_iter()
+                    .map(|(id, agent)| (id, Arc::new(agent.install())))
+                    .collect(),
             }),
             offered,
         ))
@@ -128,7 +131,7 @@ impl Profiles {
         &self,
         state: &State,
         id: &str,
-    ) -> Result<(CodeAgent, WorkerProfile), String> {
+    ) -> Result<(PreparedAgent, WorkerProfile), String> {
         let mut profile = state
             .agent(id)
             .ok_or_else(|| format!("Unknown worker profile {id}"))?;

@@ -42,19 +42,33 @@ impl Cache {
         let repo = self.checked_repository(&file.repo)?;
         let snapshots = repo.join("snapshots");
         let snapshot = snapshots.join(&file.revision);
+        let first = snapshot.join(&file.name);
+        let entries = crate::storage::directory::open(first.parent().ok_or("Invalid GGUF path")?)
+            .map_err(io)?;
         let paths = selected_paths(&snapshot, &file.name)?;
         // Resolve the complete plan before unlinking anything. Only paths in this
         // repository's blobs directory, with a Hub digest name, can be reclaimed.
         let mut blobs = linked_blobs(&paths, &repo.join("blobs"))?;
         let _locks = self.reserve_for_removal(&file.repo, &blobs)?;
-        if !blobs.is_empty() {
+        // A loaded model holds a shared lease on its first GGUF, including
+        // ordinary files in snapshots and aliases to the same blob.
+        let first = fs::File::open(first).map_err(io)?;
+        let _weights = crate::storage::FileLease::exclusive(first)
+            .map_err(|_| "This model is loaded by a local inference server".to_owned())?;
+        let weights = if blobs.is_empty() {
+            None
+        } else {
+            let dir = crate::storage::directory::open(&repo.join("blobs")).map_err(io)?;
             keep_referenced(&snapshots, &paths, &mut blobs)?;
+            Some(dir)
+        };
+        for path in &paths {
+            remove_if_present(&entries, path)?;
         }
-        for path in paths.iter().rev() {
-            fs::remove_file(path).map_err(io)?;
-        }
-        for blob in blobs {
-            fs::remove_file(blob).map_err(io)?;
+        if let Some(weights) = weights {
+            for blob in blobs {
+                remove_if_present(&weights, &blob)?;
+            }
         }
         Ok(())
     }
@@ -68,7 +82,7 @@ impl Cache {
         &self,
         repo: &str,
         blobs: &BTreeSet<PathBuf>,
-    ) -> Result<Vec<fs::File>, String> {
+    ) -> Result<Vec<crate::storage::FileLease>, String> {
         // Also respect a writer using the standard Hub lock outside Code.
         let mut locks = Vec::new();
         for path in blobs {
@@ -77,7 +91,7 @@ impl Cache {
                 .and_then(|s| s.to_str())
                 .ok_or("Invalid blob name")?;
             let lock = self.blob_lock(repo, hash)?;
-            fs2::FileExt::try_lock_exclusive(&lock).map_err(
+            let lock = crate::storage::FileLease::exclusive(lock).map_err(
                 |_| "A Hub client is using this model. Try again after its transfer finishes.",
             )?;
             locks.push(lock);
@@ -202,6 +216,10 @@ mod tests {
         assert!(cache.remove(&file).unwrap_err().contains("Hub client"));
         assert!(snapshot.is_file() && blob.is_file());
         drop(lock);
+        let loaded = crate::storage::FileLease::shared(fs::File::open(&blob).unwrap()).unwrap();
+        assert!(cache.remove(&file).unwrap_err().contains("loaded"));
+        assert!(snapshot.is_file() && blob.is_file());
+        drop(loaded);
         cache.remove(&file).unwrap();
         assert!(!snapshot.exists() && !blob.exists());
     }

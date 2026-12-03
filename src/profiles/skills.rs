@@ -526,13 +526,13 @@ impl Profiles {
         agent: &model::Agent,
     ) -> Result<CommandResult, String> {
         let next = Catalogue::load(self.workspace.clone(), self.state_dir.clone()).await?;
-        let previous = std::mem::replace(&mut *self.skill_catalogue.write().await, next);
         let provider = state
             .providers
             .value
             .profiles
             .get(&agent.provider)
             .ok_or("Unknown provider")?;
+        let previous = std::mem::replace(&mut *self.skill_catalogue.write().await, next);
         let (runtime, tools) = match self.assemble(agent, provider).await {
             Ok(value) => value,
             Err(error) => {
@@ -540,8 +540,10 @@ impl Profiles {
                 return Err(error);
             }
         };
-        self.installed(kit, state, &agent.id, runtime, tools)
-            .await?;
+        if let Err(error) = self.installed(kit, state, &agent.id, runtime, tools).await {
+            *self.skill_catalogue.write().await = previous;
+            return Err(error);
+        }
         // The other agents hold the skills as they were read before.
         self.reinstall_others(kit, state, &agent.id, |other| !other.skills.is_empty())
             .await;

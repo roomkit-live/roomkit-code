@@ -34,7 +34,7 @@ use tokio::sync::Mutex;
 
 use crate::storage::document::Document;
 use crate::{
-    agent::{CodeAgent, Inventory},
+    agent::{CodeAgent, Inventory, PreparedAgent},
     config::Settings,
     storage::Storage,
 };

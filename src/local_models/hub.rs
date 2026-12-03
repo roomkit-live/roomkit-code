@@ -63,7 +63,13 @@ pub(crate) fn shard(name: &str) -> Option<(&str, u32, u32)> {
     let stem = name.strip_suffix(".gguf")?;
     let (prefix, count) = stem.rsplit_once("-of-")?;
     let (base, index) = prefix.rsplit_once('-')?;
-    if index.len() != 5 || count.len() != 5 {
+    if index.len() != 5
+        || count.len() != 5
+        || !index
+            .bytes()
+            .chain(count.bytes())
+            .all(|c| c.is_ascii_digit())
+    {
         return None;
     }
     Some((base, index.parse().ok()?, count.parse().ok()?))

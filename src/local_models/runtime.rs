@@ -173,11 +173,19 @@ fn build_shell() -> tokio::process::Command {
     cmd
 }
 
+struct BuildDirectory(Option<tempfile::TempDir>);
+impl Drop for BuildDirectory {
+    fn drop(&mut self) {
+        crate::sync::blocking(|| drop(self.0.take()));
+    }
+}
 async fn build(root: &Path, path: &Path, script: &str) -> Result<(), String> {
     let stage = tempfile::Builder::new()
         .prefix(".build-")
         .tempdir_in(root)
         .map_err(|e| e.to_string())?;
+    let cwd = stage.path().to_owned();
+    let _cleanup = BuildDirectory(Some(stage));
     let log = tempfile::Builder::new()
         .prefix("build-")
         .suffix(".log")
@@ -185,7 +193,7 @@ async fn build(root: &Path, path: &Path, script: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let output = log.reopen().map_err(|e| e.to_string())?;
     let mut child = build_shell()
-        .current_dir(stage.path())
+        .current_dir(cwd)
         .args(["-c", script, "install-ovh"])
         .arg(path)
         .arg(REVISION)
@@ -202,7 +210,9 @@ async fn build(root: &Path, path: &Path, script: &str) -> Result<(), String> {
             .and_then(|id| i32::try_from(id).ok())
             .and_then(rustix::process::Pid::from_raw),
     );
-    let status = child.wait().await.map_err(|e| e.to_string())?;
+    let status = child.wait().await;
+    group.0 = None;
+    let status = status.map_err(|e| e.to_string())?;
     if !status.success() {
         let (_, log_path) = log.keep().map_err(|e| e.to_string())?;
         return Err(format!(
@@ -210,7 +220,6 @@ async fn build(root: &Path, path: &Path, script: &str) -> Result<(), String> {
             log_path.display()
         ));
     }
-    group.0 = None;
     Ok(())
 }
 

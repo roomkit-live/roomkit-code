@@ -40,7 +40,12 @@ impl Downloads {
         if self.stop.is_cancelled() {
             return Err("Model downloads are shutting down".into());
         }
-        if state.active.contains_key(&id) {
+        if let Some(active) = state.active.get(&id) {
+            if active.cancel.is_cancelled() {
+                return Err(
+                    "The previous transfer is still stopping. Retry once it finishes.".into(),
+                );
+            }
             return Ok(());
         }
         let hub = Hub::public()?;

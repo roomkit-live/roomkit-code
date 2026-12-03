@@ -41,28 +41,69 @@ impl Local {
     // releasing the previous child's weights and admitting the first request to the next.
     pub(super) async fn acquire(
         &self,
-    ) -> Result<tokio::sync::OwnedRwLockReadGuard<Option<Arc<LlamaCpp>>>, ProviderError> {
-        self.ready().await?;
-        let read = self.active.clone().read_owned().await;
-        if read.as_ref().is_some_and(|s| Arc::ptr_eq(s, &self.inner)) {
-            return Ok(read);
-        }
-        drop(read);
-        let mut active = self.active.clone().write_owned().await;
-        if self.stop.is_cancelled() {
-            return Err(ProviderError::new(
+    ) -> Result<tokio::sync::OwnedRwLockReadGuard<Option<super::LoadedModel>>, ProviderError> {
+        let shutdown = || {
+            ProviderError::new(
                 "Local inference is shutting down",
                 ProviderErrorOptions {
                     provider: "llamacpp".into(),
                     ..Default::default()
                 },
-            ));
+            )
+        };
+        if self.stop.is_cancelled() {
+            return Err(shutdown());
         }
-        if !active.as_ref().is_some_and(|s| Arc::ptr_eq(s, &self.inner)) {
-            if let Some(previous) = active.as_ref() {
-                previous.close().await;
+        self.ready().await?;
+        let read = self.active.clone().read_owned().await;
+        if self.stop.is_cancelled() {
+            return Err(shutdown());
+        }
+        if read
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(&s.server, &self.inner))
+        {
+            return Ok(read);
+        }
+        drop(read);
+        let mut active = self.active.clone().write_owned().await;
+        if self.stop.is_cancelled() {
+            return Err(shutdown());
+        }
+        if !active
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(&s.server, &self.inner))
+        {
+            let model = self.inner.model_name();
+            let weights = if model.ends_with(".gguf") {
+                Some(
+                    std::fs::File::open(model)
+                        .and_then(crate::storage::FileLease::shared)
+                        .map_err(|e| {
+                            ProviderError::new(
+                                format!("Cannot reserve local GGUF weights: {e}"),
+                                ProviderErrorOptions {
+                                    provider: "llamacpp".into(),
+                                    ..Default::default()
+                                },
+                            )
+                        })?,
+                )
+            } else {
+                None
+            };
+            if let Some(previous) = active.take() {
+                previous.server.close().await;
             }
-            *active = Some(self.inner.clone());
+            tokio::select! {
+                biased;
+                () = self.stop.cancelled() => return Err(shutdown()),
+                result = self.inner.start() => result?,
+            }
+            *active = Some(super::LoadedModel {
+                server: self.inner.clone(),
+                _weights: weights,
+            });
         }
         Ok(active.downgrade())
     }

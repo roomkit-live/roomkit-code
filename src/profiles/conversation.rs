@@ -33,9 +33,19 @@ impl State {
     }
 
     pub(super) fn budget_override(&self, room: &str, id: &str) -> Option<u32> {
-        self.running
-            .get(&(room.to_owned(), id.to_owned()))
-            .and_then(|kept| kept.thinking_budget)
+        let budget = self
+            .running
+            .get(&(room.to_owned(), id.to_owned()))?
+            .thinking_budget?;
+        let agent = self.agent(id)?;
+        let provider = self.providers.value.profiles.get(&agent.provider)?;
+        crate::local_models::validate_thinking_budget(
+            provider.kind,
+            Some(budget),
+            agent.max_output_tokens,
+        )
+        .ok()
+        .map(|()| budget)
     }
 
     fn apply_running(&self, agent: &mut Agent, running: &Running) {
@@ -173,7 +183,7 @@ impl Profiles {
             None => Err("Configure the agent's provider with /agents".into()),
         };
         match assembled {
-            Ok((runtime, _)) => slot.fit(room, Ok(runtime)),
+            Ok((runtime, _)) => slot.fit(room, Ok(runtime.install())),
             Err(error) => {
                 compactions.forget_in(room, id);
                 let reason = format!(
@@ -195,9 +205,13 @@ impl Profiles {
         kit: &RoomKit<SqliteStore>,
         state: &mut State,
         id: &str,
-        runtime: CodeAgent,
+        runtime: PreparedAgent,
         inventory: Inventory,
     ) -> Result<(), String> {
+        if self.resources.tasks.agent_running(id) {
+            state.outdated.insert(id.to_owned());
+            return Ok(());
+        }
         state.install(kit, id, runtime, inventory)?;
         self.refit(state, id).await;
         Ok(())
@@ -239,8 +253,13 @@ impl Profiles {
             let Some(agent) = state.agent(&id).filter(|agent| affected(agent)) else {
                 continue;
             };
+            if self.resources.tasks.agent_running(&id) {
+                state.outdated.insert(id);
+                continue;
+            }
             if self.reassembled(kit, state, &agent).await.is_err() {
-                state.disable(&id);
+                state.disable_configuration(&id);
+                state.outdated.insert(id.clone());
                 let fields = serde_json::json!({"agent": id});
                 self.diagnostics
                     .record("agent_reinstall_failed", fields, None);

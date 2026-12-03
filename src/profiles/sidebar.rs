@@ -103,6 +103,8 @@ impl Profiles {
         }
         let mcp = mcp::sidebar(&state, current, &self.mcp_runtime).await;
         let configured = !state.mcp.value.servers.is_empty();
+        let breakdown = context(composition, instructions);
+        drop(state);
         (
             SidebarSpec::new(
                 "Session",
@@ -115,7 +117,7 @@ impl Profiles {
                             entries: agent_entries,
                         },
                     ),
-                    SidebarSection::new("Context", context(composition, instructions)),
+                    SidebarSection::new("Context", breakdown),
                     self.plans.sidebar(current).await,
                     self.resources.files.sidebar(current.room.as_str()).await,
                     mcp,

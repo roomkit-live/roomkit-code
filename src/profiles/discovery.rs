@@ -153,7 +153,10 @@ fn accepted(models: Vec<(String, Option<u64>)>) -> Result<Vec<(String, Option<u6
         .filter(|(id, _)| !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control))
         .take(500)
         .collect();
-    models.sort();
+    for (_, limit) in &mut models {
+        *limit = limit.filter(|n| *n > 0);
+    }
+    models.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
     models.dedup_by(|a, b| a.0 == b.0);
     if models.is_empty() {
         return Err(

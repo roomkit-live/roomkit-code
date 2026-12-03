@@ -27,6 +27,11 @@ pub(crate) struct Storage {
 pub(crate) struct FileLease(File);
 
 impl FileLease {
+    pub fn shared(file: File) -> io::Result<Self> {
+        FileExt::try_lock_shared(&file)?;
+        Ok(Self(file))
+    }
+
     pub fn exclusive(file: File) -> std::io::Result<Self> {
         FileExt::try_lock_exclusive(&file)?;
         Ok(Self(file))

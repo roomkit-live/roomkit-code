@@ -5,11 +5,21 @@ use roomkit_mcp::{AsToolHandlerOptions, McpError, McpToolProvider};
 use std::collections::BTreeSet;
 use tokio_util::sync::CancellationToken;
 
+#[derive(Clone)]
 pub(super) struct Connection {
     pub server: Option<McpToolProvider>,
     pub status: String,
+    consumers: tokio::sync::watch::Sender<()>,
 }
 impl Connection {
+    fn new(server: Option<McpToolProvider>, status: String) -> Self {
+        Self {
+            server,
+            status,
+            consumers: tokio::sync::watch::Sender::new(()),
+        }
+    }
+
     pub fn status(&self) -> &str {
         match &self.server {
             Some(server) if server.connected() => "Connected",
@@ -25,6 +35,7 @@ pub(crate) struct Runtime {
     pub(super) connections: Mutex<BTreeMap<String, Connection>>,
     pub(super) operation: Mutex<()>,
     pub(super) stop: CancellationToken,
+    retiring: tokio_util::task::TaskTracker,
 }
 impl Runtime {
     pub(crate) fn with_memory(server: Option<&str>) -> Self {
@@ -48,26 +59,44 @@ impl Runtime {
             .filter(McpToolProvider::connected)
     }
 
+    fn retire(
+        &self,
+        previous: Connection,
+    ) -> Option<(tokio::sync::watch::Sender<()>, tokio::task::JoinHandle<()>)> {
+        let server = previous.server?;
+        let consumers = previous.consumers.clone();
+        let stop = self.stop.clone();
+        let closed = self.retiring.spawn(async move {
+            tokio::select! {
+                () = stop.cancelled() => {},
+                () = previous.consumers.closed() => {},
+            }
+            server.close().await;
+        });
+        Some((consumers, closed))
+    }
+
     pub async fn close(&self) {
         self.stop.cancel();
         let _operation = self.operation.lock().await;
         let connections = std::mem::take(&mut *self.connections.lock().await);
+        self.retiring.close();
         for entry in connections.into_values() {
             if let Some(server) = entry.server {
                 server.close().await;
             }
         }
+        self.retiring.wait().await;
     }
 
     pub async fn selected(&self, profile: &model::Agent) -> Result<Vec<McpTools>, String> {
         let connections = self.connections.lock().await;
         let mut selected = Vec::new();
         for (id, names) in &profile.mcp {
-            let Some(server) = connections
-                .get(id)
-                .and_then(|entry| entry.server.as_ref())
-                .filter(|s| s.connected())
-            else {
+            let Some(entry) = connections.get(id) else {
+                continue;
+            };
+            let Some(server) = entry.server.as_ref().filter(|s| s.connected()) else {
                 continue;
             };
             // A reconnected server may remove tools. Never silently select new ones.
@@ -96,7 +125,7 @@ impl Runtime {
                 label: id.clone(),
                 instructions: server.instructions().ok().flatten(),
                 tools,
-                handler: only(served, handler),
+                handler: only(served, handler, entry.consumers.subscribe()),
             });
         }
         Ok(selected)
@@ -123,10 +152,19 @@ fn alias(id: &str, tool: &str) -> String {
 /// `handler`, serving only the calls of `served`: another server's alias,
 /// a tool of this server the agent did not select, or a bare name a
 /// built-in tool also bears, goes to the next handler.
-fn only(served: BTreeSet<String>, handler: ToolHandler) -> ToolHandler {
+fn only(
+    served: BTreeSet<String>,
+    handler: ToolHandler,
+    consumer: tokio::sync::watch::Receiver<()>,
+) -> ToolHandler {
     ToolHandler::new(move |name, arguments| -> ToolFuture {
         if served.contains(&name) {
-            return handler.call(name, arguments);
+            let active = consumer.clone();
+            let call = handler.call(name, arguments);
+            return Box::pin(async move {
+                let _active = active;
+                call.await
+            });
         }
         Box::pin(async move {
             Err(ToolError::unserved(format!(
@@ -186,10 +224,7 @@ struct Attempt {
 impl Attempt {
     fn disconnected() -> Self {
         Self {
-            connection: Connection {
-                server: None,
-                status: "Disconnected".into(),
-            },
+            connection: Connection::new(None, "Disconnected".into()),
             connected: false,
             status: "Disconnected".into(),
             error: None,
@@ -208,21 +243,13 @@ impl Attempt {
     ) -> Self {
         use roomkit_tui::protocol::RunOutcome;
         match connector.connect_until(stopped).await {
-            Ok(()) => {
-                if let Some(old) = previous.and_then(|c| c.server) {
-                    old.close().await;
-                }
-                Self {
-                    connection: Connection {
-                        server: Some(connector),
-                        status: "Connected".into(),
-                    },
-                    connected: true,
-                    status: "Connected".into(),
-                    error: None,
-                    outcome: RunOutcome::Completed,
-                }
-            }
+            Ok(()) => Self {
+                connection: Connection::new(Some(connector), "Connected".into()),
+                connected: true,
+                status: "Connected".into(),
+                error: None,
+                outcome: RunOutcome::Completed,
+            },
             Err(cause) => {
                 let message = failure(&cause).to_string();
                 let kept = previous.filter(|c| c.server.is_some());
@@ -238,10 +265,7 @@ impl Attempt {
                     message.clone()
                 };
                 Self {
-                    connection: kept.unwrap_or(Connection {
-                        server: None,
-                        status: message.clone(),
-                    }),
+                    connection: kept.unwrap_or_else(|| Connection::new(None, message.clone())),
                     connected: false,
                     status,
                     error: (!cancelled)
@@ -283,13 +307,21 @@ impl Profiles {
                 if runtime.stop.is_cancelled() {
                     return Ok(RunOutcome::Interrupted);
                 }
-                let mut previous = runtime.connections.lock().await.remove(&id);
-                let kept = replace_once_connected
-                    && connector.is_some()
-                    && previous
-                        .as_ref()
-                        .and_then(|c| c.server.as_ref())
-                        .is_some_and(|server| server.connected());
+                let (mut previous, kept) = {
+                    let mut connections = runtime.connections.lock().await;
+                    let kept = replace_once_connected
+                        && connector.is_some()
+                        && connections
+                            .get(&id)
+                            .and_then(|c| c.server.as_ref())
+                            .is_some_and(McpToolProvider::connected);
+                    let previous = if kept {
+                        connections.get(&id).cloned()
+                    } else {
+                        connections.remove(&id)
+                    };
+                    (previous, kept)
+                };
                 if !kept && let Some(old) = previous.take().and_then(|c| c.server) {
                     old.close().await;
                 }
@@ -317,16 +349,29 @@ impl Profiles {
                     serde_json::json!({"server":id,"status":status}),
                     None,
                 );
-                runtime
+                let replaced = runtime
                     .connections
                     .lock()
                     .await
                     .insert(id.clone(), connection);
-                if !runtime.stop.is_cancelled()
-                    && let Some(note) = profiles
+                let retiring = replaced
+                    .filter(|_| kept && connected)
+                    .and_then(|old| runtime.retire(old));
+                let refreshed = if runtime.stop.is_cancelled() || (kept && !connected) {
+                    Ok(None)
+                } else {
+                    profiles
                         .refresh_mcp(&kit, &current, &id, activate && connected)
-                        .await?
+                        .await
+                };
+                // Complete an idle HTTP session's DELETE before acknowledging
+                // the reconnect; a delegated turn can hold it until it exits.
+                if let Some((consumers, closed)) = retiring
+                    && consumers.receiver_count() == 0
                 {
+                    let _ = closed.await;
+                }
+                if let Some(note) = refreshed? {
                     // Only exceptional setup results need a transcript note; the
                     // normal path finishes with the existing execution status.
                     context.publish(Item::Message(Message::new(
@@ -356,15 +401,43 @@ impl Profiles {
         activate: bool,
     ) -> Result<Option<String>, String> {
         let mut state = self.state.lock().await;
-        let _lease = store::edit_lease(&self.state_dir)?;
-        state.reload_agents()?;
         let shown = current.agent.as_str();
+        let affected: Vec<_> = state
+            .agents()
+            .into_iter()
+            .filter(|(agent, _)| agent.id == shown || agent.mcp.contains_key(id))
+            .map(|(agent, _)| agent.id)
+            .collect();
+        let reload = store::edit_lease(&self.state_dir).and_then(|lease| {
+            state.reload_agents()?;
+            state.reload_providers()?;
+            Ok(lease)
+        });
+        let _lease = match reload {
+            Ok(lease) => lease,
+            Err(error) => {
+                for agent in affected {
+                    self.invalidate_mcp(&mut state, &agent);
+                }
+                return Err(error);
+            }
+        };
         let refreshed = self
             .refresh_shown(kit, &mut state, shown, id, activate)
             .await;
+        if refreshed.is_err() {
+            self.invalidate_mcp(&mut state, shown);
+        }
         self.reinstall_others(kit, &mut state, shown, |other| other.mcp.contains_key(id))
             .await;
         refreshed
+    }
+
+    fn invalidate_mcp(&self, state: &mut State, id: &str) {
+        if !self.resources.tasks.agent_running(id) {
+            state.disable_configuration(id);
+        }
+        state.outdated.insert(id.to_owned());
     }
 
     /// Assembles the agent `shown` again on the server `id`, with the note
@@ -388,7 +461,6 @@ impl Profiles {
         };
         let changed = selects && profile.mcp.contains_key(id);
         profile.validate()?;
-        state.reload_providers()?;
         let provider = state
             .providers
             .value

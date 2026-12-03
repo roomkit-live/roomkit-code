@@ -166,6 +166,7 @@ const SHELL_JOB_ENDS: &str = " A job a command leaves running in the background 
 const PROCESS_ENDS: &str = " When a process ends, the application tells you in a message: you need not poll it to learn that.";
 
 pub(super) struct ToolOptions {
+    pub ceiling: Option<u64>,
     pub intent_required: bool,
     pub compact: bool,
     pub engine: Vec<AiTool>,
@@ -186,10 +187,11 @@ pub(super) fn preamble(
 ) -> Preamble {
     let ToolOptions {
         intent_required,
+        ceiling,
         compact,
         engine,
     } = options;
-    let deferred_mcp = hides_mcp(mcp, intent_required, profile.context_window);
+    let deferred_mcp = hides_mcp(mcp, intent_required, ceiling);
     let mut tools = native.clone();
     tools.extend(skills.tool_definitions());
     for server in mcp {
