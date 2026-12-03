@@ -1,7 +1,7 @@
 //! Resolve a citation again before revealing the conversation around it.
 use super::*;
 use roomkit::EventFilter;
-use roomkit::store::{GetConversationOptions, ListEventsOptions};
+use roomkit::store::ListEventsOptions;
 
 const NEIGHBORS: usize = 2;
 const PAGE: u64 = 32;
@@ -67,16 +67,21 @@ impl History {
         before: bool,
     ) -> Result<Vec<Message>, ToolError> {
         let mut found = Vec::new();
-        loop {
+        for _ in 0..16 {
             let page = if before {
                 self.before(&context.room.id, cursor, PAGE).await?
             } else {
                 self.store
-                    .get_conversation(
+                    .list_events(
                         &context.room.id,
-                        GetConversationOptions {
+                        ListEventsOptions {
                             after_index: Some(cursor),
                             limit: PAGE,
+                            event_filter: Some(EventFilter {
+                                event_types: Some(vec![EventType::Message]),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
                         },
                     )
                     .await

@@ -76,7 +76,7 @@ impl Plans {
             closed: Arc::default(),
         }
     }
-    fn path(&self, room: &str, agent: &str) -> std::io::Result<PathBuf> {
+    pub(super) fn path(&self, room: &str, agent: &str) -> std::io::Result<PathBuf> {
         let key = serde_json::to_vec(&(room, agent))?;
         Ok(self
             .root

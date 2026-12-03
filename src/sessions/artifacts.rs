@@ -4,21 +4,29 @@ use roomkit::model::RoomId;
 
 /// The caller holds the room's lease and compaction reservation through
 /// the matching SQLite deletion or creation.
-pub(crate) fn erase(
+pub(crate) async fn erase(
     profiles: &Profiles,
     room: &RoomId,
     compaction: &Removal<'_>,
 ) -> Result<(), &'static str> {
+    let agents = profiles.plan_agents().await;
     crate::sync::blocking(|| {
         profiles
             .images
             .erase(room)
             .map_err(|_| "Could not remove the conversation's attachments")?;
-        profiles
+        let unidentified = profiles
             .resources
             .plans
-            .erase(room.as_str())
+            .erase(room.as_str(), &agents)
             .map_err(|_| "Could not remove the conversation's plans")?;
+        if unidentified > 0 {
+            profiles.diagnostics.record(
+                "unidentified_plan_files",
+                serde_json::json!({"count":unidentified}),
+                None,
+            );
+        }
         compaction
             .erase()
             .map_err(|_| "Could not remove the conversation's saved summaries")

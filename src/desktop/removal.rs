@@ -110,7 +110,7 @@ impl Project {
         }
         self.check_idle(&original.id).await?;
         // Leave the row available for a retry until its private files are gone.
-        crate::sessions::artifacts::erase(profiles, &original.id, &compaction)?;
+        crate::sessions::artifacts::erase(profiles, &original.id, &compaction).await?;
         if !self
             .sessions
             .kit

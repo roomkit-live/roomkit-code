@@ -365,6 +365,16 @@ impl Profiles {
         Some(state.provider_label(&agent).to_owned())
     }
 
+    pub(crate) async fn plan_agents(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .await
+            .agents()
+            .into_iter()
+            .map(|(agent, _)| agent.id)
+            .collect()
+    }
+
     pub async fn tools(&self, id: &str) -> Vec<AiTool> {
         self.state
             .lock()

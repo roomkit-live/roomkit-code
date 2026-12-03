@@ -1,12 +1,8 @@
-//! Plan filenames hash both the room and the agent. Read the stored
-//! scope so deletion includes agents that have since been removed.
+//! Match retired agents by their stored scope and current agents by filename.
 use super::{MAX_BYTES, Plans};
+use rustix::fs::{self, AtFlags, Dir, OFlags};
 use serde::Deserialize;
-use std::{
-    fs,
-    io::{self, BufReader, Read},
-    path::Path,
-};
+use std::{collections::HashSet, ffi::OsStr, io, os::unix::ffi::OsStrExt};
 
 #[derive(Deserialize)]
 struct Scope {
@@ -15,63 +11,72 @@ struct Scope {
 }
 
 impl Plans {
-    pub(crate) fn erase(&self, room: &str) -> io::Result<()> {
+    /// Return the count of damaged records whose owner could not be determined.
+    pub(crate) fn erase(&self, room: &str, agents: &[String]) -> io::Result<usize> {
         let _guard = self
             .lock
             .lock()
             .map_err(|_| io::Error::other("Plan storage unavailable"))?;
-        if !crate::storage::directory_exists(&self.root)? {
-            return Ok(());
-        }
+        let dir = match crate::storage::directory::root(&self.root) {
+            Ok(dir) => dir,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e),
+        };
+        let known: HashSet<_> = agents
+            .iter()
+            .map(|agent| self.path(room, agent))
+            .collect::<Result<_, _>>()?;
         let mut owned = Vec::new();
-        for entry in fs::read_dir(&self.root)? {
+        let mut damaged = 0;
+        for entry in Dir::read_from(&dir)? {
             let entry = entry?;
-            let path = entry.path();
-            if !plan_filename(&path) || !entry.file_type()?.is_file() {
+            let name = OsStr::from_bytes(entry.file_name().to_bytes());
+            let path = self.root.join(name);
+            if !plan_filename(&path) {
                 continue;
             }
-            if let Some(scope) = read_scope(&path)?
-                && scope.room == room
-                && self.path(&scope.room, &scope.agent)? == path
-            {
-                owned.push(path);
+            if !known.contains(&path) {
+                let file = match crate::storage::directory::file(&dir, name, OFlags::RDONLY) {
+                    Ok(f) => f,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    Err(_) => {
+                        damaged += 1;
+                        continue;
+                    }
+                };
+                let data = match crate::storage::read_limited(file, MAX_BYTES) {
+                    Ok(data) => data,
+                    Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                        damaged += 1;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+                let Ok(scope) = serde_json::from_slice::<Scope>(&data) else {
+                    damaged += 1;
+                    continue;
+                };
+                if scope.room != room || self.path(room, &scope.agent)? != path {
+                    continue;
+                }
+            }
+            owned.push(entry.file_name().to_owned());
+        }
+        for name in owned {
+            match fs::unlinkat(&dir, name, AtFlags::empty()) {
+                Ok(()) | Err(rustix::io::Errno::NOENT) => {}
+                Err(e) => return Err(e.into()),
             }
         }
-        for file in owned {
-            fs::remove_file(file)?;
-        }
         self.changes.send_replace(());
-        Ok(())
+        Ok(damaged)
     }
 }
 
-fn plan_filename(path: &Path) -> bool {
+fn plan_filename(path: &std::path::Path) -> bool {
     path.extension().is_some_and(|ext| ext == "json")
         && path.file_stem().is_some_and(|stem| {
             let bytes = stem.as_encoded_bytes();
             bytes.len() == 64 && bytes.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         })
-}
-
-fn read_scope(path: &Path) -> io::Result<Option<Scope>> {
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use rustix::fs::OFlags;
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32);
-    }
-    let file = match options.open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > MAX_BYTES {
-        return Err(io::Error::other("Cannot identify a plan record"));
-    }
-    Ok(Some(serde_json::from_reader(BufReader::new(
-        file.take(MAX_BYTES + 1),
-    ))?))
 }

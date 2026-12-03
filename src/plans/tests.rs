@@ -339,8 +339,12 @@ async fn deletion_purges_all_agents_plans_only_in_the_selected_room() {
     }
     let unrelated = state.path().join("plans").join("other.json");
     std::fs::write(&unrelated, b"unrelated").unwrap();
-    plans.erase("one").unwrap();
-    plans.erase("one").unwrap();
+    let damaged = plans.path("third", "retired").unwrap();
+    std::fs::write(&damaged, b"{").unwrap();
+    std::fs::write(plans.path("one", "code").unwrap(), b"{").unwrap();
+    assert_eq!(plans.erase("one", &["code".into()]).unwrap(), 1);
+    assert_eq!(plans.erase("one", &["code".into()]).unwrap(), 1);
+    assert_eq!(std::fs::read(damaged).unwrap(), b"{");
     assert_eq!(std::fs::read(unrelated).unwrap(), b"unrelated");
     for owner in &scopes {
         assert_eq!(

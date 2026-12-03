@@ -190,7 +190,11 @@ const CUT_CLOSE: &str = " more characters are not shown. Saving this text back w
 /// it is a note's excerpt.
 fn cut(text: &str) -> Option<(&str, usize)> {
     let (shown, counted) = text.rsplit_once(CUT_OPEN)?;
-    let left_out = counted.strip_suffix(CUT_CLOSE)?.parse().ok()?;
+    let count = counted.strip_suffix(CUT_CLOSE)?;
+    if count.starts_with('0') || !count.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let left_out = count.parse().ok()?;
     Some((shown, left_out))
 }
 
@@ -205,10 +209,13 @@ pub(super) fn note_excerpt(text: &str, budget: usize) -> String {
         return text.into();
     }
     let (shown, already) = cut(text).unwrap_or((text, 0));
-    let whole = shown.chars().count() + already;
+    let visible = shown.chars().count();
+    let whole = visible.saturating_add(already);
     let notice = |left_out: usize| format!("{CUT_OPEN}{left_out}{CUT_CLOSE}");
     // The count it states is at most as long as the whole's.
-    let room = limit.saturating_sub(notice(whole).chars().count());
+    let room = limit
+        .saturating_sub(notice(whole).chars().count())
+        .min(visible);
     if room == 0 {
         return String::new();
     }

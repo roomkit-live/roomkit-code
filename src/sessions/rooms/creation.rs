@@ -92,7 +92,7 @@ pub(crate) async fn create(
     if draft {
         crate::sync::blocking(|| new_history.erase())?;
     } else {
-        crate::sessions::artifacts::erase(profiles, &id, &new_history)?;
+        crate::sessions::artifacts::erase(profiles, &id, &new_history).await?;
     }
     let room = kit
         .create_room(CreateRoomOptions {
