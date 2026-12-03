@@ -143,6 +143,10 @@ gui-check: gui-debug
 	  gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"; \
 	  exec /usr/bin/python3 scripts/check-desktop.py'
 
-.PHONY: voice
+.PHONY: voice voice-check
 voice:
 	python3 scripts/try-voice.py
+
+voice-check:
+	cargo test --locked --features voice --lib voice
+	python3 scripts/try-voice.py --version

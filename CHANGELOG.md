@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The experimental terminal voice build (`make voice`) supports talking and typing in the same conversation. Press Ctrl+G to start or end a call. Configure the voice agent, shared provider connection, microphone and speaker in `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
+
 - Editors can launch `roomkit-code --acp` as an ACP v1 agent. Each thread has its own conversation and can supply stdio MCP servers. Tool approvals and cancellation work from the editor.
 
 ## [0.6.0]

@@ -97,10 +97,34 @@ fn the_documents_the_prompt_names_are_in_the_guide() {
     let prompt = include_str!("../agent/coding-agent.txt");
     for id in [
         "skills.md",
+        "voice-conversations.md",
         "experimental-executor-pool.md",
         "developing-across-executor-workspaces.md",
     ] {
         assert!(files.contains(&id), "{id}");
         assert!(prompt.contains(&format!("document_id {id}")), "{id}");
+    }
+}
+
+#[tokio::test]
+async fn voice_setup_and_interruption_are_discoverable_in_the_embedded_guide() {
+    let state = tempfile::tempdir().unwrap();
+    let search = DocsSearchTool::new(guide(state.path()).unwrap());
+    for query in [
+        "voice microphone",
+        "voice interruption",
+        "voice delegated coding request",
+    ] {
+        let input = serde_json::from_value(serde_json::json!({ "query": query })).unwrap();
+        let found = search.call(input, &CancellationToken::new()).await.unwrap();
+        assert_eq!(
+            found
+                .data
+                .matches
+                .first()
+                .map(|m| m.document.document_id.as_str()),
+            Some("voice-conversations.md"),
+            "Searching {query:?}"
+        );
     }
 }

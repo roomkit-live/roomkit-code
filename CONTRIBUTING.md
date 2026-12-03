@@ -124,3 +124,23 @@ ignored and is not part of the public repository.
 
 Follow [RELEASING.md](RELEASING.md) for version changes, immutable tags, native
 builds and reviewed GitHub draft releases.
+
+## Terminal voice
+
+The [Voice conversations chapter](USER_GUIDE.md#voice-conversations) ships as
+`voice-conversations.md`. The coding agent can find it with `docs_search` and
+read it with `docs_read`.
+
+The terminal bridge in `src/voice/mod.rs` attaches a call to the current room
+and coding agent. `audio.rs` receives realtime callbacks and sends microphone
+previews to the composer. A final utterance goes through the host's submission
+hook and is recorded once. A project request starts a coding turn through the
+same host after admission. `transcript.rs` anchors each voice reply to its
+question and records playback and interruption for session resume.
+Persisted voice profiles live in `src/profiles/voice.rs`. The audio adapter and
+device menus are compiled with the `voice` feature.
+
+Run `make voice-check` for simulated calls and a launch check of the patched
+terminal. These checks use local fixtures and run without a microphone or API
+key. Linux builds need `libasound2-dev` and `pkg-config` on Debian or Ubuntu.
+Use `make voice` to listen on a physical device and check echo cancellation.
