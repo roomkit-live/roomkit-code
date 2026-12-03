@@ -158,7 +158,7 @@ async fn delegation_refusal(gate: &Gate, event: &ToolCallEvent) -> Option<String
     if target == crate::names::REMOTE_AGENT
         && let Err(error) = crate::remote::pool::Requirements::for_remote_task(
             event.arguments.get("context"),
-            gate.profiles.active_pool().is_some(),
+            gate.profiles.executors.active().is_some(),
         )
     {
         return Some(error);

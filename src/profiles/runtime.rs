@@ -106,16 +106,21 @@ impl AgentRuntime {
         Ok(())
     }
 
-    pub(super) fn install(
+    pub(super) fn install_when_idle(
         &mut self,
         kit: &RoomKit<SqliteStore>,
+        tasks: &crate::delegation::Tasks,
         id: &str,
         agent: PreparedAgent,
         inventory: Inventory,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
+        if tasks.agent_running(id) {
+            self.outdated.insert(id.to_owned());
+            return Ok(false);
+        }
         self.put(kit, id, agent, inventory)?;
         self.setup_error = None;
-        Ok(())
+        Ok(true)
     }
 
     /// Puts `agent` in agent `id`'s slot, registering the slot first if needed.

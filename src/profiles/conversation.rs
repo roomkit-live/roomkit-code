@@ -207,18 +207,18 @@ impl Profiles {
         runtime: PreparedAgent,
         inventory: Inventory,
     ) -> Result<(), String> {
-        if self.resources.tasks.agent_running(id) {
-            state.runtime.outdated.insert(id.to_owned());
-            return Ok(());
+        if state
+            .runtime
+            .install_when_idle(kit, &self.resources.tasks, id, runtime, inventory)?
+        {
+            self.refit(state, id).await;
         }
-        state.runtime.install(kit, id, runtime, inventory)?;
-        self.refit(state, id).await;
         Ok(())
     }
 
     /// Gives the conversations this instance opened the configuration each
     /// keeps for agent `id`, assembled anew.
-    async fn refit(&self, state: &mut State, id: &str) {
+    pub(super) async fn refit(&self, state: &mut State, id: &str) {
         let rooms: Vec<String> = state
             .runtime
             .running

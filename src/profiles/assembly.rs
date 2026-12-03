@@ -3,6 +3,27 @@
 use super::*;
 
 impl Profiles {
+    /// Validate and assemble an edit before saving it in its current scope.
+    /// Only a successful write can replace the live configuration.
+    pub(super) async fn update_configuration(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        state: &mut State,
+        agent: &Agent,
+    ) -> Result<(), String> {
+        agent.validate()?;
+        let provider = state
+            .providers
+            .value
+            .profiles
+            .get(&agent.provider)
+            .ok_or("Unknown provider")?;
+        let (prepared, inventory) = self.assemble(agent, provider).await?;
+        state.update_agent(agent.clone())?;
+        self.installed(kit, state, &agent.id, prepared, inventory)
+            .await
+    }
+
     /// Assembles `profile` on `provider`, as the agent's own configuration.
     pub(super) async fn assemble(
         &self,
@@ -32,10 +53,7 @@ impl Profiles {
         conversation: Option<&str>,
         channel: &str,
     ) -> Result<(PreparedAgent, Inventory), String> {
-        let inventory = self
-            .active_pool()
-            .map(|p| p.inventory())
-            .or_else(|| self.executor_inventory.clone());
+        let inventory = self.executors.inventory();
         self.assemble_with_inventory(profile, provider, conversation, channel, inventory)
             .await
     }
@@ -48,6 +66,26 @@ impl Profiles {
         channel: &str,
         inventory: Option<crate::remote::pool::Inventory>,
     ) -> Result<(PreparedAgent, Inventory), String> {
+        self.assemble_from(
+            profile,
+            provider,
+            conversation,
+            channel,
+            inventory,
+            &self.skills.snapshot(),
+        )
+        .await
+    }
+
+    pub(super) async fn assemble_from(
+        &self,
+        profile: &Agent,
+        provider: &Provider,
+        conversation: Option<&str>,
+        channel: &str,
+        inventory: Option<crate::remote::pool::Inventory>,
+        catalogue: &skills::Catalogue,
+    ) -> Result<(PreparedAgent, Inventory), String> {
         profile.validate()?;
         crate::local_models::validate_thinking_budget(
             provider.kind,
@@ -56,13 +94,6 @@ impl Profiles {
         )?;
         provider.validate()?;
         let provider_instance = self.generation_provider(profile, provider)?;
-        let (skills, skill_roots) = {
-            let catalogue = self.skill_catalogue.read().await;
-            (
-                catalogue.selected(&profile.skills)?,
-                catalogue.roots().to_vec(),
-            )
-        };
         let extensions = crate::agent::Extensions {
             project_memory: self.project_memory.clone(),
             history: crate::project_memory::History::for_agent(
@@ -70,9 +101,9 @@ impl Profiles {
                 channel,
             ),
             executor_inventory: inventory,
-            skills,
-            skill_roots,
-            mcp: self.mcp_runtime.selected(profile).await?,
+            skills: catalogue.selected(&profile.skills)?,
+            skill_roots: catalogue.roots().to_vec(),
+            mcp: self.mcp_service.selected(profile).await?,
             compact_tools: self.compact_tools,
             intent_required: self.require_tool_intent,
             max_tool_rounds: self.max_tool_rounds,

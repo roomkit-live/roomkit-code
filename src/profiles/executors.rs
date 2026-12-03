@@ -12,6 +12,36 @@ use roomkit_tui::protocol::{
 use roomkit_tui_engine::{CommandResult, SessionConfig};
 mod live;
 
+/// Executor connections for this launch. Reading inventory or inspecting a pool
+/// does not acquire the profile edit lock.
+pub(crate) struct Service {
+    pub(crate) coordinator: Option<std::sync::Arc<pool::Coordinator>>,
+    pub(crate) worker: Option<pool::Inventory>,
+}
+
+impl Service {
+    pub(super) fn open(
+        settings: &crate::config::Settings,
+        tasks: &std::sync::Arc<crate::delegation::Tasks>,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            coordinator: pool::Coordinator::for_launch(settings, tasks)
+                .map_err(|e| e.to_string())?,
+            worker: pool::Inventory::for_worker(settings).map_err(|e| e.to_string())?,
+        })
+    }
+
+    pub(crate) fn active(&self) -> Option<std::sync::Arc<pool::Scheduler>> {
+        self.coordinator.as_ref()?.active()
+    }
+
+    pub(super) fn inventory(&self) -> Option<pool::Inventory> {
+        self.active()
+            .map(|pool| pool.inventory())
+            .or_else(|| self.worker.clone())
+    }
+}
+
 pub(super) struct Pending {
     room: String,
     id: String,
@@ -30,7 +60,12 @@ impl Profiles {
                 self.open_executor_form(current).await
             }
             Command::Invoke { arguments, .. } => {
-                pool::panel(self.active_pool().as_deref(), current, arguments.trim()).await
+                pool::panel(
+                    self.executors.active().as_deref(),
+                    current,
+                    arguments.trim(),
+                )
+                .await
             }
             Command::SubmitForm { form, values, .. } => {
                 self.save_executor_form(kit, current, &form, &values).await
@@ -48,7 +83,7 @@ impl Profiles {
             .collect::<Vec<_>>();
         let id = uuid::Uuid::new_v4().to_string();
         let mut effective = document.value.clone();
-        if let Some(active) = self.active_pool() {
+        if let Some(active) = self.executors.active() {
             effective.schedule = true;
             effective.group = Some(active.group().to_owned());
         }
@@ -86,7 +121,8 @@ impl Profiles {
         };
         // Redis is reached with the profiles unlocked: the sidebar and the
         // other profile commands do not wait on it.
-        let connected = live::Connected::open(self, &saved).await?;
+        let connected =
+            live::Connected::open(&self.executors, &self.resources.tasks, &saved).await?;
         let mut state = self.state.lock().await;
         // The form may have been closed or reopened meanwhile.
         let lease = super::store::edit_lease(&self.state_dir);

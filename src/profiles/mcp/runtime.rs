@@ -29,15 +29,26 @@ impl Connection {
     }
 }
 
+type Retiring = (tokio::sync::watch::Sender<()>, tokio::task::JoinHandle<()>);
+
+struct Change {
+    connected: bool,
+    refresh: bool,
+    retiring: Option<Retiring>,
+    status: String,
+    error: Option<String>,
+    outcome: roomkit_tui::protocol::RunOutcome,
+}
+
 #[derive(Default)]
-pub(crate) struct Runtime {
+pub(crate) struct Service {
     memory_server: Option<String>,
     pub(super) connections: Mutex<BTreeMap<String, Connection>>,
     pub(super) operation: Mutex<()>,
     pub(super) stop: CancellationToken,
     retiring: tokio_util::task::TaskTracker,
 }
-impl Runtime {
+impl Service {
     pub(crate) fn with_memory(server: Option<&str>) -> Self {
         Self {
             memory_server: server.map(str::to_owned),
@@ -49,7 +60,7 @@ impl Runtime {
         self.memory_server.as_deref() == Some(server) && tool == "memory"
     }
 
-    pub(crate) async fn memory_connection(&self, id: &str) -> Option<McpToolProvider> {
+    pub(crate) async fn connection(&self, id: &str) -> Option<McpToolProvider> {
         self.connections
             .lock()
             .await
@@ -59,10 +70,61 @@ impl Runtime {
             .filter(McpToolProvider::connected)
     }
 
-    fn retire(
+    async fn replace(
         &self,
-        previous: Connection,
-    ) -> Option<(tokio::sync::watch::Sender<()>, tokio::task::JoinHandle<()>)> {
+        id: &str,
+        connector: Option<McpToolProvider>,
+        replace_once_connected: bool,
+        stopped: impl Future<Output = ()> + Send,
+    ) -> Change {
+        let (mut previous, kept) = {
+            let mut connections = self.connections.lock().await;
+            let kept = replace_once_connected
+                && connector.is_some()
+                && connections
+                    .get(id)
+                    .and_then(|c| c.server.as_ref())
+                    .is_some_and(McpToolProvider::connected);
+            let previous = if kept {
+                connections.get(id).cloned()
+            } else {
+                connections.remove(id)
+            };
+            (previous, kept)
+        };
+        if !kept && let Some(old) = previous.take().and_then(|c| c.server) {
+            old.close().await;
+        }
+        let attempt = match connector {
+            Some(connector) => Attempt::connect(id, connector, previous.take(), stopped).await,
+            None => Attempt::disconnected(),
+        };
+        let Attempt {
+            connection,
+            connected,
+            status,
+            error,
+            outcome,
+        } = attempt;
+        let replaced = self
+            .connections
+            .lock()
+            .await
+            .insert(id.to_owned(), connection);
+        let retiring = replaced
+            .filter(|_| kept && connected)
+            .and_then(|old| self.retire(old));
+        Change {
+            connected,
+            refresh: !kept || connected,
+            retiring,
+            status,
+            error,
+            outcome,
+        }
+    }
+
+    fn retire(&self, previous: Connection) -> Option<Retiring> {
         let server = previous.server?;
         let consumers = previous.consumers.clone();
         let stop = self.stop.clone();
@@ -302,67 +364,43 @@ impl Profiles {
         CommandResult::Execute(CommandExecution::new(
             format!("mcp-{}", uuid::Uuid::new_v4()).as_str().into(),
             move |mut context| async move {
-                let runtime = &profiles.mcp_runtime;
+                let runtime = &profiles.mcp_service;
                 let _operation = runtime.operation.lock().await;
                 if runtime.stop.is_cancelled() {
                     return Ok(RunOutcome::Interrupted);
                 }
-                let (mut previous, kept) = {
-                    let mut connections = runtime.connections.lock().await;
-                    let kept = replace_once_connected
-                        && connector.is_some()
-                        && connections
-                            .get(&id)
-                            .and_then(|c| c.server.as_ref())
-                            .is_some_and(McpToolProvider::connected);
-                    let previous = if kept {
-                        connections.get(&id).cloned()
-                    } else {
-                        connections.remove(&id)
-                    };
-                    (previous, kept)
-                };
-                if !kept && let Some(old) = previous.take().and_then(|c| c.server) {
-                    old.close().await;
-                }
                 let activate = connector.is_some();
-                let attempt = match connector {
-                    Some(connector) => {
-                        let fields = serde_json::json!({"server":id});
-                        profiles.diagnostics.record("mcp_connecting", fields, None);
-                        let stopped = async {
-                            tokio::select! { () = context.cancelled() => {}, () = runtime.stop.cancelled() => {} }
-                        };
-                        Attempt::connect(&id, connector, previous.take(), stopped).await
-                    }
-                    None => Attempt::disconnected(),
+                if activate {
+                    profiles.diagnostics.record(
+                        "mcp_connecting",
+                        serde_json::json!({"server":id}),
+                        None,
+                    );
+                }
+                let stopped = async {
+                    tokio::select! { () = context.cancelled() => {}, () = runtime.stop.cancelled() => {} }
                 };
-                let Attempt {
-                    connection,
+                let Change {
                     connected,
+                    refresh,
+                    retiring,
                     status,
                     error,
                     outcome,
-                } = attempt;
+                } = runtime
+                    .replace(&id, connector, replace_once_connected, stopped)
+                    .await;
                 profiles.diagnostics.record(
                     "mcp_connection",
                     serde_json::json!({"server":id,"status":status}),
                     None,
                 );
-                let replaced = runtime
-                    .connections
-                    .lock()
-                    .await
-                    .insert(id.clone(), connection);
-                let retiring = replaced
-                    .filter(|_| kept && connected)
-                    .and_then(|old| runtime.retire(old));
-                let refreshed = if runtime.stop.is_cancelled() || (kept && !connected) {
-                    Ok(None)
-                } else {
+                let refreshed = if refresh && !runtime.stop.is_cancelled() {
                     profiles
                         .refresh_mcp(&kit, &current, &id, activate && connected)
                         .await
+                } else {
+                    Ok(None)
                 };
                 // Complete an idle HTTP session's DELETE before acknowledging
                 // the reconnect; a delegated turn can hold it until it exits.
@@ -482,12 +520,12 @@ impl Profiles {
     /// not all of them fit. Nothing is selected from a server that is not
     /// connected.
     async fn select_first_tools(&self, profile: &mut Agent, id: &str) -> Option<String> {
-        let connections = self.mcp_runtime.connections.lock().await;
+        let connections = self.mcp_service.connections.lock().await;
         let server = connections
             .get(id)
             .and_then(|c| c.server.as_ref())
             .filter(|s| s.connected())?;
-        let tools = super::ui::available(&self.mcp_runtime, id, server);
+        let tools = super::ui::available(&self.mcp_service, id, server);
         let capacity = 64usize.saturating_sub(profile.mcp.values().map(Vec::len).sum());
         let names = tools
             .iter()

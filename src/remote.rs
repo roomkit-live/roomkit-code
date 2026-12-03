@@ -128,7 +128,7 @@ pub(crate) async fn serve(
     // A worker has no terminal to hide a panic's message, and no one
     // watching it either: its record goes to the diagnostic log.
     crate::diagnostics::report_panics(profiles.diagnostics.clone());
-    let backend = match &profiles.executor_inventory {
+    let backend = match &profiles.executors.worker {
         Some(inventory) => inventory.backend.clone(),
         None => backend(group, &address(settings.executor_url.as_deref())?)?,
     };
@@ -136,7 +136,7 @@ pub(crate) async fn serve(
     let closed = backend.close().await;
     profiles.resources.compactions.close().await;
     profiles.accounts.close().await;
-    profiles.mcp_runtime.close().await;
+    profiles.mcp_service.close().await;
     let cleaned = profiles.resources.close(false).await;
     profiles.diagnostics.close().await;
     served?;
@@ -194,7 +194,8 @@ async fn run(
     let mut presence = match args {
         Some(args) => {
             let inventory = profiles
-                .executor_inventory
+                .executors
+                .worker
                 .as_ref()
                 .ok_or("Missing executor pool inventory")?;
             Some(pool::advertise(inventory, args, offered, &executor, workspace).await?)

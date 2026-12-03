@@ -105,7 +105,7 @@ impl Profiles {
                     .with_action(action("providers", "")),
             );
         }
-        let mcp = mcp::sidebar(&state, current, &self.mcp_runtime).await;
+        let mcp = mcp::sidebar(&state, current, &self.mcp_service).await;
         let configured = !state.mcp.value.servers.is_empty();
         let breakdown = context(composition, instructions);
         drop(state);

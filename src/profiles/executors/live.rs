@@ -30,10 +30,11 @@ impl<'a> Connected<'a> {
     /// when the edit changes the pool; none when it leaves it as it is. No
     /// lock is held here: Redis may take its whole deadline to answer.
     pub(super) async fn open(
-        profiles: &'a Profiles,
+        executors: &'a super::Service,
+        tasks: &std::sync::Arc<crate::delegation::Tasks>,
         saved: &PoolSettings,
     ) -> Result<Option<Self>, String> {
-        let Some(coordinator) = &profiles.pool else {
+        let Some(coordinator) = &executors.coordinator else {
             return Ok(None);
         };
         let current = coordinator.active();
@@ -50,7 +51,7 @@ impl<'a> Connected<'a> {
             _ => {}
         }
         let next = group
-            .map(|group| Scheduler::new(group, saved.url.as_deref(), &profiles.resources.tasks))
+            .map(|group| Scheduler::new(group, saved.url.as_deref(), tasks))
             .transpose()
             .map_err(|e| e.to_string())?;
         if let Some(pool) = &next
@@ -230,7 +231,7 @@ pub(super) async fn save(
     state.executor_form = None;
     match change {
         Some(change) => change.apply(profiles, kit, state).await,
-        None if profiles.pool.is_none() => {
+        None if profiles.executors.coordinator.is_none() => {
             Ok("Executor settings saved. This launch keeps its explicit mode.")
         }
         None => Ok("Executor settings saved."),

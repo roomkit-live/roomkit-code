@@ -20,7 +20,8 @@ pub(super) async fn handle(
 ) -> Result<CommandResult, String> {
     let pool = app
         .profiles
-        .active_pool()
+        .executors
+        .active()
         .ok_or("Executor scheduling is off in this workspace")?;
     if let Some(id) = address.strip_prefix("task:") {
         if text.is_some_and(|s| !s.trim().is_empty()) {

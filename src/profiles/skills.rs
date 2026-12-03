@@ -160,6 +160,37 @@ impl Entry {
     }
 }
 
+/// Published skills and their discovery roots. Readers hold a snapshot while
+/// a reload prepares the next catalogue from disk.
+pub(super) struct Service {
+    workspace: PathBuf,
+    state_dir: PathBuf,
+    current: std::sync::RwLock<Arc<Catalogue>>,
+}
+
+impl Service {
+    pub(super) async fn open(workspace: PathBuf, state_dir: PathBuf) -> Result<Self, String> {
+        let catalogue = Catalogue::load(workspace.clone(), state_dir.clone()).await?;
+        Ok(Self {
+            workspace,
+            state_dir,
+            current: std::sync::RwLock::new(Arc::new(catalogue)),
+        })
+    }
+
+    pub(super) fn snapshot(&self) -> Arc<Catalogue> {
+        crate::sync::read(&self.current).clone()
+    }
+
+    async fn discover(&self) -> Result<Catalogue, String> {
+        Catalogue::load(self.workspace.clone(), self.state_dir.clone()).await
+    }
+
+    fn publish(&self, catalogue: Catalogue) {
+        *crate::sync::write(&self.current) = Arc::new(catalogue);
+    }
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Catalogue {
     entries: BTreeMap<String, Entry>,
@@ -481,13 +512,13 @@ impl Profiles {
         let name = match action {
             Action::Close => return Ok(CommandResult::Events(Vec::new())),
             Action::Reload => return self.reload_skills(kit, &mut state, current, &agent).await,
-            Action::Use { name, task } => return self.use_skill(&agent, name, task).await,
+            Action::Use { name, task } => return self.skills.use_skill(&agent, name, task),
             Action::List => {
-                let catalogue = self.skill_catalogue.read().await;
+                let catalogue = self.skills.snapshot();
                 return Ok(list(&catalogue, &current, &agent));
             }
             Action::Locations => {
-                let catalogue = self.skill_catalogue.read().await;
+                let catalogue = self.skills.snapshot();
                 return Ok(locations(&catalogue, &current));
             }
             Action::Enable(name) | Action::Disable(name) => {
@@ -498,7 +529,7 @@ impl Profiles {
             }
             Action::Open(name) => name,
         };
-        let catalogue = self.skill_catalogue.read().await;
+        let catalogue = self.skills.snapshot();
         if !catalogue.entries.contains_key(name) && matches!(action, Action::Disable(_)) {
             return Ok(CommandResult::Events(vec![Event::Notice {
                 conversation: current.room.as_str().into(),
@@ -525,24 +556,33 @@ impl Profiles {
         mut current: SessionConfig,
         agent: &model::Agent,
     ) -> Result<CommandResult, String> {
-        let next = Catalogue::load(self.workspace.clone(), self.state_dir.clone()).await?;
+        let next = self.skills.discover().await?;
         let provider = state
             .providers
             .value
             .profiles
             .get(&agent.provider)
             .ok_or("Unknown provider")?;
-        let previous = std::mem::replace(&mut *self.skill_catalogue.write().await, next);
-        let (runtime, tools) = match self.assemble(agent, provider).await {
-            Ok(value) => value,
-            Err(error) => {
-                *self.skill_catalogue.write().await = previous;
-                return Err(error);
-            }
-        };
-        if let Err(error) = self.installed(kit, state, &agent.id, runtime, tools).await {
-            *self.skill_catalogue.write().await = previous;
-            return Err(error);
+        let (runtime, tools) = self
+            .assemble_from(
+                agent,
+                provider,
+                None,
+                &agent.id,
+                self.executors.inventory(),
+                &next,
+            )
+            .await?;
+        let installed = state.runtime.install_when_idle(
+            kit,
+            &self.resources.tasks,
+            &agent.id,
+            runtime,
+            tools,
+        )?;
+        self.skills.publish(next);
+        if installed {
+            self.refit(state, &agent.id).await;
         }
         // The other agents hold the skills as they were read before.
         self.reinstall_others(kit, state, &agent.id, |other| !other.skills.is_empty())
@@ -561,8 +601,15 @@ impl Profiles {
         name: &str,
         enable: bool,
     ) -> Result<(), String> {
+        self.skills.set_selection(agent, name, enable)?;
+        self.update_configuration(kit, state, agent).await
+    }
+}
+
+impl Service {
+    fn set_selection(&self, agent: &mut Agent, name: &str, enable: bool) -> Result<(), String> {
         if enable {
-            let catalogue = self.skill_catalogue.read().await;
+            let catalogue = self.snapshot();
             let entry = catalogue
                 .entries
                 .get(selection_name(name))
@@ -584,28 +631,19 @@ impl Profiles {
                 .skills
                 .retain(|key| selection_name(key) != selection_name(name));
         }
-        agent.validate()?;
-        let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
-            .ok_or("Unknown provider")?;
-        let (runtime, tools) = self.assemble(agent, provider).await?;
-        state.update_agent(agent.clone())?;
-        self.installed(kit, state, &agent.id, runtime, tools).await
+        Ok(())
     }
 
     /// `/skills use <name> <task>`: the message that has `agent` load the
     /// skill, which it must have enabled, then do `task`.
-    async fn use_skill(
+    fn use_skill(
         &self,
         agent: &model::Agent,
         name: &str,
         task: Option<&str>,
     ) -> Result<CommandResult, String> {
         let task = task.unwrap_or("Load the skill and explain briefly how you can help with it.");
-        let catalogue = self.skill_catalogue.read().await;
+        let catalogue = self.snapshot();
         if !catalogue
             .entries
             .get(name)

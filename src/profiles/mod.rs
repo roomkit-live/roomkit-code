@@ -50,8 +50,7 @@ use slot::AgentSlot;
 pub(crate) use worker::profile_id;
 
 pub(crate) struct Profiles {
-    pub(crate) executor_inventory: Option<crate::remote::pool::Inventory>,
-    pub(crate) pool: Option<Arc<crate::remote::pool::Coordinator>>,
+    pub(crate) executors: executors::Service,
     pub(crate) policy: crate::permissions::Policy,
     pub(crate) plans: Arc<crate::plans::PlanView>,
     compact_tools: bool,
@@ -71,8 +70,8 @@ pub(crate) struct Profiles {
     pub(crate) resources: crate::agent::Resources,
     pub(crate) processes: Arc<crate::processes::Processes>,
     pub(crate) images: Arc<crate::images::Images>,
-    skill_catalogue: tokio::sync::RwLock<skills::Catalogue>,
-    pub(crate) mcp_runtime: Arc<mcp::Runtime>,
+    skills: skills::Service,
+    pub(crate) mcp_service: Arc<mcp::Service>,
     project_memory: roomkit_tools_memory::MemoryTool,
     conversation_store: Option<SqliteStore>,
     /// The context capacity each connection's server reported for its
@@ -182,8 +181,8 @@ impl Profiles {
             Some(resources) => resources,
             None => startup::workspace_tools(settings, storage).await?,
         };
-        let skill_catalogue =
-            skills::Catalogue::load(settings.workspace.clone(), settings.state_dir.clone()).await?;
+        let skills =
+            skills::Service::open(settings.workspace.clone(), settings.state_dir.clone()).await?;
         let policy = crate::permissions::Policy::of_launch(settings.mode, settings.unattended);
         resources
             .roster
@@ -200,18 +199,14 @@ impl Profiles {
             requests,
             settings.remote_worker.is_some() || settings.executor_pool.is_some(),
         );
-        let pool = crate::remote::pool::Coordinator::for_launch(settings, &resources.tasks)
-            .map_err(|e| e.to_string())?;
-        let executor_inventory =
-            crate::remote::pool::Inventory::for_worker(settings).map_err(|e| e.to_string())?;
-        let mcp_runtime = Arc::new(mcp::Runtime::with_memory(settings.memory.server()));
-        let project_memory = crate::project_memory::bind(settings, &mcp_runtime).await?;
+        let executors = executors::Service::open(settings, &resources.tasks)?;
+        let mcp_service = Arc::new(mcp::Service::with_memory(settings.memory.server()));
+        let project_memory = crate::project_memory::bind(settings, &mcp_service).await?;
         Ok(Arc::new(Self {
             project_memory,
             conversation_store,
-            pool,
+            executors,
             local_models: Default::default(),
-            executor_inventory,
             policy: policy.clone(),
             plans: crate::plans::PlanView::new((*resources.plans).clone()),
             compact_tools: settings.compact_tools,
@@ -220,7 +215,7 @@ impl Profiles {
             unattended: settings.unattended,
             planning: settings.unattended && settings.mode == crate::permissions::Mode::Plan,
             asking,
-            skill_catalogue: tokio::sync::RwLock::new(skill_catalogue),
+            skills,
             images: crate::images::Images::new(storage.database.with_file_name("attachments")),
             diagnostics,
             workspace: settings.workspace.clone(),
@@ -231,7 +226,7 @@ impl Profiles {
                 resources.shell.clone(),
             ),
             resources,
-            mcp_runtime,
+            mcp_service,
             reported: std::sync::Mutex::default(),
             state: Mutex::new(State {
                 runtime,
@@ -304,10 +299,6 @@ impl Profiles {
             state.runtime.ensure_slot(kit, &id)?;
         }
         Ok(channel)
-    }
-
-    pub(crate) fn active_pool(&self) -> Option<Arc<crate::remote::pool::Scheduler>> {
-        self.pool.as_ref().and_then(|p| p.active())
     }
 
     pub async fn configure_view(&self, view: &mut SessionConfig) {

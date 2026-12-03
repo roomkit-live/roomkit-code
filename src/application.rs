@@ -120,7 +120,7 @@ impl Application {
         step("accounts");
         self.profiles.accounts.close().await;
         step("mcp");
-        self.profiles.mcp_runtime.close().await;
+        self.profiles.mcp_service.close().await;
         // The conversations' modes, kept as they change, once more before the
         // engine closes its store.
         self.finish_modes().await;
@@ -193,7 +193,7 @@ async fn setup(
         profiles.resources.messages.install(
             kit,
             settings.session_group.is_some(),
-            profiles.pool.as_ref(),
+            profiles.executors.coordinator.as_ref(),
         );
     }
     let agent_id = profiles.initialize(kit, designated).await?;
@@ -210,7 +210,7 @@ async fn setup(
         profiles: profiles.clone(),
         kit: kit.downgrade(),
     };
-    if settings.remote_worker.is_some() || profiles.pool.is_some() {
+    if settings.remote_worker.is_some() || profiles.executors.coordinator.is_some() {
         gate::install_remote(kit, gate.clone())?;
     }
     gate::install(kit, gate)?;
@@ -325,7 +325,7 @@ async fn engine(
         store.list_rooms(first).await?;
     }
     let mut options = RoomKitOptions::with_store(store);
-    if let Some(pool) = &profiles.pool {
+    if let Some(pool) = &profiles.executors.coordinator {
         options.turn_backend = Some(roomkit::turns::TurnBackendHandle::new(pool.clone()));
     } else if let Some(group) = &settings.remote_worker {
         options.turn_backend = Some(crate::remote::handle(group)?);
@@ -362,7 +362,7 @@ async fn abandon(
         services.hooks.close().await;
         services.sessions.close();
     }
-    profiles.mcp_runtime.close().await;
+    profiles.mcp_service.close().await;
     profiles.local_models.close().await;
     let _ = profiles.resources.close(false).await;
     profiles.diagnostics.close().await;

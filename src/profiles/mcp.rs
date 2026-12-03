@@ -14,8 +14,20 @@ pub(crate) use config::valid_id;
 use roomkit_tui::protocol::{Command, Request};
 use roomkit_tui_engine::CommandResult;
 pub(crate) use runtime::McpTools;
-pub(crate) use runtime::Runtime;
+pub(crate) use runtime::Service;
 pub(super) use ui::Pending;
+
+impl Service {
+    /// Refuses to delete server `id` while this application holds a
+    /// connection to it.
+    async fn refuse_while_held(&self, id: &str) -> Result<(), String> {
+        let connections = self.connections.lock().await;
+        if connections.get(id).is_some_and(|c| c.server.is_some()) {
+            return Err("Disconnect this MCP server before deleting it".into());
+        }
+        Ok(())
+    }
+}
 
 impl Profiles {
     pub async fn mcp(
@@ -62,7 +74,7 @@ impl Profiles {
             let found = state.mcp.value.servers.get(id).cloned();
             found.ok_or("Unknown MCP server; open /mcp")
         };
-        let runtime = &self.mcp_runtime;
+        let runtime = &self.mcp_service;
         match action {
             Action::Close | Action::ConfirmDelete { .. } => Ok(CommandResult::Events(Vec::new())),
             Action::List => Ok(ui::list(&state, &current, runtime).await),
@@ -83,7 +95,7 @@ impl Profiles {
             }
             Action::Delete(id) => {
                 let server = server(&state, id)?;
-                self.refuse_while_held(id).await?;
+                self.mcp_service.refuse_while_held(id).await?;
                 ui::confirm_delete(&mut state, &current, &server)
             }
             Action::Connect(id) | Action::Disconnect(id) => {
@@ -124,16 +136,6 @@ enum Selection<'a> {
 }
 
 impl Profiles {
-    /// Refuses to delete server `id` while this application holds a
-    /// connection to it.
-    async fn refuse_while_held(&self, id: &str) -> Result<(), String> {
-        let connections = self.mcp_runtime.connections.lock().await;
-        if connections.get(id).is_some_and(|c| c.server.is_some()) {
-            return Err("Disconnect this MCP server before deleting it".into());
-        }
-        Ok(())
-    }
-
     /// `/mcp confirm-delete:<id>:<revision>`: deletes the server the
     /// person confirmed, as it was when they were asked.
     async fn delete_server(
@@ -143,9 +145,9 @@ impl Profiles {
         id: &str,
         revision: &str,
     ) -> Result<CommandResult, String> {
-        self.refuse_while_held(id).await?;
+        self.mcp_service.refuse_while_held(id).await?;
         let result = ui::delete(state, current, id, revision)?;
-        self.mcp_runtime.connections.lock().await.remove(id);
+        self.mcp_service.connections.lock().await.remove(id);
         Ok(result)
     }
 
@@ -164,12 +166,7 @@ impl Profiles {
         } else {
             None
         };
-        let connections = self.mcp_runtime.connections.lock().await;
-        let live = connections
-            .get(id)
-            .is_some_and(|c| c.server.as_ref().is_some_and(|s| s.connected()));
-        drop(connections);
-        if connect && live {
+        if connect && self.mcp_service.connection(id).await.is_some() {
             return Err("This MCP server is already connected".into());
         }
         let http = server.transport.is_http();
@@ -197,13 +194,13 @@ impl Profiles {
         if let Selection::None = selection {
             agent.mcp.insert(id.into(), Vec::new());
         } else {
-            let connections = self.mcp_runtime.connections.lock().await;
+            let connections = self.mcp_service.connections.lock().await;
             let live = connections
                 .get(id)
                 .and_then(|c| c.server.as_ref())
                 .filter(|s| s.connected())
                 .ok_or("Connect the server before selecting its tools")?;
-            let available = ui::available(&self.mcp_runtime, id, live);
+            let available = ui::available(&self.mcp_service, id, live);
             if let Selection::Toggle { tool, .. } = selection {
                 if !available.iter().any(|t| t.name == tool) {
                     return Err("Tool is no longer available".into());
@@ -220,17 +217,7 @@ impl Profiles {
                 agent.mcp.insert(id.into(), all);
             }
         }
-        agent.validate()?;
-        let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
-            .ok_or("Unknown provider")?;
-        let (runtime, tools) = self.assemble(&agent, provider).await?;
-        state.update_agent(agent.clone())?;
-        self.installed(kit, state, &agent.id, runtime, tools)
-            .await?;
+        self.update_configuration(kit, state, &agent).await?;
         let selected = agent.mcp.get(id).map_or(0, Vec::len);
         let fields = serde_json::json!({"agent": agent.id, "server": id, "tools": selected});
         self.diagnostics.record("mcp_selection", fields, None);
@@ -238,14 +225,14 @@ impl Profiles {
             Selection::Toggle { page, .. } => (page, true),
             _ => (0, false),
         };
-        ui::detail(state, current, &self.mcp_runtime, server, page, toggled).await
+        ui::detail(state, current, &self.mcp_service, server, page, toggled).await
     }
 }
 
 pub(super) async fn sidebar(
     state: &State,
     current: &SessionConfig,
-    runtime: &Runtime,
+    runtime: &Service,
 ) -> roomkit_tui::protocol::SidebarSection {
     use roomkit_tui::protocol::{SidebarContent, SidebarEntry, SidebarSection, SidebarTone};
     let connections = runtime.connections.lock().await;

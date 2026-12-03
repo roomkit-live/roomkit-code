@@ -113,7 +113,7 @@ impl Profiles {
         );
         Ok((
             slot.on_remote_executor(WorkerAgents {
-                pooled: self.executor_inventory.is_some(),
+                pooled: self.executors.worker.is_some(),
                 default: ids[0].clone(),
                 agents: agents
                     .into_iter()
@@ -139,7 +139,7 @@ impl Profiles {
             .ok_or("The worker profile references an unknown connection")?;
         profile.tools.retain(|name| {
             WORKER_TOOLS.contains(&name.as_str())
-                || (self.executor_inventory.is_some() && name == crate::names::CARGO_TEST)
+                || (self.executors.worker.is_some() && name == crate::names::CARGO_TEST)
         });
         profile.mcp.clear();
         profile.skills.clear();

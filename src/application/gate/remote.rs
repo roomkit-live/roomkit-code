@@ -167,7 +167,8 @@ async fn consult(
 ) -> std::result::Result<Value, String> {
     let pool = gate
         .profiles
-        .active_pool()
+        .executors
+        .active()
         .ok_or("Consultation needs an active pool")?;
     let kit = gate.kit.upgrade().ok_or("The conversation has closed")?;
     pool.consult(&kit, room, tool, args).await
@@ -178,7 +179,7 @@ async fn worker_call(
     gate: &Gate,
 ) -> std::result::Result<(ToolCallEvent, Arc<Room>, String), String> {
     let (room, channel) = worker_identity(gate).await?;
-    let pooled = gate.profiles.active_pool().is_some();
+    let pooled = gate.profiles.executors.active().is_some();
     if !remote::permits(&request.name, pooled) {
         return Err("This tool is unavailable on the remote worker".into());
     }

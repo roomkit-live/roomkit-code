@@ -65,15 +65,6 @@ impl Profiles {
             return Err("The local agent changed. Reopen /model.".into());
         }
         agent.context_window = capacity(value)?;
-        agent.validate()?;
-        let provider = state
-            .providers
-            .value
-            .profiles
-            .get(provider)
-            .ok_or("Unknown provider")?;
-        let (runtime, tools) = self.assemble(&agent, provider).await?;
-        state.update_agent(agent)?;
-        self.installed(kit, state, id, runtime, tools).await
+        self.update_configuration(kit, state, &agent).await
     }
 }

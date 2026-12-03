@@ -10,7 +10,7 @@ pub(crate) use history::History;
 pub(crate) use provider::AgentProvider;
 pub(crate) use view::View;
 
-use crate::{config::Settings, profiles::mcp::Runtime};
+use crate::{config::Settings, profiles::mcp::Service};
 use roomkit_tools_core::ToolError;
 use roomkit_tools_memory::{FileMemory, MemoryBackend, MemoryFuture, MemoryInput, MemoryTool};
 use serde::Deserialize;
@@ -110,7 +110,7 @@ fn git_path(file: &Path, prefix: &[u8]) -> Option<PathBuf> {
 
 pub(crate) async fn bind(
     settings: &Settings,
-    runtime: &Arc<Runtime>,
+    runtime: &Arc<Service>,
 ) -> Result<MemoryTool, String> {
     let project = project_root(&settings.workspace).await?;
     let backend: Arc<dyn MemoryBackend> = match &settings.memory {
@@ -128,7 +128,7 @@ pub(crate) async fn bind(
 }
 
 struct RemoteMemory {
-    runtime: Arc<Runtime>,
+    runtime: Arc<Service>,
     server: String,
     scope: String,
 }
@@ -147,16 +147,12 @@ impl MemoryBackend for RemoteMemory {
         cancel: &'a CancellationToken,
     ) -> MemoryFuture<'a> {
         Box::pin(async move {
-            let server = self
-                .runtime
-                .memory_connection(&self.server)
-                .await
-                .ok_or_else(|| {
-                    ToolError::InvalidInput(format!(
-                        "Project memory is offline. Connect {} in /mcp.",
-                        self.server
-                    ))
-                })?;
+            let server = self.runtime.connection(&self.server).await.ok_or_else(|| {
+                ToolError::InvalidInput(format!(
+                    "Project memory is offline. Connect {} in /mcp.",
+                    self.server
+                ))
+            })?;
             let args = serde_json::Map::from_iter([
                 ("scope".into(), serde_json::json!(self.scope)),
                 ("max_bytes".into(), serde_json::json!(QUOTA)),

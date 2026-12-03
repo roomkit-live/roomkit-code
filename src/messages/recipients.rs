@@ -57,7 +57,7 @@ impl Catalogue {
 
 async fn executor_choices(app: &Sessions, view: &SessionConfig) -> Catalogue {
     let mut result = Catalogue::default();
-    if let Some(pool) = app.profiles.active_pool() {
+    if let Some(pool) = app.profiles.executors.active() {
         result.choices = app
             .profiles
             .resources

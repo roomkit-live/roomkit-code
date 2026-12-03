@@ -1,7 +1,7 @@
 use super::super::ui::choice;
 use super::super::*;
 use super::{
-    Runtime,
+    Service,
     action::Action,
     config::{Server, Transport},
 };
@@ -38,7 +38,7 @@ fn panel(
 pub(super) async fn list(
     state: &State,
     current: &SessionConfig,
-    runtime: &Runtime,
+    runtime: &Service,
 ) -> CommandResult {
     let connections = runtime.connections.lock().await;
     let agent = state.agent(current.agent.as_str());
@@ -70,7 +70,7 @@ pub(super) async fn list(
         "Connect local stdio or remote Streamable HTTP servers. Local servers run with your user permissions, in this workspace. Saving connects the server and enables its tools for the current agent. Existing selections, including disabled tools, are preserved. Connections last until disconnect or application exit. Ask approves every MCP tool call; Plan blocks MCP calls; Yolo runs selected tools without asking. Servers and tools are independent of the agent's model provider.".into(), actions)
 }
 
-pub(super) fn available(runtime: &Runtime, id: &str, server: &McpToolProvider) -> Vec<AiTool> {
+pub(super) fn available(runtime: &Service, id: &str, server: &McpToolProvider) -> Vec<AiTool> {
     server
         .get_tools()
         .unwrap_or_default()
@@ -101,7 +101,7 @@ struct Shown<'a> {
 pub(super) async fn detail(
     state: &State,
     current: &SessionConfig,
-    runtime: &Runtime,
+    runtime: &Service,
     config: &Server,
     offset: usize,
     tools_page: bool,
