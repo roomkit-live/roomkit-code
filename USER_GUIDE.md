@@ -205,10 +205,10 @@ uses reverse video to keep the area visible.
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
 scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
-adds a line break. The microphone moves to the toolbar below the reply field.
-Click it or press **Ctrl+G** to start a call. The small waveform moves while
+adds a line break. The waveform button sits at the far right of the toolbar below
+the reply field. Click it or press **Ctrl+G** to start a call. The small waveform moves while
 you or your voice agent speak and stays still when listening or when the system
-requests reduced motion. The arrow beside the microphone opens voice settings.
+requests reduced motion. The chevron to its left opens voice settings.
 
 Paste an image into the composer to attach it. Open **Commands** to select a slash
 command and edit its arguments. Click a tool call to expand it, **Details** for the
@@ -715,7 +715,7 @@ voice agent.
    output as a reference, so you can interrupt a reply while using speakers.
 4. Press **Ctrl+G** to start talking. The same shortcut ends the call and keeps
    your typed draft. You can also enter **/voice** to start and **/voice stop**
-   to hang up. On desktop you can click the microphone to start and **End voice**
+   to hang up. On desktop you can click the waveform to start and **End voice**
    to hang up. Closing the window also closes the microphone.
 
 ### Choose a voice agent

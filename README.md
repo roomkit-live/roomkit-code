@@ -139,10 +139,9 @@ endpoint must serve the GPT-Live protocol at `<API base>/live/sessions`.
 ChatGPT subscription sign-in uses different credentials.
 
 Press **Ctrl+G** in either interface to connect the selected microphone and speaker.
-On desktop, click the microphone in the welcome field or below the reply field
-during a conversation. The arrow beside it opens voice settings, and **End voice**
-hangs up.
-Press it again to end the voice session. The shortcut keeps your current draft.
+Press it again to hang up and keep your current draft. On desktop, the waveform
+button starts a call from the welcome field or the far right of the toolbar below
+a reply. Its chevron opens voice settings, and **End voice** hangs up.
 You can also type `/voice` to connect.
 Local WebRTC echo cancellation is active by default. It uses speaker playback
 to reduce echo in the microphone signal, so you can speak over GPT-Live

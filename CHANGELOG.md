@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Desktop replies start on one line and grow to six as you type. The voice toolbar shows a subtle waveform while either speaker talks.
+- Desktop replies start on one line and grow to six as you type. The waveform button sits at the right end of the reply toolbar and animates while either speaker talks.
 
-- The standard terminal and native desktop window support talking and typing in the same conversation. Press Ctrl+G to start or end a call. The window also has a microphone button and a menu for the voice agent, provider connection, microphone and speaker. Both interfaces share `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
+- The standard terminal and native desktop window support talking and typing in the same conversation. Press Ctrl+G to start or end a call. The window also has a waveform button and a menu for the voice agent, provider connection, microphone and speaker. Both interfaces share `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
 
 - ACP clients can reopen a saved Code session after restarting the agent. `session/load` replays its messages and tool calls from project history.
 
