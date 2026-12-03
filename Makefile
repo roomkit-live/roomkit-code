@@ -73,12 +73,18 @@ terminal-check:
 	python3 scripts/check-usage.py
 	python3 scripts/check-selection.py
 
+# The native Apple Silicon runtime requires Rust 1.98.
+MSRV = $(if $(filter Darwin-arm64,$(shell uname -s)-$(shell uname -m)),1.98.0,1.94.0)
 msrv:
-	cargo +1.94.0 test --locked --workspace
+	rustup run --install $(MSRV) cargo test --locked --workspace
 
+# Audit each shipped target separately. A union graph would also activate
+# Uzu's Linux GPU dependencies even though Uzu runs only on Apple Silicon.
+AUDIT_TARGETS := aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
 audit:
-	cargo deny $(DENY_FLAGS) --locked check
-	cargo deny $(DENY_FLAGS) --features uzu --target aarch64-apple-darwin --locked check
+	@set -e; for target in $(AUDIT_TARGETS); do \
+		cargo deny $(DENY_FLAGS) --target "$$target" --locked check; \
+	done
 
 # Optional Linux integration; owns a private display, never the user's clipboard.
 .PHONY: clipboard-check
@@ -138,8 +144,9 @@ uninstall:
 # Native Linux rendering, accessibility and keyboard/mouse input on a private display.
 .PHONY: gui-check gui-audit
 gui-audit:
-	cargo deny $(DENY_FLAGS) --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
-	cargo deny $(DENY_FLAGS) --features uzu --target aarch64-apple-darwin --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check
+	@set -e; for target in $(AUDIT_TARGETS); do \
+		cargo deny $(DENY_FLAGS) --target "$$target" --locked --manifest-path desktop/Cargo.toml --config desktop/deny.toml check; \
+	done
 
 gui-check: gui-debug
 	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS GSETTINGS_BACKEND=memory xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- sh -ec '\

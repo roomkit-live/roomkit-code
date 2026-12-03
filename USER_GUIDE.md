@@ -684,12 +684,13 @@ to work with workspace files. Your agent’s tools and the conversation’s perm
 mode determine what it can do. Checkpoints marked **Text chat** can discuss code
 you paste into the conversation. Uzu accepts text input.
 
-For this preview, build from source with Rust 1.98 or later and Xcode's Metal
-toolchain. From the checkout, start the terminal or desktop with one of these commands.
+Uzu is included in the standard terminal and desktop builds on Apple Silicon.
+For a source build, install Xcode's Metal compiler with
+`xcodebuild -downloadComponent MetalToolchain`. From the checkout, start either interface.
 
 ```sh
-cargo run --locked --features uzu
-cargo run --locked --features uzu --manifest-path desktop/Cargo.toml -- --gui
+cargo run --locked
+cargo run --locked --manifest-path desktop/Cargo.toml -- --gui
 ```
 
 Open **/providers → + Add provider → Local Uzu**, leave the URL empty and

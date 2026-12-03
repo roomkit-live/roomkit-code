@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **/models** opens the local model library in the terminal and desktop. Browse Hugging Face GGUFs or Mirai checkpoints, download in the background, and manage installed models independently of the active agent.
-- The optional Uzu provider streams local chat and executes RoomKit tools on supported Mirai models. The model library shows tool support and **/effort** offers the selected checkpoint’s reasoning controls. Choose **Local Uzu** in the provider form or start a new project with `--provider uzu`. See [Local Uzu chat](USER_GUIDE.md#local-uzu-chat).
+- Standard Apple Silicon builds include Uzu for macOS 26.4 or later. It streams local chat and executes RoomKit tools on supported Mirai models. The model library shows tool support and **/effort** offers the selected checkpoint’s reasoning controls. Choose **Local Uzu** in the provider form or start a new project with `--provider uzu`. See [Local Uzu chat](USER_GUIDE.md#local-uzu-chat).
 
 - Desktop replies start on one line and grow to six as you type. The single-line toolbar groups conversation settings on the left and voice controls on the right, with a centered AI reminder. The waveform animates during speech.
 

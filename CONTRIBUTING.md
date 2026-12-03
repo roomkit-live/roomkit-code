@@ -1,7 +1,7 @@
 # Contributing
 
-Use the toolchain pinned in `rust-toolchain.toml`. Rust 1.94 is the minimum
-supported version. Run `make check`, `make msrv` and `make audit` before delivery,
+Use the toolchain pinned in `rust-toolchain.toml`. The terminal requires Rust 1.98 on Apple Silicon and Rust 1.94 on Linux and Intel Macs.
+Apple Silicon builds use Xcode’s Metal compiler. Install it with `xcodebuild -downloadComponent MetalToolchain`. Run `make check`, `make msrv` and `make audit` before delivery,
 and on Linux with Docker `make redis-check`: the executor pool and session group
 scenarios, which CI runs on Linux after `make check`.
 Install cargo-deny with `cargo install cargo-deny --locked` for the audit gate.

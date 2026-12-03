@@ -1,31 +1,20 @@
 //! Mirai model discovery and the embedded Metal provider.
 use super::{CodeProvider, ModelInfo};
-#[cfg(feature = "uzu")]
 use roomkit_ai::AiProvider;
-#[cfg(feature = "uzu")]
 use roomkit_providers_uzu::{Uzu, UzuConfig};
 
 pub(crate) fn check_platform() -> Result<(), String> {
-    #[cfg(feature = "uzu")]
-    return Uzu::new(UzuConfig::default())
+    Uzu::new(UzuConfig::default())
         .map(drop)
-        .map_err(|e| e.to_string());
-    #[cfg(not(feature = "uzu"))]
-    Err(unavailable())
+        .map_err(|e| e.to_string())
 }
 
 pub(crate) fn default_model() -> String {
-    #[cfg(feature = "uzu")]
-    return UzuConfig::default().model;
-    #[cfg(not(feature = "uzu"))]
-    String::new()
+    UzuConfig::default().model
 }
 
 pub(crate) fn models() -> Vec<ModelInfo> {
-    #[cfg(feature = "uzu")]
-    return Uzu::available_models();
-    #[cfg(not(feature = "uzu"))]
-    Vec::new()
+    Uzu::available_models()
 }
 
 /// Mirai's chat encoding determines which requests the model can accept.
@@ -114,7 +103,6 @@ impl Capabilities {
 #[derive(Default)]
 pub(crate) struct Models {
     known: std::sync::Mutex<std::collections::HashMap<String, Capabilities>>,
-    #[cfg(feature = "uzu")]
     loaded: std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Weak<Uzu>>>,
 }
 
@@ -139,7 +127,7 @@ impl Models {
         &self,
         provider: &CodeProvider,
     ) -> Result<Capabilities, String> {
-        #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         if let CodeProvider::Uzu(uzu) = provider {
             let info = tokio::time::timeout(
                 std::time::Duration::from_secs(10),
@@ -156,7 +144,6 @@ impl Models {
         Err("Uzu model metadata is unavailable on this platform".into())
     }
 
-    #[cfg(feature = "uzu")]
     pub(crate) fn provider(
         &self,
         model: &str,
@@ -182,23 +169,8 @@ impl Models {
         *slot = std::sync::Arc::downgrade(&live);
         Ok(CodeProvider::Uzu(live))
     }
-
-    #[cfg(not(feature = "uzu"))]
-    pub(crate) fn provider(&self, _: &str, _: Option<u32>) -> Result<CodeProvider, String> {
-        Err(unavailable())
-    }
 }
 
-#[cfg(not(feature = "uzu"))]
-fn unavailable() -> String {
-    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        "This build omits Uzu. On macOS 26.4 or later, build with --features uzu.".into()
-    } else {
-        "Uzu requires an Apple Silicon Mac running macOS 26.4 or later".into()
-    }
-}
-
-#[cfg(feature = "uzu")]
 pub(crate) async fn list_models() -> Result<Vec<ModelInfo>, String> {
     let client = Uzu::new(UzuConfig::default()).map_err(|e| e.to_string())?;
     // Listing refreshes the registry only. The built-in catalogue also works offline.
@@ -206,11 +178,6 @@ pub(crate) async fn list_models() -> Result<Vec<ModelInfo>, String> {
         Ok(Ok(models)) if !models.is_empty() => Ok(models),
         _ => Ok(models()),
     }
-}
-
-#[cfg(not(feature = "uzu"))]
-pub(crate) async fn list_models() -> Result<Vec<ModelInfo>, String> {
-    Err(unavailable())
 }
 
 pub(crate) fn text_request(ctx: &roomkit_ai::AiContext) -> roomkit_ai::AiContext {
@@ -277,7 +244,7 @@ mod tests {
         assert_eq!(super::Capabilities::default().effort_value("high"), None);
     }
 
-    #[cfg(all(feature = "uzu", target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[test]
     fn agents_and_titles_reuse_the_live_model_without_a_download() -> crate::Result<()> {
         if super::check_platform().is_err() {
