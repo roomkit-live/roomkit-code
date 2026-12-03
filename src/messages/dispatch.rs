@@ -2,7 +2,7 @@
 use super::{
     delivery::{Posts, after_post},
     network::Network,
-    record::Mail,
+    record::{Kind, Mail},
 };
 use roomkit::model::{ChannelId, EventStatus, RoomEvent, TextContent};
 use roomkit::{ConversationStore, PostOptions};
@@ -119,6 +119,12 @@ impl PendingPost {
         if !super::writable(kit, &room, self.organization.clone()).await? {
             return after_post(net, kit, &event, &mail, true).await;
         }
+        while let Some(result) = posts.try_join_next() {
+            result??;
+        }
+        if overloaded(net, kit, &event, &mail, posts).await? {
+            return Ok(());
+        }
         let options = PostOptions {
             metadata: self
                 .executor_target
@@ -132,7 +138,8 @@ impl PendingPost {
         let destination = room.clone();
         let owner = kit.clone();
         let network = net.cloned();
-        let (admitted, mut result) = tokio::sync::oneshot::channel();
+        let (admitted, mut result) = tokio::sync::oneshot::channel::<crate::Result<()>>();
+        let (post_key, source) = (key.clone(), host.clone());
         posts.spawn(async move {
             match owner
                 .post(&destination, TextContent::new(self.text), options)
@@ -153,30 +160,84 @@ impl PendingPost {
                     roomkit::RoomKitError::NoRecipient { .. }
                     | roomkit::RoomKitError::ChannelNotRegistered { .. }
                     | roomkit::RoomKitError::ChannelNotFound { .. }
+                    | roomkit::RoomKitError::RoomNotFound(_)
                     | roomkit::RoomKitError::RoomClosed { .. },
                 ) => {
-                    after_post(network.as_ref(), &owner, &event, &mail, true).await?;
-                    let _ = admitted.send(Ok(()));
-                    Ok(())
-                }
-                Err(_) if matches!(mail.kind, super::record::Kind::ToSession { .. }) => {
-                    after_post(network.as_ref(), &owner, &event, &mail, true).await?;
-                    let _ = admitted.send(Ok(()));
-                    Ok(())
+                    let outcome = after_post(network.as_ref(), &owner, &event, &mail, true).await;
+                    admitted.send(outcome).err().unwrap_or(Ok(()))
                 }
                 Err(error) => {
-                    let _ = admitted.send(Err(error));
-                    Ok(())
+                    // Once the durable post released the reader, the task
+                    // owns its error. Before admission the reader can retry.
+                    if owner
+                        .store()
+                        .get_event_by_idempotency_key(&destination, &post_key, Some(&source))
+                        .await?
+                        .is_some()
+                    {
+                        let _ = admitted.send(Ok(()));
+                        if matches!(mail.kind, Kind::Message | Kind::ToSession { .. })
+                            && (mail.remote.is_some()
+                                || !super::delivery::has_local_reply(&owner, &event).await?)
+                        {
+                            super::delivery::notice(
+                                network.as_ref(),
+                                &owner,
+                                &event,
+                                &mail,
+                                "The receiving turn failed before a reply could be confirmed.",
+                            )
+                            .await?;
+                        }
+                        Err(error.into())
+                    } else {
+                        admitted.send(Err(error.into())).err().unwrap_or(Ok(()))
+                    }
                 }
             }
         });
         loop {
             tokio::select! {
-                status = &mut result => return Ok(status??),
+                status = &mut result => return status?,
                 () = tokio::time::sleep(Duration::from_millis(50)) => {
                     if recorded().await?.is_some() { return Ok(()) }
                 }
             }
         }
     }
+}
+
+/// Steering and receiving a human-addressed reply need no new turn. Reserve
+/// additional slots for agent-addressed results, so questions waiting on
+/// their peers cannot exhaust all the capacity for replies.
+async fn overloaded(
+    net: Option<&Network>,
+    kit: &Kit,
+    event: &RoomEvent,
+    mail: &Mail,
+    posts: &mut Posts,
+) -> crate::Result<bool> {
+    const MAX_QUESTIONS: usize = 16;
+    if posts.len() < MAX_QUESTIONS {
+        return Ok(false);
+    }
+    if matches!(mail.kind, Kind::Message | Kind::ToSession { .. }) {
+        super::delivery::notice(
+            net,
+            kit,
+            event,
+            mail,
+            "The receiving session is busy. Please send this question again later.",
+        )
+        .await?;
+        return Ok(true);
+    }
+    // Beyond the reserved response capacity, apply backpressure only to
+    // a result that actually needs another model turn. Keep its cursor pending.
+    if posts.len() >= MAX_QUESTIONS * 2
+        && let Some(result) = posts.join_next().await
+    {
+        result??;
+    }
+    Ok(false)
 }

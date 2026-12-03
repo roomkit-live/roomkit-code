@@ -60,17 +60,10 @@ impl Scheduler {
     ) -> Result<(super::Worker, Lease, Arc<dyn TurnLink>)> {
         let mut refusal_deadline = None;
         loop {
-            let reserve = self.reserve(ram, ticket);
-            let reservation = if let Some(deadline) = refusal_deadline {
-                tokio::time::timeout_at(deadline, reserve)
-                    .await
-                    .map_err(|_| {
-                        RoomKitError::Runtime("No matching worker accepted the turn".into())
-                    })?
-            } else {
-                reserve.await
-            };
-            let (worker, at, claim) = reservation.map_err(RoomKitError::Runtime)?;
+            let (worker, at, claim) = self
+                .reserve(ram, ticket, refusal_deadline)
+                .await
+                .map_err(RoomKitError::Runtime)?;
             let lease = Lease::start(
                 self.inventory.registry.clone(),
                 &worker.instance,
@@ -104,9 +97,15 @@ impl Scheduler {
         &self,
         ram: u64,
         ticket: &super::queue::Ticket,
+        refusal_deadline: Option<Instant>,
     ) -> std::result::Result<(super::Worker, Instant, String), String> {
         let mut unreachable: Option<Instant> = None;
         loop {
+            // Finish an outstanding claim, including its cleanup, before
+            // checking the retry deadline. Cancelling EVAL loses its receipt.
+            if refusal_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Err("No matching worker accepted the turn".into());
+            }
             let claim = uuid::Uuid::new_v4().to_string();
             match self.claim_one(&claim, ram, ticket).await {
                 Ok(Some((worker, at))) => return Ok((worker, at, claim)),
@@ -136,8 +135,15 @@ impl Scheduler {
         ticket: &super::queue::Ticket,
     ) -> std::result::Result<Option<(super::Worker, Instant)>, String> {
         let registry = &self.inventory.registry;
-        let mut guard = self.queue.admission.lock().await;
-        let rows = guard.rows(self.inventory.rows()).await?;
+        let mut guard = tokio::select! {
+            biased;
+            () = self.closed.cancelled() => return Err("Executor pool closed".into()),
+            guard = self.queue.admission.lock() => guard,
+        };
+        let rows = tokio::select! {
+            () = self.closed.cancelled() => return Err("Executor pool closed".into()),
+            rows = guard.rows(self.inventory.rows()) => rows?,
+        };
         for worker in ticket.candidates(rows) {
             let sent = Instant::now();
             match tokio::time::timeout(CLAIM_WITHIN, registry.claim(worker, turn, ram)).await {

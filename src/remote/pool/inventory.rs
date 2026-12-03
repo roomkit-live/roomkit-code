@@ -150,11 +150,23 @@ impl Tool for Inventory {
 /// record itself, and a line break or a control character in it would let
 /// it write lines of its own into the tool's answer.
 pub(super) fn shown(text: &str) -> std::borrow::Cow<'_, str> {
-    if text.chars().any(char::is_control) {
+    if text.chars().count() > 512 {
+        let mut shown: String = text
+            .chars()
+            .take(512)
+            .flat_map(char::escape_debug)
+            .collect();
+        shown.push('…');
+        shown.into()
+    } else if text.chars().any(unsafe_display_char) {
         text.escape_debug().to_string().into()
     } else {
         text.into()
     }
+}
+
+pub(super) fn unsafe_display_char(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 fn describe(row: &Row) -> String {

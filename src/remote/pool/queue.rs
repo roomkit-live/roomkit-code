@@ -286,3 +286,59 @@ impl Drop for Ticket {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ticket(queue: &Arc<Queue>, id: u64) -> Ticket {
+        lock(&queue.state).active.insert(
+            id,
+            Entry {
+                room: String::new(),
+                parent: String::new(),
+                task: String::new(),
+                delegated_turn: None,
+                closed: Default::default(),
+                title: String::new(),
+                req: Requirements::default(),
+                pinned: None,
+                refused: BTreeSet::new(),
+                submitting: false,
+                peer: None,
+                reason: String::new(),
+                placement: None,
+            },
+        );
+        Ticket {
+            queue: queue.clone(),
+            id,
+        }
+    }
+
+    #[test]
+    fn earlier_tickets_only_reserve_the_matching_capacity_they_still_need() -> crate::Result<()> {
+        let queue = Arc::new(Queue::default());
+        let first = ticket(&queue, 0);
+        let next = ticket(&queue, 1);
+        let worker = serde_json::from_value(serde_json::json!({
+            "name": "mini", "instance": "i", "slots": 2, "arch": "aarch64",
+            "os": "macos", "labels": {}, "metrics": super::super::metrics::Metrics::default()
+        }))?;
+        let mut rows = [Row {
+            worker,
+            used: 0,
+            age: 0,
+            serving: true,
+        }];
+        assert_eq!(next.candidates(&rows).len(), 1);
+        rows[0].used = 1;
+        assert!(next.candidates(&rows).is_empty());
+        first.submitting();
+        assert_eq!(next.candidates(&rows).len(), 1);
+        first.refused("i");
+        assert!(first.candidates(&rows).is_empty());
+        assert_eq!(next.candidates(&rows).len(), 1);
+        Ok(())
+    }
+}

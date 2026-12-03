@@ -1,5 +1,5 @@
 //! Resource samples used for executor placement.
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(test, not(target_os = "macos")))]
 mod linux;
 #[cfg(any(test, target_os = "macos"))]
 mod macos;

@@ -1,12 +1,15 @@
 //! Linux resource sampling, including cgroup v2 memory limits.
+#[cfg(not(target_os = "macos"))]
 use super::Metrics;
 use std::fs;
 
+#[cfg(not(target_os = "macos"))]
 #[derive(Default)]
 pub(in crate::remote::pool) struct Sampler {
     previous: Option<(u64, u64)>,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Sampler {
     pub async fn read(&mut self) -> Metrics {
         let load = fs::read_to_string("/proc/loadavg")
@@ -41,6 +44,7 @@ impl Sampler {
         }
     }
 }
+#[cfg(not(target_os = "macos"))]
 fn available_mib() -> u64 {
     let mem = fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let kb = mem.lines().find_map(|l| {
@@ -80,7 +84,17 @@ fn capped_memory(mut bytes: u64, mount: &std::path::Path, membership: &str) -> u
                 .ok()
         };
         if let Some((limit, used)) = read("memory.max").zip(read("memory.current")) {
-            bytes = bytes.min(limit.saturating_sub(used));
+            let stats = fs::read_to_string(directory.join("memory.stat")).unwrap_or_default();
+            let reclaimable = stats
+                .lines()
+                .filter_map(|line| {
+                    let (name, number) = line.split_once(' ')?;
+                    matches!(name, "inactive_file" | "slab_reclaimable")
+                        .then(|| number.parse::<u64>().ok())
+                        .flatten()
+                })
+                .fold(0u64, u64::saturating_add);
+            bytes = bytes.min(limit.saturating_sub(used.saturating_sub(reclaimable)));
         }
     }
     bytes
@@ -102,6 +116,14 @@ mod tests {
         assert_eq!(
             capped_memory(4000, root.path(), "0::/user.slice/worker.service"),
             150
+        );
+        fs::write(
+            slice.join("memory.stat"),
+            "inactive_file 100\nactive_file 500\nslab_reclaimable 50\n",
+        )?;
+        assert_eq!(
+            capped_memory(4000, root.path(), "0::/user.slice/worker.service"),
+            300
         );
         fs::write(slice.join("memory.max"), "max")?;
         assert_eq!(

@@ -203,19 +203,28 @@ pub(super) async fn notice(
     mail: &Mail,
     status: &str,
 ) -> crate::Result<()> {
-    use super::reply::{Acknowledgement, Unreachable};
+    use super::reply::Unreachable;
     let subject: String = mail.text.chars().take(100).collect();
     let text = format!("{status}\nMessage: {subject}");
     let kind = Kind::Notice(event.id.clone());
     match super::reply::respond(net, kit, event, mail, kind, &text).await {
-        Ok(Acknowledgement::Saved) => Ok(()),
-        Ok(Acknowledgement::LocalWritePending) => {
-            Err("Could not persist the accepted session response".into())
-        }
+        Ok(_) => Ok(()),
         // Nobody waits for it any more, and trying again changes nothing:
         // the inbox goes on to its next message.
         Err(error) if error.is::<Unreachable>() => Ok(()),
-        Err(error) => Err(error),
+        Err(error) => {
+            // Transmission may fail after the response was durably reserved.
+            // The network worker retries that payload without holding the inbox.
+            if let Some(net) = net.filter(|_| mail.remote.is_some())
+                && net
+                    .pending_responses(kit)
+                    .await?
+                    .contains_key(event.id.as_str())
+            {
+                return Ok(());
+            }
+            Err(error)
+        }
     }
 }
 

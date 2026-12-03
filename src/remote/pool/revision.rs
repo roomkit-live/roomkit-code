@@ -121,9 +121,9 @@ impl Checkout {
     pub(super) fn display(&self) -> String {
         format!(
             "{} · {} · {} · {}",
-            self.repository.display().to_string().escape_debug(),
-            self.branch.escape_debug(),
-            self.head.escape_debug(),
+            super::inventory::shown(&self.repository.to_string_lossy()),
+            super::inventory::shown(&self.branch),
+            super::inventory::shown(&self.head),
             if self.dirty { "dirty" } else { "clean" }
         )
     }

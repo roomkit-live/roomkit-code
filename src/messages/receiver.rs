@@ -36,20 +36,32 @@ impl Messages {
         while let Err(error) = recover_session_questions(kit, room).await {
             report_unavailable(diagnostics, error.as_ref()).await;
         }
-        if let Some(net) = self.network.get().filter(|net| net.room == *room).cloned() {
-            let (messages, kit) = (self.clone(), kit.clone());
-            let diagnostics = diagnostics.clone();
-            posts.spawn(async move {
-                while let Err(error) = net.reconcile(&kit, &messages).await {
-                    report_unavailable(&diagnostics, error.as_ref()).await;
+        let listen = async {
+            loop {
+                if let Err(error) = self.poll(kit, room, &mut posts, diagnostics).await {
+                    if matches!(error.downcast_ref(), Some(roomkit::RoomKitError::RoomNotFound(id)
+                        | roomkit::RoomKitError::RoomClosed { room_id: id }) if id == room)
+                    {
+                        break;
+                    }
+                    report_unavailable(diagnostics, error.as_ref()).await;
                 }
-                Ok(())
-            });
-        }
-        loop {
-            if let Err(error) = self.poll(kit, room, &mut posts, diagnostics).await {
-                report_unavailable(diagnostics, error.as_ref()).await;
             }
+        };
+        let Some(net) = self.network.get().filter(|net| net.room == *room) else {
+            return listen.await;
+        };
+        let recovery = async {
+            loop {
+                match net.reconcile(kit, self, diagnostics).await {
+                    Ok(()) => net.retry_responses.notified().await,
+                    Err(error) => report_unavailable(diagnostics, error.as_ref()).await,
+                }
+            }
+        };
+        tokio::select! {
+            () = listen => {},
+            () = recovery => {},
         }
     }
 
@@ -142,11 +154,6 @@ impl Messages {
         let records = mail_after(kit, room, cursor.after()).await?;
         let full = records.len() == usize::from(BATCH);
         for event in records {
-            if posts.len() >= usize::from(BATCH)
-                && let Some(result) = posts.join_next().await
-            {
-                result??;
-            }
             let index = event.index;
             if let Some(mail) = Mail::read(&event)
                 && cursor.pending(mail.remote.is_some(), index)

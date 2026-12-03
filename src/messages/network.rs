@@ -55,6 +55,7 @@ pub(super) struct Network {
     pub channel: ChannelId,
     scope: String,
     pub wake: Arc<tokio::sync::Notify>,
+    pub retry_responses: Arc<tokio::sync::Notify>,
     /// The group's key, which seals what this session sends and checks the
     /// receipts it gets back.
     guard: seal::Guard,
@@ -104,6 +105,7 @@ impl Network {
                 crate::remote::without_credentials(address)?,
             ))?),
             wake,
+            retry_responses: Default::default(),
             guard,
             responses: Default::default(),
         };

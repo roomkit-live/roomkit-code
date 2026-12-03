@@ -11,16 +11,40 @@ impl Sampler {
             output("/usr/sbin/iostat", &["-n", "0", "-C", "-c", "2", "-w", "1"]),
             output("/usr/bin/vm_stat", &[]),
         );
-        let (busy, load) = cpu.as_deref().and_then(cpu_sample).unzip();
+        let (mut busy, mut load) = cpu.as_deref().and_then(cpu_sample).unzip();
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        if load.is_none() {
+            let (average, processes) = tokio::join!(
+                output("/usr/sbin/sysctl", &["-n", "vm.loadavg"]),
+                output("/bin/ps", &["-A", "-o", "pcpu="])
+            );
+            load = average
+                .as_deref()
+                .and_then(|s| measurement(s.split_whitespace().nth(1)?));
+            busy = processes.as_deref().and_then(|s| process_cpu(s, cpus));
+        }
         super::Metrics {
-            cpus: std::thread::available_parallelism()
-                .map(usize::from)
-                .unwrap_or(1),
+            cpus,
             available_mib: memory.as_deref().and_then(available_mib).unwrap_or(0),
             load,
             busy,
         }
     }
+}
+
+fn measurement(text: &str) -> Option<f64> {
+    text.trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && *n >= 0.0)
+}
+
+fn process_cpu(rows: &str, cpus: usize) -> Option<u8> {
+    let total = rows
+        .lines()
+        .filter_map(measurement)
+        .reduce(|sum, n| sum + n)?;
+    Some((total / cpus.max(1) as f64).round().clamp(0.0, 100.0) as u8)
 }
 
 #[cfg(target_os = "macos")]
@@ -96,6 +120,8 @@ mod tests {
         );
         assert_eq!(cpu_sample(&format!("{first}0 0 101 0 0 0")), None);
         assert_eq!(cpu_sample(&format!("{first}0 0 100 NaN 0 0")), None);
+        assert_eq!(process_cpu("40.0\n60.0", 4), Some(25));
+        assert_eq!(process_cpu("unavailable\nNaN", 4), None);
     }
 
     #[test]

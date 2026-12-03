@@ -339,10 +339,14 @@ async fn writable(
     room: &RoomId,
     organization_id: Option<String>,
 ) -> Result<bool, String> {
-    let bindings = kit
+    let bindings = match kit
         .list_bindings(room, roomkit::ListBindingsOptions { organization_id })
         .await
-        .map_err(|_| "Cannot inspect session access")?;
+    {
+        Ok(bindings) => bindings,
+        Err(error) if reply::room_gone(&error) => return Ok(false),
+        Err(_) => return Err("Cannot inspect session access".into()),
+    };
     Ok(bindings.iter().any(|b| {
         b.channel_id.as_str() == crate::names::TERMINAL
             && b.access == roomkit::model::Access::ReadWrite

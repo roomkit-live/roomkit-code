@@ -291,8 +291,8 @@ Both terminals use their own project files, SQLite history, model and tool
 permissions. Joining a group advertises only the named starting conversation.
 Group members can read that conversation’s current display title, including an
 automatic one, by opening their recipient picker or listing sessions. A group
-key authenticates title queries and replies when configured. A peer that does
-not provide a title is listed by its original session ID. A rename keeps its
+key authenticates title queries and replies when configured. The picker uses
+the original session ID when a discovered peer has no display title. A rename keeps its
 mailbox address. Other conversations opened with `/new` or `/resume` stay local. Use `/message`
 to choose an exact live address when several sessions have the same name.
 
@@ -327,8 +327,13 @@ A message you type is saved before sending. Its history shows **Delivery
 unconfirmed** until the peer acknowledges it or returns a reply or delivery
 notice. Check the conversation before resending an unconfirmed message.
 A remote reply and its automatic no-reply notice share one outcome per
-question. If delivery is interrupted, reopening the recipient in the same
-group retries its pending response with the original answer and message ID. Group names separate discovery on the broker. Anyone with access to
+question. If delivery is interrupted, the recipient retries its pending response
+with the original answer and message ID. Reopening it in the same group also
+resumes these retries.
+A broker outage keeps the response pending. If two successful directory checks
+at least 30 seconds apart both show that the original mailbox is gone, the
+recipient records an interruption and stops retrying that response.
+Group names separate discovery on the broker. Anyone with access to
 the group's Redis keys can participate, so use a broker restricted to trusted
 participants. An executor pool and shared project directory are optional.
 
@@ -345,9 +350,10 @@ session records `session_message_refused` in its diagnostics. The key
 is never sent to the broker nor passed to commands. Members still trust each
 other: it does not tell one member from another.
 
-The key does not encrypt: whoever reads the broker reads the messages. The list
-of sessions comes from the broker as it is: an outsider can appear in it, but
-cannot seal a message or a receipt. A sealed message does not expire: captured
+Whoever reads the broker can read the messages. In a sealed group, only peers
+that answer a fresh discovery challenge with the shared key appear in the list
+of sessions. An open group lists the mailboxes advertised on its broker.
+A sealed message does not expire: captured
 on the broker, it can be given again to its recipient while that session runs,
 and is taken if it was not stored the first time. The executor pool on the
 same Redis is not covered by the key.

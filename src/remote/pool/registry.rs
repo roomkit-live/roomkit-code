@@ -15,9 +15,9 @@ type Result<T> = std::result::Result<T, String>;
 const REGISTER: &str = r#"
 local now = tonumber(redis.call('TIME')[1])
 local name, sample = ARGV[1], ARGV[2]
-local prior = redis.call('GET', KEYS[2])
+local prior = redis.pcall('GET', KEYS[2])
 local read, w = pcall(cjson.decode, prior or 'null')
-if read and type(w) == 'table' and w.instance ~= ARGV[3] and
+if read and type(w) == 'table' and w.name == name and type(w.instance) == 'string' and w.instance ~= ARGV[3] and
    tonumber(redis.call('ZSCORE', KEYS[1], name) or 0) > now-10 then return 0 end
 redis.call('SET', KEYS[2], sample, 'EX', 86400)
 redis.call('ZADD', KEYS[1], now, name)
@@ -25,7 +25,7 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now-86400)
 redis.call('EXPIRE', KEYS[1], 86400)
 return 1"#;
 const RETIRE: &str = r#"
-local data = redis.call('GET', KEYS[2])
+local data = redis.pcall('GET', KEYS[2])
 local read, w = pcall(cjson.decode, data or 'null')
 if read and type(w) == 'table' and w.instance == ARGV[2] then
     redis.call('ZADD',KEYS[1],tonumber(redis.call('TIME')[1])-10,ARGV[1])
@@ -35,29 +35,35 @@ const WORKERS: &str = r#"
 local now = tonumber(redis.call('TIME')[1])
 local rows = {}
 for _,name in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], now-86400, '+inf')) do
-    local data = redis.pcall('GET', ARGV[1]..':worker:'..name)
+    local key = ARGV[1]..':worker:'..name
+    local size = redis.pcall('STRLEN', key)
+    local data = type(size) == 'number' and size <= 1048576 and redis.pcall('GET', key)
     if type(data) == 'string' then
         local read, w = pcall(cjson.decode, data)
         local used = 0
-        if read and type(w) == 'table' and type(w.instance) == 'string' then
+        if read and type(w) == 'table' and w.name == name and type(w.instance) == 'string' then
             used = redis.pcall('ZCOUNT',ARGV[1]..':slots:'..w.instance,'('..now,'+inf')
             if type(used) ~= 'number' then used = 65535 end
+        else
+            data = ''
         end
         local seen = tonumber(redis.call('ZSCORE',KEYS[1],name))
         table.insert(rows,{data,math.max(0,now-seen),used})
+    else
+        table.insert(rows,{'',0,0})
     end
 end
 return rows"#;
 const CLAIM: &str = r#"
 local now=tonumber(redis.call('TIME')[1])
-local row=redis.call('GET', KEYS[2])
-if not row then return 0 end
+local row=redis.pcall('GET', KEYS[2])
+if type(row)~='string' then return 0 end
 local read,w=pcall(cjson.decode,row)
 if not read or type(w)~='table' or type(w.metrics)~='table' or
    type(w.metrics.available_mib)~='number' or type(w.slots)~='number' then return 0 end
-if w.instance~=ARGV[2] or w.metrics.available_mib<tonumber(ARGV[4]) or
+if w.name~=ARGV[1] or w.instance~=ARGV[2] or w.metrics.available_mib<tonumber(ARGV[4]) or
    tonumber(redis.call('ZSCORE',KEYS[1],ARGV[1]) or 0)<=now-10 then return 0 end
-redis.call('ZREMRANGEBYSCORE',KEYS[3],'-inf',now)
+if type(redis.pcall('ZREMRANGEBYSCORE',KEYS[3],'-inf',now))~='number' then return 0 end
 if redis.call('ZCARD',KEYS[3])>=w.slots then return 0 end
 redis.call('ZADD',KEYS[3],now+20,ARGV[3])
 redis.call('EXPIRE',KEYS[3],30)
@@ -157,9 +163,9 @@ fn row(record: &[u8], age: u64, used: u64) -> Option<Row> {
         || [&worker.name, &worker.os, &worker.arch]
             .iter()
             .any(|id| super::identifier(id).is_err())
-        || worker.instance.is_empty()
-        || worker.instance.len() > 256
-        || worker.instance.chars().any(char::is_control)
+        || !worker.instance.split_once('~').is_some_and(|(name, id)| {
+            name == worker.name && id.len() == 32 && uuid::Uuid::try_parse(id).is_ok()
+        })
         || worker
             .host_os
             .iter()
@@ -168,9 +174,15 @@ fn row(record: &[u8], age: u64, used: u64) -> Option<Row> {
             .any(|id| super::identifier(id).is_err())
         || worker.profiles.iter().any(|p| {
             crate::profiles::profile_id(&p.id).is_err()
-                || p.label.chars().chain(p.model.chars()).any(char::is_control)
+                || !display_field(&p.label)
+                || !display_field(&p.model)
+                || p.tools.iter().any(|tool| !display_field(tool))
         })
-        || worker.model.iter().any(|s| s.chars().any(char::is_control))
+        || worker
+            .model
+            .iter()
+            .chain(&worker.version)
+            .any(|s| !display_field(s))
     {
         return None;
     }
@@ -180,6 +192,10 @@ fn row(record: &[u8], age: u64, used: u64) -> Option<Row> {
         age,
         used: u16::try_from(used).unwrap_or(u16::MAX),
     })
+}
+
+fn display_field(value: &str) -> bool {
+    value.len() <= 1024 && !value.chars().any(super::inventory::unsafe_display_char)
 }
 
 type WorkerRecord = (Vec<u8>, u64, u64);
@@ -333,17 +349,20 @@ impl Registry {
 mod tests {
     use super::*;
 
+    fn record() -> serde_json::Value {
+        serde_json::json!({
+            "name": "mini", "instance": "mini~00000000000000000000000000000000",
+            "os": "macos", "host_os": null, "arch": "aarch64", "labels": {}, "slots": 2,
+            "metrics": Metrics::default(),
+        })
+    }
+
     /// One record that did not read failed the whole listing: the pool
     /// stopped for the group.
     #[test]
     fn a_record_that_does_not_read_is_left_out_of_the_listing() -> crate::Result<()> {
         assert!(row(b"{\"name\": 3}", 1, 0).is_none());
         assert!(row(b"not json", 1, 0).is_none());
-        let record = serde_json::json!({
-            "name": "mini", "instance": "i", "os": "macos", "host_os": null,
-            "arch": "aarch64", "labels": {}, "slots": 2,
-            "metrics": serde_json::to_value(Metrics::default()).unwrap_or_default(),
-        });
         // Decode the same RESP bulk strings the registry receives from Redis.
         let entry = |data| {
             redis::Value::Array(vec![
@@ -355,7 +374,7 @@ mod tests {
         let reply = redis::Value::Array(vec![
             entry(b"not json".to_vec()),
             entry(vec![0xff]),
-            entry(record.to_string().into_bytes()),
+            entry(record().to_string().into_bytes()),
         ]);
         let records = <Vec<WorkerRecord> as redis::FromRedisValue>::from_redis_value(reply)?;
         let (rows, unread) = listed(records);
@@ -365,6 +384,22 @@ mod tests {
             (&*rows[0].worker.name, rows[0].age, rows[0].used),
             ("mini", 4, 1)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_workers_own_instance_and_one_line_metadata_can_be_listed() -> crate::Result<()> {
+        for (field, value) in [
+            ("version", "0.6\nunknown"),
+            ("instance", "other~00000000000000000000000000000000"),
+            ("name", "mini/default"),
+        ] {
+            let mut bad = record();
+            bad[field] = value.into();
+            assert!(row(&serde_json::to_vec(&bad)?, 0, 0).is_none());
+        }
+        let full = row(&serde_json::to_vec(&record())?, 0, 65536).ok_or("Missing worker")?;
+        assert_eq!(full.used, u16::MAX);
         Ok(())
     }
 }

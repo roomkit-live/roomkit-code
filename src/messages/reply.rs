@@ -20,13 +20,16 @@ pub(super) async fn original(
         .await
         .map_err(|e| ToolError::refused(e.to_string()))?
         .ok_or_else(|| ToolError::refused("No such message in this session"))?;
-    let mail = Mail::read(&event)
-        .filter(|m| {
-            matches!(m.kind, Kind::Message | Kind::ToSession { .. })
-                && m.destination(&event.room_id) == room
-        })
+    let mail = original_mail(&event, room)
         .ok_or_else(|| ToolError::refused("This event does not accept a reply"))?;
     Ok((event, mail))
+}
+
+pub(super) fn original_mail(event: &RoomEvent, room: &RoomId) -> Option<Mail> {
+    Mail::read(event).filter(|m| {
+        matches!(m.kind, Kind::Message | Kind::ToSession { .. })
+            && m.destination(&event.room_id) == room
+    })
 }
 
 pub(super) fn reply_id(id: &EventId) -> crate::Result<EventId> {
@@ -63,6 +66,13 @@ impl std::fmt::Display for Unreachable {
 
 impl std::error::Error for Unreachable {}
 
+pub(super) fn room_gone(error: &roomkit::RoomKitError) -> bool {
+    matches!(
+        error,
+        roomkit::RoomKitError::RoomNotFound(_) | roomkit::RoomKitError::RoomClosed { .. }
+    )
+}
+
 pub(super) async fn respond(
     net: Option<&super::network::Network>,
     kit: &RoomKit<SqliteStore>,
@@ -71,7 +81,10 @@ pub(super) async fn respond(
     kind: Kind,
     text: &str,
 ) -> crate::Result<Acknowledgement> {
-    let room = kit.get_room(&event.room_id, Default::default()).await?;
+    let room = match kit.get_room(&event.room_id, Default::default()).await {
+        Err(error) if room_gone(&error) => return Err(Unreachable.into()),
+        found => found?,
+    };
     let response = Mail {
         from: original.destination(&event.room_id).clone(),
         text: text.into(),
@@ -88,10 +101,13 @@ pub(super) async fn respond(
         organization_id: room.organization_id.clone(),
     };
     let destination = match kit.get_room(&original.from, asked).await {
-        Err(roomkit::RoomKitError::RoomNotFound(_)) => return Err(Unreachable.into()),
+        Err(error) if room_gone(&error) => return Err(Unreachable.into()),
         found => found?,
     };
-    if room.organization_id != destination.organization_id
+    if matches!(
+        destination.status,
+        roomkit::model::RoomStatus::Closed | roomkit::model::RoomStatus::Archived
+    ) || room.organization_id != destination.organization_id
         || !super::writable(kit, &destination.id, destination.organization_id).await?
     {
         return Err(Unreachable.into());
@@ -105,6 +121,9 @@ pub(super) async fn respond(
             && matches!(response.kind, Kind::Notice(_))
             && super::delivery::has_local_reply(kit, event).await?)
     {
+        if error.downcast_ref().is_some_and(room_gone) {
+            return Err(Unreachable.into());
+        }
         return Err(error);
     }
     Ok(Acknowledgement::Saved)

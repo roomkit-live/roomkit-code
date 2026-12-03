@@ -1,5 +1,5 @@
 //! Resolve a live mailbox's display title through an addressed, read-only RoomKit call.
-//! Both proofs bind the mailbox and a fresh nonce. Older peers remain reachable by ID.
+//! Both proofs bind the mailbox and a fresh nonce. A sealed directory lists only proven peers.
 use super::{Kit, Network, digest, seal::Guard};
 use roomkit::model::{ChannelId, EventId, Metadata, RoomId};
 use roomkit::turns::{ChannelCall, TurnBackend, wire::ChannelControl};

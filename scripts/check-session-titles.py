@@ -94,7 +94,7 @@ def network(stack, args, env, root, server):
     wait_screen(peer, "Network session")
     other = picker("mismatch")
     os.write(other.master, b"@")
-    wait_screen(other, "Network session · review")
+    wait_screen(other, "No choices available")
     assert "Budget du modèle" not in screen_text(other.output, 58, 200)
     review.send("/rename Review findings", "Review findings")
     # A fresh lookup sees the same original mailbox under its updated title.
@@ -106,7 +106,7 @@ def network(stack, args, env, root, server):
     messenger.send("@review Check the renamed mailbox", "Message to @review")
     review.wait("Check the renamed mailbox", received)
     assert len(server.prompts) == 1
-    print("Redis titles passed: independent databases, automatic and manual names, key mismatch fallback.")
+    print("Redis titles passed for independent databases, automatic and manual names, and key-based discovery.")
 
 
 def run():

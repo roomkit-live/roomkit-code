@@ -6,7 +6,7 @@ use super::{
 };
 use crate::Result;
 use std::time::Duration;
-use tokio::{task::JoinHandle, time::sleep};
+use tokio::{sync::watch, task::JoinHandle, time::sleep};
 
 /// How long a worker's heartbeats may fail before it stops.
 const UNREACHABLE_FOR: Duration = Duration::from_secs(5 * 60);
@@ -48,8 +48,11 @@ pub(crate) async fn advertise(
     let registry = inventory.registry.clone();
     let mut sampler = Sampler::default();
     let workspace = workspace.to_owned();
-    let (git_repository, checkout) = super::revision::Checkout::sample(&workspace).await;
-    let mut worker = Worker {
+    let ((git_repository, checkout), metrics) = tokio::join!(
+        super::revision::Checkout::sample(&workspace),
+        sampler.read()
+    );
+    let worker = Worker {
         commit_tests: git_repository.is_some(),
         git_repository,
         checkout,
@@ -64,7 +67,7 @@ pub(crate) async fn advertise(
         host_os: args.host_os().map(str::to_owned),
         labels: args.labels(),
         slots: args.slots(),
-        metrics: sampler.read().await,
+        metrics,
     };
     if !registry.publish(&worker).await? {
         return Err(format!("Worker name {} is already online", worker.name).into());
@@ -73,42 +76,10 @@ pub(crate) async fn advertise(
     let instance = worker.instance.clone();
     let registry_copy = registry.clone();
     let heartbeat = tokio::spawn(async move {
-        let mut sampled = tokio::time::Instant::now();
-        let mut unreachable: Option<tokio::time::Instant> = None;
-        loop {
-            sleep(Duration::from_secs(2)).await;
-            if sampled.elapsed() >= Duration::from_secs(30) {
-                (worker.git_repository, worker.checkout) =
-                    super::revision::Checkout::sample(&workspace).await;
-                worker.commit_tests = worker.git_repository.is_some();
-                sampled = tokio::time::Instant::now();
-            }
-            worker.metrics = sampler.read().await;
-            match registry.publish(&worker).await {
-                Ok(true) => {
-                    if unreachable.take().is_some() {
-                        crate::stderr::say("Executor pool reached again: this worker is listed.");
-                    }
-                }
-                Ok(false) => {
-                    return format!("Worker name {} was taken by another instance", worker.name);
-                }
-                // The pool lists a worker as offline ten seconds after its
-                // last heartbeat: one that cannot publish says so, then
-                // stops rather than serve nobody without end.
-                Err(error) => match unreachable {
-                    None => {
-                        crate::stderr::say(&format!(
-                            "{error}: this worker is not listed until it is reached again."
-                        ));
-                        unreachable = Some(tokio::time::Instant::now());
-                    }
-                    Some(since) if since.elapsed() >= UNREACHABLE_FOR => {
-                        return format!("{error} for {} minutes", UNREACHABLE_FOR.as_secs() / 60);
-                    }
-                    Some(_) => {}
-                },
-            }
+        let (updates, latest) = watch::channel(worker);
+        tokio::select! {
+            reason = publish_heartbeats(&registry, latest) => reason,
+            never = sample(&workspace, sampler, updates) => never,
         }
     });
     Ok(Presence {
@@ -117,4 +88,65 @@ pub(crate) async fn advertise(
         name,
         instance,
     })
+}
+
+/// Sampling a slow checkout or an unavailable system tool does not delay
+/// renewal. The heartbeat continues to publish the last completed sample.
+async fn sample(
+    workspace: &std::path::Path,
+    mut sampler: Sampler,
+    updates: watch::Sender<Worker>,
+) -> ! {
+    let mut sampled = tokio::time::Instant::now();
+    loop {
+        sleep(Duration::from_secs(2)).await;
+        let (git, metrics) = if sampled.elapsed() >= Duration::from_secs(30) {
+            let (git, metrics) =
+                tokio::join!(super::revision::Checkout::sample(workspace), sampler.read());
+            sampled = tokio::time::Instant::now();
+            (Some(git), metrics)
+        } else {
+            (None, sampler.read().await)
+        };
+        updates.send_modify(|worker| {
+            worker.metrics = metrics;
+            if let Some(git) = git {
+                (worker.git_repository, worker.checkout) = git;
+                worker.commit_tests = worker.git_repository.is_some();
+            }
+        });
+    }
+}
+
+async fn publish_heartbeats(registry: &Registry, latest: watch::Receiver<Worker>) -> String {
+    let mut unreachable: Option<tokio::time::Instant> = None;
+    loop {
+        sleep(Duration::from_secs(2)).await;
+        let worker = latest.borrow().clone();
+        match registry.publish(&worker).await {
+            Ok(true) => {
+                if unreachable.take().is_some() {
+                    crate::stderr::say("Executor pool reached again: this worker is listed.");
+                }
+            }
+            Ok(false) => {
+                return format!("Worker name {} was taken by another instance", worker.name);
+            }
+            // The pool lists a worker as offline ten seconds after its
+            // last heartbeat: one that cannot publish says so, then
+            // stops rather than serve nobody without end.
+            Err(error) => match unreachable {
+                None => {
+                    crate::stderr::say(&format!(
+                        "{error}: this worker is not listed until it is reached again."
+                    ));
+                    unreachable = Some(tokio::time::Instant::now());
+                }
+                Some(since) if since.elapsed() >= UNREACHABLE_FOR => {
+                    return format!("{error} for {} minutes", UNREACHABLE_FOR.as_secs() / 60);
+                }
+                Some(_) => {}
+            },
+        }
+    }
 }

@@ -38,7 +38,7 @@ impl Network {
         mail: &Mail,
     ) -> crate::Result<Acknowledgement> {
         if !self.owns_endpoint(kit, &mail.from, &route.to).await? {
-            return Err("The receiving session address has expired".into());
+            return Err(crate::messages::reply::Unreachable.into());
         }
         let original = match &mail.kind {
             Kind::Reply(id) | Kind::Notice(id) => id,
@@ -47,16 +47,24 @@ impl Network {
         let Some(response) = self.reserve_response(kit, original, mail).await? else {
             return Ok(Acknowledgement::Saved);
         };
-        self.transmit(
-            &route.to,
-            &route.from,
-            &response_id(&response.kind)?,
-            &response,
-        )
-        .await?;
+        if let Err(error) = self
+            .transmit(
+                &route.to,
+                &route.from,
+                &response_id(&response.kind)?,
+                &response,
+            )
+            .await
+        {
+            self.retry_responses.notify_one();
+            return Err(error);
+        }
         Ok(match self.confirm_response(kit, original, response).await {
             Ok(()) => Acknowledgement::Saved,
-            Err(_) => Acknowledgement::LocalWritePending,
+            Err(_) => {
+                self.retry_responses.notify_one();
+                Acknowledgement::LocalWritePending
+            }
         })
     }
 

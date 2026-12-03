@@ -3,13 +3,12 @@
 Each case launches a receiver and a sender in one new group, with
 ROOMKIT_SESSION_GROUP_KEY set on both, on one, on neither, or to two
 different secrets. The sender writes `@review <tag>` in its composer. A group
-whose members share a key, or that has none, delivers; every other case is
-refused before the receiver's agent sees anything, the sender is told what
-to fix, and the receiver records the refusal in its diagnostics.
+whose members share a key, or that has none, delivers. A sealed sender only
+discovers peers that prove membership. A sealed receiver records any refusal
+of an open sender's message in its diagnostics.
 """
 from contextlib import ExitStack
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -28,9 +27,9 @@ VARIABLE = "ROOMKIT_SESSION_GROUP_KEY"
 CASES = [
     ("one key on both", KEY, KEY, "Message to @review", None),
     ("no key on either", None, None, "Message to @review", None),
-    ("a key on the sender only", KEY, None, f"refused the message: it has no {VARIABLE}", "keyless"),
+    ("a key on the sender only", KEY, None, "Recipient unavailable or ambiguous", None),
     ("a key on the receiver only", None, KEY, "refused the message: it accepts only messages sealed", "unsealed"),
-    ("two different keys", KEY, OTHER_KEY, f"refused the message: its {VARIABLE} differs", "other_key"),
+    ("two different keys", KEY, OTHER_KEY, "Recipient unavailable or ambiguous", None),
 ]
 
 
@@ -89,13 +88,15 @@ def case(binary, broker, label, sender_key, receiver_key, told, refusal):
         for terminal, key in ((receiver, receiver_key), (sender, sender_key)):
             terminal.wait("messages are sealed with" if key else "is open: whoever can write", 0)
         sender.send(f"@review {model.tag}", told)
-        delivered = model.received.wait(15 if refusal is None else 1)
-        assert delivered == (refusal is None), f"{label}: delivered={delivered}"
+        shared = sender_key == receiver_key
+        delivered = model.received.wait(15 if shared else 1)
+        assert delivered == shared, f"{label}: delivered={delivered}"
         assert not idle.called.is_set(), f"{label}: the sender's model was asked"
         assert refusals(receiver_state) == ([refusal] if refusal else []), (label, refusals(receiver_state))
+        if delivered:
+            receiver.wait("RECEIVER_TURN_DONE", 0)
         for terminal in (sender, receiver):
-            os.write(terminal.master, b"\x04")
-            terminal.proc.wait(timeout=15)
+            terminal.close()
         print("PASS", label)
 
 

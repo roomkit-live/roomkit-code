@@ -214,3 +214,40 @@ async fn a_notice_nobody_can_receive_does_not_hold_the_inbox() -> crate::Result<
     kit.close().await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn saturated_posts_do_not_block_a_later_terminal_delivery() -> crate::Result<()> {
+    use super::super::record::Kind;
+    use roomkit::model::EventId;
+    let dir = tempfile::tempdir()?;
+    let kit = RoomKit::new(RoomKitOptions::with_store(SqliteStore::new(
+        SqliteStoreOptions {
+            path: dir.path().join("history.sqlite3"),
+        },
+    )));
+    let room = kit.create_room(Default::default()).await?.id;
+    let id = EventId::new("session-notice-terminal")?;
+    let notice = Mail {
+        from: room.clone(),
+        remote: None,
+        text: "Question delivered".into(),
+        kind: Kind::Notice(EventId::new("session-msg-terminal")?),
+    };
+    notice.write(&kit, &room, id.clone(), None).await?;
+    let row = kit.store().get_event(&id).await?.ok_or("Missing notice")?;
+    let mut cursor = Cursor::default();
+    let mut posts = Posts::new();
+    for _ in 0..BATCH {
+        posts.spawn(std::future::pending());
+    }
+    let diagnostics = crate::diagnostics::Diagnostics::open(dir.path().join("log"), false)?;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        Messages::default().drain(&kit, &room, &mut cursor, &mut posts, &diagnostics),
+    )
+    .await??;
+    assert_eq!(cursor.after(), Some(row.index));
+    assert_eq!(posts.len(), usize::from(BATCH));
+    kit.close().await?;
+    Ok(())
+}
