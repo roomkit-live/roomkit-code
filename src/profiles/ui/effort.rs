@@ -10,7 +10,12 @@ impl Profiles {
         argument: &str,
     ) -> Result<CommandResult, String> {
         let mut state = self.state.lock().await;
-        state.pending = None;
+        // A direct effort change leaves an already-saved connection's model
+        // picker in flight. Opening an effort menu or budget form supersedes it.
+        let direct = !matches!(argument, "" | "detect" | "budget");
+        state
+            .pending
+            .take_if(|p| !matches!(p, PendingUi::ProviderModels(_) if direct));
         self.reread(kit, &mut state).await?;
         let profile = active(&state, current)?;
         if !state.store.uses_llama_cpp(&profile) {
@@ -52,13 +57,19 @@ impl Profiles {
             &self.workspace,
             self.diagnostics.clone(),
         )?;
+        let listing = match &state.pending {
+            Some(PendingUi::ProviderModels(form)) => Some(form.clone()),
+            _ => None,
+        };
         drop(state);
         let levels = local.effort_levels(argument == "detect").await?;
         let mut state = self.state.lock().await;
         state.reload_providers()?;
         state.reload_agents()?;
         let profile = check_target(&state, current, target)?;
-        if state.pending.is_some() {
+        if state.pending.as_ref().is_some_and(
+            |p| !matches!(p, PendingUi::ProviderModels(form) if Some(form) == listing.as_ref()),
+        ) {
             return Err("Another form was opened. Reopen /effort.".into());
         }
         match argument {
