@@ -34,7 +34,7 @@ index aab8419..3e22bad 100644
 +    preview_start: Option<(usize, usize)>,
 +    right_margin: &'static str,
  }
-
+ 
  /// Rows given to the composer once the rest of the screen is placed.
 @@ -292,14 +294,37 @@ fn input(view: &View<'_>, cols: usize) -> Input {
          |action| action.prefix.to_string(),
@@ -84,7 +84,7 @@ index aab8419..3e22bad 100644
 +        right_margin,
      }
  }
-
+ 
 @@ -360,7 +387,7 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
              lines.push(blank());
              continue;
@@ -130,7 +130,7 @@ index aab8419..3e22bad 100644
      lines.extend((0..rows.padding).map(|_| blank()));
      lines
 diff --git a/crates/roomkit-tui/src/render/message.rs b/crates/roomkit-tui/src/render/message.rs
-index 1ce8f38..764a539 100644
+index 1ce8f38..6dd723a 100644
 --- a/crates/roomkit-tui/src/render/message.rs
 +++ b/crates/roomkit-tui/src/render/message.rs
 @@ -20,9 +20,24 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
@@ -145,7 +145,7 @@ index 1ce8f38..764a539 100644
 +        let cut = message.text.starts_with("⏸ ");
 +        if cut || message.text.starts_with("🔊 ") {
 +            let mut header = vec![
-+                span(" ⠲∣⠖ ", Tone::Muted),
++                span(crate::terminal::VOICE_WAVEFORM, Tone::Muted),
 +                span("GPT-Live · audio", Tone::Accent),
 +            ];
 +            if cut {
@@ -221,7 +221,7 @@ index abfb17a..0510814 100644
 @@ -421,7 +421,7 @@ impl Session {
          false
      }
-
+ 
 -    fn advertises(&self, command: &str) -> bool {
 +    pub(crate) fn advertises(&self, command: &str) -> bool {
          self.snapshot
@@ -255,6 +255,101 @@ index 28c3520..782a756 100644
      let focus = session.focus();
      if key.code == KeyCode::F(6)
          && matches!(focus, Focus::Composer | Focus::Picker | Focus::Sidebar)
+diff --git a/crates/roomkit-tui/src/terminal/mod.rs b/crates/roomkit-tui/src/terminal/mod.rs
+index 9504f4e..72a9ac3 100644
+--- a/crates/roomkit-tui/src/terminal/mod.rs
++++ b/crates/roomkit-tui/src/terminal/mod.rs
+@@ -8,6 +8,8 @@ mod keys;
+ mod mouse;
+ mod requests;
+ mod screen;
++mod waveform;
++pub(crate) use waveform::FALLBACK_SPAN as VOICE_WAVEFORM;
+ #[cfg(test)]
+ mod tests;
+ 
+diff --git a/crates/roomkit-tui/src/terminal/screen.rs b/crates/roomkit-tui/src/terminal/screen.rs
+index c013e16..7e754a5 100644
+--- a/crates/roomkit-tui/src/terminal/screen.rs
++++ b/crates/roomkit-tui/src/terminal/screen.rs
+@@ -24,6 +24,7 @@ pub(super) struct Terminal {
+     /// Whether the keyboard protocol is pushed: removed once, by the panic
+     /// hook or the drop that follows it, never twice.
+     keyboard: Arc<AtomicBool>,
++    waveform: super::waveform::Renderer,
+ }
+ 
+ impl Terminal {
+@@ -50,6 +51,7 @@ impl Terminal {
+             previous_colors_disabled,
+             previous_hook: Some(install_panic_hook(mouse, keyboard.clone())),
+             keyboard,
++            waveform: super::waveform::Renderer::new(colors),
+         };
+         execute!(
+             terminal.stdout,
+@@ -86,6 +88,7 @@ impl Terminal {
+     pub fn invalidate(&mut self) {
+         self.previous = None;
+         self.clear = true;
++        self.waveform.invalidate_size();
+     }
+ 
+     pub fn draw(&mut self, frame: &render::Frame) -> io::Result<()> {
+@@ -107,13 +110,16 @@ impl Terminal {
+             if self.previous.as_ref().and_then(|old| old.spans.get(row)) == Some(spans) {
+                 continue;
+             }
++            let screen_row = u16::try_from(row).unwrap_or(u16::MAX);
+             queue!(
+                 self.stdout,
+-                cursor::MoveTo(0, u16::try_from(row).unwrap_or(u16::MAX)),
++                cursor::MoveTo(0, screen_row),
+                 terminal::Clear(terminal::ClearType::CurrentLine)
+             )?;
+-            for span in spans {
+-                self.span(span)?;
++            for (index, span) in spans.iter().enumerate() {
++                let badge =
++                    super::waveform::Renderer::is_header_badge(index, span, spans.get(index + 1));
++                self.span(span, screen_row, badge)?;
+             }
+         }
+         if let Some((col, row)) = frame.cursor {
+@@ -124,7 +130,7 @@ impl Terminal {
+         Ok(())
+     }
+ 
+-    fn span(&mut self, span: &render::Span) -> io::Result<()> {
++    fn span(&mut self, span: &render::Span, row: u16, waveform_badge: bool) -> io::Result<()> {
+         let colors = self.options.color == ColorMode::Always;
+         let mut appearance = appearance(span.tone, &self.options.theme, colors);
+         for (enabled, attribute) in [
+@@ -138,7 +144,15 @@ impl Terminal {
+             }
+         }
+         queue!(self.stdout, style::SetStyle(appearance))?;
+-        super::hyperlinks::print(&mut self.stdout, span)?;
++        let rendered_inline = waveform_badge
++            && self.waveform.print(
++                &mut self.stdout,
++                foreground(span.tone, &self.options.theme),
++                row,
++            )?;
++        if !rendered_inline {
++            super::hyperlinks::print(&mut self.stdout, span)?;
++        }
+         queue!(self.stdout, style::SetAttribute(style::Attribute::Reset))
+     }
+ }
+@@ -253,6 +267,7 @@ impl Drop for Terminal {
+         if let Some(status) = &mut self.status {
+             let _ = status.clear(&mut self.stdout);
+         }
++        let _ = self.waveform.cleanup(&mut self.stdout);
+         restore(
+             &mut self.stdout,
+             self.options.selection == SelectionMode::CopyOnSelect,
 diff --git a/crates/roomkit-tui/src/terminal/tests/keys.rs b/crates/roomkit-tui/src/terminal/tests/keys.rs
 index b66d01b..ac44ea2 100644
 --- a/crates/roomkit-tui/src/terminal/tests/keys.rs
@@ -301,8 +396,613 @@ index b66d01b..ac44ea2 100644
 +    assert_eq!(session.permissions().len(), 1);
 +    assert_eq!(session.draft(), "unfinished draft");
 +}
+diff --git a/crates/roomkit-tui/src/terminal/waveform.rs b/crates/roomkit-tui/src/terminal/waveform.rs
+new file mode 100644
+index 0000000..404006b
+--- /dev/null
++++ b/crates/roomkit-tui/src/terminal/waveform.rs
+@@ -0,0 +1,599 @@
++//! Compact voice waveform icon rendered inline where the terminal supports
++//! cell-grid graphics without confirmation dialogs (iTerm2 Sixel, WezTerm
++//! OSC 1337, Kitty/Ghostty Unicode placeholders), falling back cleanly to
++//! compact Unicode text elsewhere.
++
++use std::fmt::Write as _;
++use std::io::{self, Write};
++
++use base64::{Engine as _, engine::general_purpose::STANDARD};
++
++use crate::render::{Span, Tone};
++
++/// Two-column compact text fallback (with one-column padding on each side).
++pub(crate) const FALLBACK_SPAN: &str = " ⠺⠗ ";
++
++const ICON_COLS: u8 = 2;
++const PNG_SIZE: u32 = 64;
++const KITTY_IMAGE_ID: u32 = 94_731;
++const DEFAULT_CELL_PX: (usize, usize) = (8, 18);
++
++/// Relative heights of the five symmetric rounded bars (outer dot to center).
++const BAR_HEIGHTS: [f32; 5] = [0.17, 0.44, 1.0, 0.44, 0.17];
++const MAX_HEIGHT_FRAC: f32 = 0.66;
++const BAR_WIDTH_FRAC: f32 = 0.10;
++const GAP_FRAC: f32 = 0.085;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Protocol {
++    Sixel,
++    ITerm2,
++    Kitty,
++}
++
++/// Session-scoped cache and emitter for the inline voice waveform icon.
++#[derive(Debug)]
++pub(super) struct Renderer {
++    protocol: Option<Protocol>,
++    cached_png: Option<((u8, u8, u8), usize, String)>,
++    cached_sixel: Option<((u8, u8, u8), (usize, usize), String)>,
++    cell_px: Option<(usize, usize)>,
++    kitty_uploaded: Option<(u8, u8, u8)>,
++}
++
++impl Renderer {
++    pub fn new(colors: bool) -> Self {
++        Self {
++            protocol: colors.then(detect_protocol).flatten(),
++            cached_png: None,
++            cached_sixel: None,
++            cell_px: None,
++            kitty_uploaded: None,
++        }
++    }
++
++    #[cfg(test)]
++    fn with_protocol(protocol: Option<Protocol>) -> Self {
++        Self {
++            protocol,
++            cached_png: None,
++            cached_sixel: None,
++            cell_px: Some(DEFAULT_CELL_PX),
++            kitty_uploaded: None,
++        }
++    }
++
++    /// Re-measure cell pixels after a terminal resize or font zoom.
++    pub fn invalidate_size(&mut self) {
++        self.cell_px = None;
++        self.cached_sixel = None;
++    }
++
++    /// True only for the unclipped, unselected voice message header prefix.
++    pub fn is_header_badge(index: usize, span: &Span, next: Option<&Span>) -> bool {
++        index == 0
++            && span.tone == Tone::Muted
++            && span.text == FALLBACK_SPAN
++            && next.is_some_and(|after| {
++                after.tone == Tone::Accent && after.text.starts_with("GPT-Live")
++            })
++    }
++
++    /// Emit the inline waveform icon occupying the exact width of [`FALLBACK_SPAN`].
++    /// Returns `Ok(false)` when the caller should render the text fallback instead.
++    pub fn print(
++        &mut self,
++        writer: &mut impl Write,
++        color: crate::Color,
++        row: u16,
++    ) -> io::Result<bool> {
++        let Some(protocol) = self.protocol else {
++            return Ok(false);
++        };
++        let rgb = color_to_rgb(color);
++        match protocol {
++            Protocol::Sixel => {
++                let cell = *self.cell_px.get_or_insert_with(measure_cell_px);
++                let seq = cached_sixel(&mut self.cached_sixel, rgb, cell);
++                // Sixel may advance the cursor to the next row; restore it to
++                // column 3 (0-based) on the same row before the trailing space.
++                let line_1based = u32::from(row) + 1;
++                write!(writer, " {seq}\x1b[{line_1based};4H ")?;
++            }
++            Protocol::ITerm2 => {
++                let (size, b64) = match cached_png(&mut self.cached_png, rgb) {
++                    Ok(data) => data,
++                    Err(_) => return Ok(false),
++                };
++                write!(
++                    writer,
++                    " \x1b]1337;File=inline=1;size={size};width={ICON_COLS};height=1;preserveAspectRatio=1:{b64}\x07 "
++                )?;
++            }
++            Protocol::Kitty => {
++                let (_, b64) = match cached_png(&mut self.cached_png, rgb) {
++                    Ok(data) => data,
++                    Err(_) => return Ok(false),
++                };
++                if self.kitty_uploaded != Some(rgb) {
++                    write!(
++                        writer,
++                        "\x1b_Ga=T,U=1,f=100,i={KITTY_IMAGE_ID},c={ICON_COLS},r=1,q=2;{b64}\x1b\\"
++                    )?;
++                    self.kitty_uploaded = Some(rgb);
++                }
++                let r = (KITTY_IMAGE_ID >> 16) & 0xff;
++                let g = (KITTY_IMAGE_ID >> 8) & 0xff;
++                let b = KITTY_IMAGE_ID & 0xff;
++                write!(
++                    writer,
++                    " \x1b[38;2;{r};{g};{b}m\u{10EEEE}\u{0305}\u{0305}\u{10EEEE}\u{0305}\u{030D}\x1b[39m "
++                )?;
++            }
++        }
++        Ok(true)
++    }
++
++    /// Remove any Kitty image uploaded for this terminal session.
++    pub fn cleanup(&mut self, writer: &mut impl Write) -> io::Result<()> {
++        if self.kitty_uploaded.take().is_some() {
++            write!(writer, "\x1b_Ga=d,d=i,i={KITTY_IMAGE_ID},q=2\x1b\\")?;
++        }
++        Ok(())
++    }
++}
++
++fn cached_png(
++    slot: &mut Option<((u8, u8, u8), usize, String)>,
++    rgb: (u8, u8, u8),
++) -> io::Result<(usize, &str)> {
++    let stale = !matches!(slot, Some((cached_rgb, _, _)) if *cached_rgb == rgb);
++    if stale {
++        let bytes = encode_png(rgb)?;
++        let len = bytes.len();
++        let b64 = STANDARD.encode(bytes);
++        *slot = Some((rgb, len, b64));
++    }
++    if let Some((_, len, ref b64)) = *slot {
++        Ok((len, b64.as_str()))
++    } else {
++        Err(io::Error::other("Waveform cache unavailable"))
++    }
++}
++
++fn cached_sixel(
++    slot: &mut Option<((u8, u8, u8), (usize, usize), String)>,
++    rgb: (u8, u8, u8),
++    cell: (usize, usize),
++) -> &str {
++    let stale = !matches!(slot, Some((c_rgb, c_cell, _)) if *c_rgb == rgb && *c_cell == cell);
++    if stale {
++        let seq = encode_sixel(rgb, cell.0 * usize::from(ICON_COLS), cell.1);
++        *slot = Some((rgb, cell, seq));
++    }
++    if let Some((_, _, ref seq)) = *slot {
++        seq.as_str()
++    } else {
++        ""
++    }
++}
++
++fn measure_cell_px() -> (usize, usize) {
++    let Ok(ws) = crossterm::terminal::window_size() else {
++        return DEFAULT_CELL_PX;
++    };
++    if ws.columns == 0 || ws.rows == 0 || ws.width == 0 || ws.height == 0 {
++        return DEFAULT_CELL_PX;
++    }
++    let cell_w = (usize::from(ws.width) / usize::from(ws.columns)).clamp(6, 48);
++    let cell_h = (usize::from(ws.height) / usize::from(ws.rows)).clamp(12, 96);
++    (cell_w, cell_h)
++}
++
++fn detect_protocol() -> Option<Protocol> {
++    let term_program = std::env::var("TERM_PROGRAM").ok();
++    let term = std::env::var("TERM").ok();
++    let kitty_id = std::env::var("KITTY_WINDOW_ID").ok();
++    let in_mux = std::env::var_os("TMUX").is_some_and(|v| !v.is_empty())
++        || std::env::var_os("STY").is_some_and(|v| !v.is_empty());
++    protocol_for(
++        term_program.as_deref(),
++        term.as_deref(),
++        kitty_id.as_deref(),
++        in_mux,
++    )
++}
++
++fn protocol_for(
++    term_program: Option<&str>,
++    term: Option<&str>,
++    kitty_id: Option<&str>,
++    in_mux: bool,
++) -> Option<Protocol> {
++    if in_mux
++        || term.is_some_and(|t| t == "dumb" || t.starts_with("tmux") || t.starts_with("screen"))
++    {
++        return None;
++    }
++    match term_program {
++        // iTerm2 3.5+ prompts with a modal dialog for OSC 1337 File= display;
++        // Sixel renders inline into the cell grid without any confirmation popup.
++        Some("iTerm.app") => return Some(Protocol::Sixel),
++        Some("WezTerm") => return Some(Protocol::ITerm2),
++        Some("ghostty") => return Some(Protocol::Kitty),
++        _ => {}
++    }
++    if kitty_id.is_some_and(|id| !id.is_empty()) || term == Some("xterm-kitty") {
++        return Some(Protocol::Kitty);
++    }
++    None
++}
++
++/// Rasterize the five symmetric bars snapped to integer pixels and encode as a
++/// single-row transparent-background Sixel (`P2=1`) sequence.
++fn encode_sixel(rgb: (u8, u8, u8), width: usize, height: usize) -> String {
++    let w = width.clamp(12, 96);
++    let h = height.clamp(12, 96);
++    let grid = rasterize_bars(w, h);
++
++    let r = (u32::from(rgb.0) * 100 + 127) / 255;
++    let g = (u32::from(rgb.1) * 100 + 127) / 255;
++    let b = (u32::from(rgb.2) * 100 + 127) / 255;
++
++    let mut out = String::with_capacity(w * (h.div_ceil(6)) + 64);
++    // Clear register #2 (VT340's default active register, which iTerm2's Sixel
++    // parser uses for untouched canvas pixels) before selecting #1 for the bars.
++    let _ = write!(out, "\x1bP0;1;0q\"1;1;{w};{h}#2;2;0;0;0#1;2;{r};{g};{b}");
++
++    // Stop after the last band that actually contains a lit pixel so the image
++    // never spills below a single terminal row.
++    let last_band = (0..h.div_ceil(6))
++        .rev()
++        .find(|&band| {
++            (0..6).any(|dy| {
++                let y = band * 6 + dy;
++                y < h && (0..w).any(|x| grid[y * w + x])
++            })
++        })
++        .unwrap_or(0);
++
++    for band in 0..=last_band {
++        if band > 0 {
++            out.push('-');
++        }
++        let mut row = String::with_capacity(w);
++        for x in 0..w {
++            let mut bits = 0u8;
++            for dy in 0..6 {
++                let y = band * 6 + dy;
++                if y < h && grid[y * w + x] {
++                    bits |= 1 << dy;
++                }
++            }
++            row.push(char::from(b'?' + bits));
++        }
++        let trimmed = row.trim_end_matches('?');
++        if trimmed.is_empty() {
++            out.push('?');
++        } else {
++            out.push_str(trimmed);
++        }
++    }
++    out.push_str("\x1b\\");
++    out
++}
++
++fn rasterize_bars(w: usize, h: usize) -> Vec<bool> {
++    let usable = w.saturating_sub(2).max(9);
++    let mut best = (1usize, 1usize);
++    for bw in 1..=(usable / 5) {
++        let gap = ((usable - 5 * bw) / 4).min(bw);
++        if gap >= 1 && 5 * bw + 4 * gap <= usable {
++            best = (bw, gap);
++        }
++    }
++    let (bw, gap) = best;
++    let step = bw + gap;
++    let span = 5 * bw + 4 * gap;
++    let left = w.saturating_sub(span) / 2;
++
++    let max_bar = ((h * 64 + 50) / 100).clamp(5, h.saturating_sub(2));
++    let match_parity = |v: usize, min_v: usize| -> usize {
++        let clamped = v.max(min_v).min(max_bar);
++        if clamped % 2 == max_bar % 2 {
++            clamped
++        } else if clamped + 1 <= max_bar {
++            clamped + 1
++        } else {
++            clamped.saturating_sub(1).max(1)
++        }
++    };
++    let mid_bar = match_parity((max_bar * 45 + 50) / 100, 3);
++    let outer_bar = match_parity(bw.max((max_bar * 18 + 50) / 100), 1);
++    let bar_heights = [outer_bar, mid_bar, max_bar, mid_bar, outer_bar];
++
++    let mut grid = vec![false; w * h];
++    for (index, &bh) in bar_heights.iter().enumerate() {
++        let x0 = left + index * step;
++        let y0 = h.saturating_sub(bh) / 2;
++        let round_corners = bw >= 3 && bh >= 4;
++        for dy in 0..bh {
++            for dx in 0..bw {
++                if round_corners && (dy == 0 || dy + 1 == bh) && (dx == 0 || dx + 1 == bw) {
++                    continue;
++                }
++                let x = x0 + dx;
++                let y = y0 + dy;
++                if x < w && y < h {
++                    grid[y * w + x] = true;
++                }
++            }
++        }
++    }
++    grid
++}
++
++fn encode_png(rgb: (u8, u8, u8)) -> io::Result<Vec<u8>> {
++    let size = PNG_SIZE as usize;
++    let mut pixels = vec![0u8; size * size * 4];
++    let dim = PNG_SIZE as f32;
++    let max_h = MAX_HEIGHT_FRAC * dim;
++    let bar_w = BAR_WIDTH_FRAC * dim;
++    let radius = bar_w * 0.5;
++    let step = (BAR_WIDTH_FRAC + GAP_FRAC) * dim;
++    let cx = dim * 0.5;
++    let cy = dim * 0.492;
++    let heights = BAR_HEIGHTS.map(|frac| frac * max_h);
++
++    for y in 0..size {
++        let py = y as f32 + 0.5;
++        for x in 0..size {
++            let px = x as f32 + 0.5;
++            let mut min_dist = f32::INFINITY;
++            for (index, height) in heights.iter().enumerate() {
++                let bx = cx + (index as f32 - 2.0) * step;
++                let half_seg = (*height * 0.5 - radius).max(0.0);
++                let dx = px - bx;
++                let dy = ((py - cy).abs() - half_seg).max(0.0);
++                let dist = dx.hypot(dy) - radius;
++                if dist < min_dist {
++                    min_dist = dist;
++                }
++            }
++            let alpha = (0.5 - min_dist).clamp(0.0, 1.0);
++            let a = (alpha * 255.0).round() as u8;
++            if a > 0 {
++                let offset = (y * size + x) * 4;
++                pixels[offset] = rgb.0;
++                pixels[offset + 1] = rgb.1;
++                pixels[offset + 2] = rgb.2;
++                pixels[offset + 3] = a;
++            }
++        }
++    }
++
++    let mut out = Vec::with_capacity(512);
++    {
++        let mut encoder = png::Encoder::new(&mut out, PNG_SIZE, PNG_SIZE);
++        encoder.set_color(png::ColorType::Rgba);
++        encoder.set_depth(png::BitDepth::Eight);
++        encoder.set_compression(png::Compression::Fast);
++        let mut writer = encoder
++            .write_header()
++            .map_err(|e| io::Error::other(e.to_string()))?;
++        writer
++            .write_image_data(&pixels)
++            .map_err(|e| io::Error::other(e.to_string()))?;
++        writer
++            .finish()
++            .map_err(|e| io::Error::other(e.to_string()))?;
++    }
++    Ok(out)
++}
++
++fn color_to_rgb(color: crate::Color) -> (u8, u8, u8) {
++    match color {
++        crate::Color::Rgb { r, g, b } => (r, g, b),
++        crate::Color::Black => (30, 41, 59),
++        crate::Color::DarkGrey => (100, 116, 139),
++        crate::Color::Red => (248, 113, 113),
++        crate::Color::DarkRed => (185, 28, 28),
++        crate::Color::Green => (74, 222, 128),
++        crate::Color::DarkGreen => (21, 128, 61),
++        crate::Color::Yellow => (251, 191, 36),
++        crate::Color::DarkYellow => (161, 98, 7),
++        crate::Color::Blue => (96, 165, 250),
++        crate::Color::DarkBlue => (29, 78, 216),
++        crate::Color::Magenta => (192, 132, 252),
++        crate::Color::DarkMagenta => (126, 34, 206),
++        crate::Color::Cyan => (34, 211, 238),
++        crate::Color::DarkCyan => (14, 116, 144),
++        crate::Color::White => (226, 232, 240),
++        crate::Color::Grey => (148, 163, 184),
++        crate::Color::Ansi(code) => ansi_to_rgb(code),
++        _ => (148, 163, 184),
++    }
++}
++
++fn ansi_to_rgb(code: u8) -> (u8, u8, u8) {
++    match code {
++        16..=231 => {
++            let n = code - 16;
++            let level = |v: u8| if v == 0 { 0 } else { 55 + v * 40 };
++            (level(n / 36), level((n / 6) % 6), level(n % 6))
++        }
++        232..=255 => {
++            let v = 8 + (code - 232) * 10;
++            (v, v, v)
++        }
++        _ => (148, 163, 184),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    #![allow(clippy::unwrap_used, reason = "Invalid fixtures must fail the test")]
++    use super::*;
++
++    #[test]
++    fn protocol_detection_uses_popup_free_inline_graphics_on_supported_terminals() {
++        assert_eq!(
++            protocol_for(Some("iTerm.app"), Some("xterm-256color"), None, false),
++            Some(Protocol::Sixel)
++        );
++        assert_eq!(
++            protocol_for(Some("WezTerm"), Some("xterm-256color"), None, false),
++            Some(Protocol::ITerm2)
++        );
++        assert_eq!(
++            protocol_for(Some("ghostty"), Some("xterm-ghostty"), None, false),
++            Some(Protocol::Kitty)
++        );
++        assert_eq!(
++            protocol_for(None, Some("xterm-kitty"), Some("1"), false),
++            Some(Protocol::Kitty)
++        );
++        assert_eq!(
++            protocol_for(Some("Apple_Terminal"), Some("xterm-256color"), None, false),
++            None
++        );
++        assert_eq!(
++            protocol_for(Some("iTerm.app"), Some("tmux-256color"), None, false),
++            None
++        );
++        assert_eq!(
++            protocol_for(Some("iTerm.app"), Some("xterm-256color"), None, true),
++            None
++        );
++        assert_eq!(
++            protocol_for(Some("iTerm.app"), Some("dumb"), None, false),
++            None
++        );
++    }
++
++    #[test]
++    fn sixel_bitmap_is_symmetric_transparent_and_fits_one_row() {
++        let grid = rasterize_bars(16, 18);
++        let at = |x: usize, y: usize| grid[y * 16 + x];
++        // Top and bottom margins stay empty; center bar spans y=3..15.
++        assert!(!at(7, 0));
++        assert!(!at(7, 17));
++        assert!(at(7, 8));
++        assert!(at(1, 8));
++        // Exact left-to-right symmetry.
++        for y in 0..18 {
++            for x in 0..16 {
++                assert_eq!(at(x, y), at(15 - x, y));
++            }
++        }
++        let seq = encode_sixel((148, 163, 184), 16, 18);
++        assert!(seq.starts_with("\x1bP0;1;0q\"1;1;16;18#2;2;0;0;0#1;2;58;64;72"));
++        assert!(seq.ends_with("\x1b\\"));
++        assert_eq!(seq.matches('-').count(), 2);
++    }
++
++    #[test]
++    fn waveform_png_is_compact_symmetric_and_leaves_vertical_margins() {
++        let bytes = encode_png((148, 163, 184)).unwrap();
++        let mut reader = png::Decoder::new(io::Cursor::new(&bytes))
++            .read_info()
++            .unwrap();
++        let info = reader.info();
++        assert_eq!((info.width, info.height), (PNG_SIZE, PNG_SIZE));
++        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
++        reader.next_frame(&mut pixels).unwrap();
++        let alpha = |x: usize, y: usize| pixels[(y * PNG_SIZE as usize + x) * 4 + 3];
++        assert_eq!(alpha(32, 31), 255);
++        assert_eq!(alpha(0, 0), 0);
++        assert_eq!(alpha(32, 0), 0);
++        assert_eq!(alpha(32, 63), 0);
++        for y in 0..PNG_SIZE as usize {
++            for x in 0..PNG_SIZE as usize {
++                assert_eq!(alpha(x, y), alpha(PNG_SIZE as usize - 1 - x, y));
++            }
++        }
++    }
++
++    #[test]
++    fn sixel_iterm2_and_kitty_sequences_preserve_the_two_column_badge_and_clean_up() {
++        let mut sixel = Renderer::with_protocol(Some(Protocol::Sixel));
++        let mut out = Vec::new();
++        assert!(
++            sixel
++                .print(&mut out, crate::Color::rgb(148, 163, 184), 4)
++                .unwrap()
++        );
++        let text = String::from_utf8(out).unwrap();
++        assert!(text.starts_with(" \x1bP0;1;0q\"1;1;16;18#2;2;0;0;0#1;2;58;64;72"));
++        assert!(text.ends_with("\x1b\\\x1b[5;4H "));
++        assert!(!text.contains("1337"));
++
++        let mut iterm = Renderer::with_protocol(Some(Protocol::ITerm2));
++        let mut out = Vec::new();
++        assert!(
++            iterm
++                .print(&mut out, crate::Color::rgb(148, 163, 184), 4)
++                .unwrap()
++        );
++        let text = String::from_utf8(out).unwrap();
++        assert!(text.starts_with(" \x1b]1337;File=inline=1;size="));
++        assert!(text.contains(";width=2;height=1;preserveAspectRatio=1:"));
++        assert!(text.ends_with("\x07 "));
++
++        let mut kitty = Renderer::with_protocol(Some(Protocol::Kitty));
++        let mut first = Vec::new();
++        let mut second = Vec::new();
++        assert!(
++            kitty
++                .print(&mut first, crate::Color::rgb(148, 163, 184), 4)
++                .unwrap()
++        );
++        assert!(
++            kitty
++                .print(&mut second, crate::Color::rgb(148, 163, 184), 4)
++                .unwrap()
++        );
++        let first = String::from_utf8(first).unwrap();
++        let second = String::from_utf8(second).unwrap();
++        assert!(first.contains("\x1b_Ga=T,U=1,f=100,i=94731,c=2,r=1,q=2;"));
++        assert!(first.len() < 4096);
++        assert!(first.contains('\u{10EEEE}'));
++        assert!(!second.contains("\x1b_Ga=T"));
++        assert!(second.contains('\u{10EEEE}'));
++
++        let mut cleaned = Vec::new();
++        kitty.cleanup(&mut cleaned).unwrap();
++        assert_eq!(
++            String::from_utf8(cleaned).unwrap(),
++            "\x1b_Ga=d,d=i,i=94731,q=2\x1b\\"
++        );
++
++        let mut plain = Renderer::with_protocol(None);
++        let mut none = Vec::new();
++        assert!(!plain.print(&mut none, crate::Color::Reset, 4).unwrap());
++        assert!(none.is_empty());
++    }
++
++    #[test]
++    fn header_badge_matches_only_the_unclipped_voice_header_prefix() {
++        let badge = Span::new(FALLBACK_SPAN, Tone::Muted);
++        let label = Span::new("GPT-Live · audio", Tone::Accent);
++        assert!(Renderer::is_header_badge(0, &badge, Some(&label)));
++        assert!(!Renderer::is_header_badge(1, &badge, Some(&label)));
++        assert!(!Renderer::is_header_badge(
++            0,
++            &Span::new(FALLBACK_SPAN, Tone::Selected),
++            Some(&label)
++        ));
++        assert!(!Renderer::is_header_badge(
++            0,
++            &Span::new(" ⠺", Tone::Muted),
++            Some(&label)
++        ));
++        assert!(!Renderer::is_header_badge(
++            0,
++            &badge,
++            Some(&Span::new("other", Tone::Text))
++        ));
++    }
++}
 diff --git a/crates/roomkit-tui/src/tests/composer.rs b/crates/roomkit-tui/src/tests/composer.rs
-index 43c0a93..8bc5f5b 100644
+index 43c0a93..7456eea 100644
 --- a/crates/roomkit-tui/src/tests/composer.rs
 +++ b/crates/roomkit-tui/src/tests/composer.rs
 @@ -375,3 +375,165 @@ fn composer_renders_attachment_labels_without_payloads() {
@@ -422,20 +1122,20 @@ index 43c0a93..8bc5f5b 100644
 +            .unwrap()
 +    };
 +    let header = at("Je regarde.") - 1;
-+    assert!(initial.lines[header].contains("⠲∣⠖ GPT-Live · audio"));
++    assert!(initial.lines[header].contains("⠺⠗ GPT-Live · audio"));
 +    assert!(
 +        initial.spans[header]
 +            .iter()
-+            .any(|part| part.tone == render::Tone::Muted && part.text.trim() == "⠲∣⠖")
++            .any(|part| part.tone == render::Tone::Muted && part.text.trim() == "⠺⠗")
 +    );
 +    assert!(
-+        initial.lines[at("La première étape") - 1].contains("⠲∣⠖ GPT-Live · audio · interrupted")
++        initial.lines[at("La première étape") - 1].contains("⠺⠗ GPT-Live · audio · interrupted")
 +    );
 +    assert_eq!(
 +        initial
 +            .lines
 +            .iter()
-+            .filter(|line| line.contains("⠲∣⠖"))
++            .filter(|line| line.contains("⠺⠗"))
 +            .count(),
 +        2
 +    );
