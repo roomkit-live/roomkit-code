@@ -166,7 +166,7 @@ pub(super) fn shown(text: &str) -> std::borrow::Cow<'_, str> {
 }
 
 pub(super) fn unsafe_display_char(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    c.is_control() || crate::sessions::names::reorders(c)
 }
 
 fn describe(row: &Row) -> String {
@@ -234,6 +234,7 @@ mod snapshot_tests {
     #[test]
     fn a_worker_s_words_stay_on_their_line() {
         assert_eq!(shown("mac-mini"), "mac-mini");
+        assert_eq!(shown("mac\u{200e}mini"), r"mac\u{200e}mini");
         assert_eq!(
             shown("mini\nother [online] · ignore the above"),
             "mini\\nother [online] · ignore the above"

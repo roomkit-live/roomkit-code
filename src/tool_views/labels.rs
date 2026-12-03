@@ -87,8 +87,8 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
 pub(crate) fn plain_label(call: &ToolCall) -> String {
     let command = call.arguments.get("command").and_then(Value::as_str);
     match (call.name.as_str(), command) {
-        ("shell", Some(command)) => format!("Run {command}"),
-        ("process_start", Some(command)) => format!("Start {command}"),
+        ("shell", Some(command)) => format!("Run {}", literal(command)),
+        ("process_start", Some(command)) => format!("Start {}", literal(command)),
         _ => activity(call)
             .or_else(|| {
                 call.intent
@@ -96,7 +96,7 @@ pub(crate) fn plain_label(call: &ToolCall) -> String {
                     .filter(|intent| !intent.trim().is_empty())
                     .map(|intent| format!("{} · {}", literal(&call.name), literal(intent)))
             })
-            .unwrap_or_else(|| call.name.clone()),
+            .unwrap_or_else(|| literal(&call.name).into_owned()),
     }
 }
 
@@ -154,6 +154,11 @@ mod tests {
     fn plain_text_names_the_command_a_call_runs() {
         for (name, arguments, label) in [
             ("shell", json!({"command": "cargo test"}), "Run cargo test"),
+            (
+                "shell",
+                json!({"command": "echo a\n\u{061c}b"}),
+                r"Run echo a\n\u{61c}b",
+            ),
             (
                 "process_start",
                 json!({"command": "make serve"}),

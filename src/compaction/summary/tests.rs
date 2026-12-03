@@ -107,7 +107,7 @@ fn a_call_s_line_says_what_it_was_and_how_it_ended_never_its_result() {
     shell.result = json!("exit_code=101\nstdout:\nTEST_OUTPUT");
     assert_eq!(
         call_line(&shell),
-        "tool: Run cargo test --locked (Run the tests) → exit_code=101"
+        r"tool: Run cargo test\n --locked (Run the tests) → exit_code=101"
     );
     // Its result may come beside the nested rules of what it read.
     shell.result = json!({"project_instructions": "RULES", "text": "exit_code=0\nstdout:"});

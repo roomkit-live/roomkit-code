@@ -176,7 +176,7 @@ fn no_control_character_from_the_model_reaches_the_terminal() {
         ToolState::Running,
     );
     let lines = progress().on_event(&item("run", call));
-    assert_eq!(lines[1], "  Run ls [2J rm -rf /tmp/x");
+    assert_eq!(lines[1], r"  Run ls\u{1b}[2J\r\nrm -rf /tmp/x\u{7}");
 }
 
 #[test]
