@@ -89,6 +89,10 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     if updates::cli(&cli, desktop.is_some()).await? {
         return Ok(ExitCode::SUCCESS);
     }
+    if cli.acp {
+        application::acp::run(cli).await?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let mut settings = config::Settings::load(&cli)?;
     let worker = remote::pool::settings::apply(&cli, &mut settings)?;
     if cli.check_config {

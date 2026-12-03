@@ -6,9 +6,12 @@ use serde::Deserialize;
 
 use crate::permissions::Mode;
 
-#[derive(Debug, Parser)]
+#[derive(Clone, Debug, Parser)]
 #[command(version, about = "Explore a project with a RoomKit coding assistant")]
 pub(crate) struct Cli {
+    /// Serve editor clients as an ACP v1 agent over stdin and stdout.
+    #[arg(long, conflicts_with_all = ["gui", "prompt", "session", "check_config", "executor", "serve_worker", "serve_pool", "install_dir", "rollback", "self_update", "update_check", "workspace"])]
+    pub acp: bool,
     /// Open the graphical interface (desktop edition).
     #[arg(long, conflicts_with_all = ["check_config", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check"])]
     pub gui: bool,

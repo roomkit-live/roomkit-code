@@ -416,6 +416,43 @@ and Backspace or Delete remove it whole. The message sent carries the pasted
 text in its place. Up recalls a message sent during this launch with its
 blocks; after a restart or `/resume`, it holds the pasted text.
 
+## ACP editors
+
+An Agent Client Protocol v1 editor can launch RoomKit Code over stdio.
+For example, add this entry to Zed’s settings and start a new **RoomKit Code**
+thread from its agent panel.
+
+```json
+{
+  "agent_servers": {
+    "RoomKit Code": {
+      "type": "custom",
+      "command": "roomkit-code",
+      "args": ["--acp"]
+    }
+  }
+}
+```
+
+If your editor cannot find the executable, set `command` to its absolute path.
+Configure the project’s provider and agent in RoomKit Code, or supply the usual
+provider launch options in `args`. Each new editor thread supplies its own
+absolute working directory and opens a fresh conversation. Text and resource
+links are accepted. The agent uses Code’s local workspace tools, so save edited
+files before asking it to read them.
+
+Answers stream into the thread alongside tool calls and their results. Ask mode
+sends one-time permission requests to the editor. Cancelling interrupts the
+current turn and keeps the conversation available for another message. Closing
+a session or disconnecting the editor releases its tools. You can reopen its
+saved history in the terminal with `roomkit-code /path/to/project --session ID`.
+Editor-side history loading is currently unavailable.
+
+The editor can supply stdio MCP servers with each new session. Specify each
+executable by absolute path. Its tools are scoped to that conversation, and
+its environment values are used only to launch that server. Code’s normal
+tool permissions apply to its calls.
+
 ## Unattended runs
 
 `--prompt` (`-p`) sends one message without the terminal interface and exits

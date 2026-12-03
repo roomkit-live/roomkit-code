@@ -113,6 +113,13 @@ are governed by your provider account; RoomKit Code does not include inference.
 The [user guide](USER_GUIDE.md) covers modes, configuration, images, shell commands,
 MCP, skills, hooks and both interfaces.
 
+### Use RoomKit Code in an ACP editor
+
+Configure the editor to launch `roomkit-code` with `["--acp"]`. Each thread
+opens a Code conversation in the editor’s project. Tool calls, one-time
+approvals and cancellation are available in the editor.
+See the [Zed configuration example](USER_GUIDE.md#acp-editors).
+
 ### Desktop window
 
 The installed release opens a window with `roomkit-code --gui`. On Linux the
