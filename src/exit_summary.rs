@@ -309,14 +309,22 @@ impl Summary {
     /// signal cuts, does not lose them.
     pub fn print_conversation(&self) {
         for line in self.conversation_report() {
-            println!("{line}");
+            if std::io::Write::write_fmt(&mut std::io::stdout().lock(), format_args!("{line}\n"))
+                .is_err()
+            {
+                break;
+            }
         }
     }
 
     /// Write the processes closing stopped, once it has.
     pub fn print_processes(&self, stopped: bool) {
         for line in self.process_report(Fate::closed(stopped)) {
-            println!("{line}");
+            if std::io::Write::write_fmt(&mut std::io::stdout().lock(), format_args!("{line}\n"))
+                .is_err()
+            {
+                break;
+            }
         }
     }
 

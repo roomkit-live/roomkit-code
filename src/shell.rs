@@ -50,6 +50,7 @@ impl Shell {
         // The permit is reserved before the task is scheduled, and released
         // only after process cleanup and the final conversation record.
         let _joined = self.slot.acquire().await;
+        self.slot.close();
     }
 
     #[expect(
@@ -121,7 +122,10 @@ impl Shell {
             .slot
             .clone()
             .try_acquire_owned()
-            .map_err(|_| "A shell command is already running")?;
+            .map_err(|_| "A shell command is already running or the application is closing")?;
+        if self.shutdown.is_cancelled() {
+            return Err("The application is closing".into());
+        }
         let mut source = EventSource::new(channel.clone(), ChannelType::WEBSOCKET);
         source.participant_id =
             Some(ParticipantId::new(&view.sender).map_err(|_| "Invalid sender")?);

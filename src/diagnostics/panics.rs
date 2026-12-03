@@ -21,18 +21,17 @@ thread_local! {
 }
 
 /// Marks this thread as holding the log's lock until dropped.
-pub(super) struct Recording;
+pub(super) struct Recording(bool);
 
 impl Recording {
     pub(super) fn start() -> Self {
-        RECORDING.with(|recording| recording.set(true));
-        Self
+        Self(RECORDING.with(|recording| recording.replace(true)))
     }
 }
 
 impl Drop for Recording {
     fn drop(&mut self) {
-        RECORDING.with(|recording| recording.set(false));
+        RECORDING.with(|recording| recording.set(self.0));
     }
 }
 
@@ -51,13 +50,14 @@ impl Diagnostics {
         if RECORDING.with(Cell::get) {
             return;
         }
+        let _recording = Recording::start();
         let payload = info.payload();
         let message = payload
             .downcast_ref::<&str>()
             .copied()
             .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
             .unwrap_or_default();
-        self.record(
+        let line = self.line(
             "panic",
             json!({
                 "location": info.location().map(|at| format!("{}:{}", at.file(), at.line())),
@@ -66,6 +66,7 @@ impl Diagnostics {
             }),
             None,
         );
+        self.write_line(line);
     }
 
     /// The line the exit report adds once a panic happened in this run.

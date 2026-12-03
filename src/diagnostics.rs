@@ -114,11 +114,15 @@ impl Diagnostics {
     /// for another instance: an engine callback calls `observe` instead.
     pub fn record(&self, kind: &'static str, fields: Value, error: Option<&str>) {
         let line = self.line(kind, fields, error);
+        crate::sync::blocking(|| self.write_line(line));
+    }
+
+    fn write_line(&self, line: String) {
         self.locked().0.remember(line.clone());
         // The append can wait for the log's lock, which another instance may
         // hold: a quarter of a second at most, not on a thread the runtime
         // needs for its other tasks.
-        let written = crate::sync::blocking(|| append(&self.path, &line));
+        let written = append(&self.path, &line);
         self.locked().0.write_failed = written.is_err();
     }
 

@@ -133,11 +133,11 @@ impl Application {
             .close(self.profiles.unattended())
             .await;
         self.profiles.diagnostics.close().await;
+        self.services.sessions.close();
         engine?;
         if !tools {
             return Err("Workspace tool cleanup is still pending".into());
         }
-        self.services.sessions.close();
         Ok(())
     }
 
