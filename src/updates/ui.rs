@@ -68,10 +68,6 @@ impl Updates {
         self.state().panel = Some((room.into(), panel));
         self.changes.send_replace(());
     }
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Debt recorded when the limit was set: split it, never grow it"
-    )]
     pub fn handle(
         self: &Arc<Self>,
         view: &SessionConfig,
@@ -136,48 +132,89 @@ impl Updates {
         }]);
         self.spawn(async move {
             let _guard = guard;
-            let operation = async {
-                match action {
-                    Some(Action::Install(release)) => {
-                        let (file, checksum) = GitHub::new().await?.download(&release).await?;
-                        // The short atomic commit is synchronous and cannot be interrupted halfway by task cancellation.
-                        crate::sync::blocking(|| installation.activate(file.path(), release.number(), &checksum, Some(&this.exe)))?;
-                        opening.body = format!("{} is installed.\n\nYour conversation continues with v{CURRENT}. Exit and launch RoomKit Code again to use the new version.\n\nThe previous binary is retained; /update rollback restores it after restarting. Application data is unchanged.", release.tag_name);
-                        this.state().notice = Some(format!("{} installed · restart to use", release.tag_name));
-                        Ok(None)
-                    }
-                    Some(Action::Rollback(previous)) => {
-                        crate::sync::blocking(|| installation.rollback(&this.exe, &previous))?;
-                        opening.body = format!("v{previous} restored. Exit and launch RoomKit Code again to use it.\n\nApplication data is unchanged. Rollback restores the binary; it does not downgrade a future incompatible database format.");
-                        this.state().notice = Some(format!("v{previous} restored · restart to use"));
-                        Ok(None)
-                    }
-                    None if rollback => {
-                        let previous = crate::sync::blocking(|| installation.previous())?;
-                        opening.body = format!("Current: v{CURRENT}\nPrevious: v{previous}\n\nRestore the previous binary? Your current conversation will continue; restart afterward.\n\nApplication data is preserved. Binary rollback cannot undo incompatible data migrations introduced by future releases.");
-                        Ok(Some(Action::Rollback(previous)))
-                    }
-                    None => {
-                        let release = GitHub::new().await?.latest().await?;
-                        this.save_cache(release.clone());
-                        this.state().release = release.clone();
-                        let Some(release) = release else {
-                            opening.body = NO_UPDATE.into();
-                            return Ok(None);
-                        };
-                        if version(release.number())? <= version(CURRENT)? {
-                            opening.body = NO_UPDATE.into();
-                            Ok(None)
-                        } else {
-                            opening.body = format!("Current: v{CURRENT}\nAvailable: {}\nPlatform: {TARGET}\nDownload: {} bytes\nDestination: {}\n\nThe binary will be verified with the release's signed SHA-256 checksum.\nYour conversation will continue; the new version takes effect on next launch.\n\nRelease notes: https://github.com/roomkit-live/roomkit-code/releases/tag/{}", release.tag_name, release.asset(false)?.size, installation.bin.display(), release.tag_name);
-                            Ok(Some(Action::Install(release)))
-                        }
-                    }
-                }
-            };
-            let result = tokio::select! { result = operation => result, () = this.stop.cancelled() => return };
-            this.finish(&room, opening, result);
+            if this.stop.is_cancelled() {
+                return;
+            }
+            let result = this.run(installation, action, rollback, &mut opening).await;
+            if !this.stop.is_cancelled() {
+                this.finish(&room, opening, result);
+            }
         });
         Ok(response)
+    }
+
+    async fn run(
+        &self,
+        installation: Installation,
+        action: Option<Action>,
+        rollback: bool,
+        panel: &mut PanelSpec,
+    ) -> Result<Option<Action>> {
+        match action {
+            Some(Action::Install(release)) => {
+                let download = async { GitHub::new().await?.download(&release).await };
+                let Some(downloaded) = self.stop.run_until_cancelled(download).await else {
+                    return Ok(None);
+                };
+                let (file, checksum) = downloaded?;
+                // Closing cancels the network request and waits for a commit already started.
+                installation
+                    .activate_download(self.exe.clone(), &release, file, checksum)
+                    .await?;
+                panel.body = format!(
+                    "{} is installed.\n\nYour conversation continues with v{CURRENT}. Exit and launch RoomKit Code again to use the new version.\n\nThe previous binary is retained; /update rollback restores it after restarting. Application data is unchanged.",
+                    release.tag_name
+                );
+                self.state().notice =
+                    Some(format!("{} installed · restart to use", release.tag_name));
+                Ok(None)
+            }
+            Some(Action::Rollback(previous)) => {
+                let exe = self.exe.clone();
+                let previous = blocking(move || {
+                    installation.rollback(&exe, &previous)?;
+                    Ok(previous)
+                })
+                .await?;
+                panel.body = format!(
+                    "v{previous} restored. Exit and launch RoomKit Code again to use it.\n\nApplication data is unchanged. Rollback restores the binary; it does not downgrade a future incompatible database format."
+                );
+                self.state().notice = Some(format!("v{previous} restored · restart to use"));
+                Ok(None)
+            }
+            None if rollback => {
+                let previous = blocking(move || installation.previous()).await?;
+                panel.body = format!(
+                    "Current: v{CURRENT}\nPrevious: v{previous}\n\nRestore the previous binary? Your current conversation will continue; restart afterward.\n\nApplication data is preserved. Binary rollback cannot undo incompatible data migrations introduced by future releases."
+                );
+                Ok(Some(Action::Rollback(previous)))
+            }
+            None => {
+                let check = async { GitHub::new().await?.latest().await };
+                let Some(checked) = self.stop.run_until_cancelled(check).await else {
+                    return Ok(None);
+                };
+                let release = checked?;
+                self.save_cache(release.clone()).await;
+                self.state().release = release.clone();
+                let Some(release) = release else {
+                    panel.body = NO_UPDATE.into();
+                    return Ok(None);
+                };
+                if version(release.number())? <= version(CURRENT)? {
+                    panel.body = NO_UPDATE.into();
+                    Ok(None)
+                } else {
+                    panel.body = format!(
+                        "Current: v{CURRENT}\nAvailable: {}\nPlatform: {TARGET}\nDownload: {} bytes\nDestination: {}\n\nThe binary will be verified with the release's signed SHA-256 checksum.\nYour conversation will continue; the new version takes effect on next launch.\n\nRelease notes: https://github.com/roomkit-live/roomkit-code/releases/tag/{}",
+                        release.tag_name,
+                        release.asset(false)?.size,
+                        installation.bin.display(),
+                        release.tag_name
+                    );
+                    Ok(Some(Action::Install(release)))
+                }
+            }
+        }
     }
 }

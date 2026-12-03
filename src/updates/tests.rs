@@ -164,6 +164,77 @@ fn release_versions_are_numeric_and_reject_paths_and_prereleases() {
     }
 }
 
+fn managed_updates(
+    temp: &std::path::Path,
+    installation: Installation,
+    exe: PathBuf,
+) -> Arc<Updates> {
+    let diagnostics =
+        crate::diagnostics::Diagnostics::open(temp.join("diagnostics.jsonl"), false).unwrap();
+    let mut updates = Updates::new(diagnostics);
+    let unique = Arc::get_mut(&mut updates).unwrap();
+    unique.exe = exe;
+    unique.installation = Some(installation);
+    updates
+}
+
+#[test]
+fn a_failed_check_saves_the_last_release_without_blocking_readers_and_close_waits_for_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let installation = Installation {
+        bin: temp.path().join("bin"),
+    };
+    fs::create_dir_all(installation.root()).unwrap();
+    let updates = managed_updates(temp.path(), installation, temp.path().join("binary"));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let release = Release {
+            tag_name: "v10.0.0".into(),
+            draft: false,
+            prerelease: false,
+            assets: vec![],
+        };
+        updates.finish_check(Ok(Some(release.clone()))).await;
+        updates.finish_check(Ok(None)).await;
+        assert!(updates.read_cache().release.is_none());
+        assert!(updates.state().release.is_none());
+        updates.finish_check(Ok(Some(release))).await;
+        assert_eq!(updates.read_cache().release.unwrap().tag_name, "v10.0.0");
+
+        fs::remove_file(updates.cache().unwrap()).unwrap();
+
+        // Hold the only disk worker until the failed check has yielded and close is waiting.
+        let (resume, paused) = tokio::sync::oneshot::channel();
+        let worker = tokio::task::spawn_blocking(move || paused.blocking_recv());
+        let changes = updates.changes.subscribe();
+        let checking = updates.clone();
+        let (entered, started) = tokio::sync::oneshot::channel();
+        updates.spawn(async move {
+            entered.send(()).unwrap();
+            checking
+                .finish_check(Err("release service unavailable".into()))
+                .await;
+        });
+        started.await.unwrap();
+        assert!(!changes.has_changed().unwrap());
+        assert!(updates.state.try_lock().is_ok());
+
+        let mut close = std::pin::pin!(updates.close());
+        let polled =
+            std::future::poll_fn(|cx| std::task::Poll::Ready(close.as_mut().poll(cx))).await;
+        assert!(polled.is_pending());
+        resume.send(()).unwrap();
+        worker.await.unwrap().unwrap();
+        close.await;
+        assert!(changes.has_changed().unwrap());
+        assert_eq!(updates.read_cache().release.unwrap().tag_name, "v10.0.0");
+    });
+}
+
 #[tokio::test]
 async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
     use roomkit_tui::protocol::Event;
@@ -187,20 +258,7 @@ async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
         .join("roomkit-code")
         .canonicalize()
         .unwrap();
-    let updates = Arc::new(Updates {
-        diagnostics: crate::diagnostics::Diagnostics::open(
-            temp.path().join("diagnostics.jsonl"),
-            false,
-        )
-        .unwrap(),
-        exe: exe.clone(),
-        installation: Some(installation.clone()),
-        state: Mutex::new(State::default()),
-        changes: tokio::sync::watch::channel(()).0,
-        task: Mutex::new(None),
-        stop: tokio_util::sync::CancellationToken::new(),
-        busy: Arc::new(tokio::sync::Mutex::new(())),
-    });
+    let updates = managed_updates(temp.path(), installation.clone(), exe.clone());
     let view = SessionConfig::new(
         roomkit::model::RoomId::new("a").unwrap(),
         roomkit::model::ChannelId::new("code").unwrap(),
