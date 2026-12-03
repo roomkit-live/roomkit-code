@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-use audio::{Call, Heard};
+use audio::{Call, Caption, Heard};
 use roomkit::{
     ConversationStore,
     model::{ChannelId, RoomId},
@@ -177,14 +177,8 @@ impl Bridge {
     async fn hang_up(&mut self) {
         if let Some(mut call) = self.call.take() {
             while let Ok(event) = call.events.try_recv() {
-                if let Heard::Spoken {
-                    response,
-                    text,
-                    done,
-                    user,
-                } = event
-                {
-                    self.transcript.words(response, user, text, done);
+                if let Heard::Caption(event) = event {
+                    self.caption_event(event).await;
                 }
             }
             self.finish_captions(true).await;
@@ -233,10 +227,6 @@ impl Bridge {
         Ok(())
     }
     fn remember(&mut self, message: &Message) -> bool {
-        if self.history.iter().any(|(id, _)| *id == message.id) {
-            return false;
-        }
-
         let role = if self.local.as_ref() == Some(&message.actor) {
             "user"
         } else if message.actor == self.agent || message.actor.as_str() == "voice:gpt-live" {
@@ -244,12 +234,25 @@ impl Bridge {
         } else {
             return false;
         };
-        let body = if role == "assistant" {
+        let interrupted =
+            message.actor.as_str() == "voice:gpt-live" && message.text.starts_with(transcript::CUT);
+        let body = if interrupted {
+            message.text.trim_start_matches(transcript::CUT)
+        } else if role == "assistant" {
             message.text.strip_prefix("🔊 ").unwrap_or(&message.text)
         } else {
             &message.text
         };
-        let text: String = body.chars().take(1500).collect();
+        let mut text: String = body.chars().take(1500).collect();
+        if interrupted {
+            text.push_str(" [speech interrupted by user]");
+        }
+        if let Some((_, entry)) = self.history.iter_mut().find(|(id, _)| *id == message.id) {
+            if interrupted {
+                entry["text"] = text.into();
+            }
+            return false;
+        }
         if self.history.len() == 16 {
             self.history.pop_front();
         }
@@ -458,7 +461,15 @@ impl Bridge {
                     },
                 ));
             }
-            Heard::Spoken {
+            Heard::Caption(event) => self.caption_event(event).await,
+        }
+        self.finish_captions(false).await;
+    }
+
+    async fn caption_event(&mut self, event: Caption) {
+        let interrupted = matches!(event, Caption::Interrupted(_));
+        match event {
+            Caption::Words {
                 response,
                 text,
                 done,
@@ -468,20 +479,37 @@ impl Bridge {
                     self.show_caption(line);
                 }
             }
-            Heard::ResponseEnded(id) => self.transcript.end(id),
-            Heard::Played(response) => {
+            Caption::End(id) => self.transcript.end(id),
+            Caption::Played(response) | Caption::Interrupted(response) => {
                 match self
                     .transcript
-                    .played(&self.kit, &self.room, &response)
+                    .playback(&self.kit, &self.room, &response, interrupted)
                     .await
                 {
-                    Ok(Some(line)) => self.show_caption(line),
+                    Ok(Some(line)) => {
+                        if interrupted {
+                            // The row may have finalized while sound was still buffered.
+                            if let Some(call) = &self.call {
+                                let words = line.text.trim_start_matches(transcript::CUT);
+                                let tail = &words
+                                    [words.ceil_char_boundary(words.len().saturating_sub(480))..];
+                                let _ = call.context.try_send(format!(
+                                    "The user interrupted your spoken reply here: {tail}"
+                                ));
+                            }
+                            // Only update an existing history entry. Open captions
+                            // join the reconnect history once their turn is stored.
+                            if self.history.iter().any(|(id, _)| *id == line.id) {
+                                self.remember(&line);
+                            }
+                        }
+                        self.show_caption(line);
+                    }
                     Err(_) => self.notice("Could not save voice playback status"),
                     Ok(None) => {}
                 }
             }
         }
-        self.finish_captions(false).await;
     }
     fn show_open_captions(&mut self) {
         let open: Vec<_> = self.transcript.open().collect();

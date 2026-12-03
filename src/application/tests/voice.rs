@@ -363,32 +363,12 @@ async fn a_streaming_voice_acknowledgement_keeps_its_place_on_resume() {
     engine.await.unwrap().unwrap();
 
     // Reattach through the same bridge a fresh terminal uses on resume.
-    let capacity = NonZeroUsize::new(256).unwrap();
-    let (connection, host) = connection(capacity);
-    let engine = tokio::spawn(app.session().run(host));
-    let (client, bridge) = crate::voice::connect(connection, app.kit.clone(), capacity);
-    let Event::Snapshot(snapshot) = event(&client).await else {
-        panic!("expected snapshot")
-    };
-    let lines: Vec<_> = snapshot
-        .items
-        .iter()
-        .filter_map(|i| {
-            if let Item::Message(m) = i {
-                Some(m)
-            } else {
-                None
-            }
-        })
-        .collect();
+    let lines = reopened_messages(&app).await;
     let at = |id: &str| lines.iter().position(|m| m.id.as_str() == id).unwrap();
     assert_eq!(lines.iter().filter(|m| m.id == ack.id).count(), 1);
     let human = lines.iter().position(|m| m.text == words).unwrap();
     assert!(human < at(ack.id.as_str()) && at(ack.id.as_str()) < at(written.id.as_str()));
     assert_eq!(lines[at(ack.id.as_str())].text, "Je regarde.");
-    drop(client);
-    bridge.await.unwrap();
-    engine.await.unwrap().unwrap();
     app.close().await.unwrap();
 }
 
@@ -544,4 +524,173 @@ async fn a_late_user_transcription_precedes_its_already_streaming_answer() {
     bridge.await.unwrap();
     engine.await.unwrap().unwrap();
     app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
+    // The final may arrive while the local speaker still has audio queued.
+    for finalized in [false, true] {
+        let project = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let mock = Mock::start(Vec::new()).await;
+        let settings = settings(project.path(), state.path(), &mock.base_url);
+        let app = Application::open(&settings, String::new()).await.unwrap();
+        let (client, bridge, engine, provider, session, output) =
+            open(&app, &settings.workspace).await;
+        let partial = |role| SimulateTranscriptionOptions {
+            role,
+            is_final: false,
+        };
+        let first = "La première étape";
+        let user = "Attends. Oui, continue.";
+        let next = " consiste à lancer les tests.";
+        let cut = cut_spoken_reply(&client, &provider, &session, &output, first, finalized).await;
+        provider
+            .simulate_transcription(&session, user, partial(TranscriptionRole::User))
+            .await
+            .unwrap();
+        if finalized {
+            provider.simulate_response_end(&session).await.unwrap();
+            provider.simulate_response_start(&session).await.unwrap();
+        }
+        // Fast replies can begin before the caller's final transcript is available.
+        provider
+            .simulate_transcription(&session, next, partial(TranscriptionRole::Assistant))
+            .await
+            .unwrap();
+        let resumed = voice_line(&client, next).await;
+        assert_ne!(cut.id, resumed.id);
+        provider
+            .simulate_transcription(
+                &session,
+                user,
+                SimulateTranscriptionOptions {
+                    role: TranscriptionRole::User,
+                    is_final: true,
+                },
+            )
+            .await
+            .unwrap();
+        provider.simulate_speech_end(&session).await.unwrap();
+        // With no quiet interval, the real provider reports both halves as one final.
+        let whole = if finalized {
+            next.to_string()
+        } else {
+            format!("{first}{next}")
+        };
+        provider
+            .simulate_transcription(&session, &whole, Default::default())
+            .await
+            .unwrap();
+        provider.simulate_response_end(&session).await.unwrap();
+        let question = question_before_reply(&client, user, resumed.clone()).await;
+        assert!(cut.position.unwrap().key() < question.position.unwrap().key());
+        assert!(
+            provider
+                .injected_texts()
+                .iter()
+                .any(|(_, text, _)| text.contains(first))
+        );
+        hang_up(&client, &session).await;
+        drop(client);
+        bridge.await.unwrap();
+        engine.await.unwrap().unwrap();
+
+        assert_eq!(
+            reopened_messages(&app)
+                .await
+                .iter()
+                .map(|m| (&m.id, m.text.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (&cut.id, cut.text.as_str()),
+                (&question.id, user),
+                (&resumed.id, next)
+            ]
+        );
+        assert!(mock.requests.lock().unwrap().is_empty());
+        app.close().await.unwrap();
+    }
+}
+
+async fn cut_spoken_reply(
+    client: &roomkit_tui::Client,
+    provider: &MockRealtimeProvider,
+    session: &Arc<voice_engine::voice::VoiceSession>,
+    output: &crate::voice::VoiceOutput,
+    first: &str,
+    finalized: bool,
+) -> roomkit_tui::protocol::Message {
+    provider.simulate_response_start(session).await.unwrap();
+    provider
+        .simulate_transcription(
+            session,
+            first,
+            SimulateTranscriptionOptions {
+                role: TranscriptionRole::Assistant,
+                is_final: finalized,
+            },
+        )
+        .await
+        .unwrap();
+    let original = voice_line(client, first).await;
+    let pcm = 640_i16.to_le_bytes().repeat(240);
+    provider
+        .simulate_audio(session, pcm.clone().into())
+        .await
+        .unwrap();
+    output.played(&pcm);
+    provider.simulate_speech_start(session).await.unwrap();
+    let cut = voice_line(client, &format!("⏸ {first}")).await;
+    assert_eq!(original.id, cut.id);
+    cut
+}
+
+async fn question_before_reply(
+    client: &roomkit_tui::Client,
+    user: &str,
+    mut reply: roomkit_tui::protocol::Message,
+) -> roomkit_tui::protocol::Message {
+    let mut question: Option<roomkit_tui::protocol::Message> = None;
+    loop {
+        match event(client).await {
+            Event::Item {
+                item: Item::Message(m),
+                ..
+            } if m.text == user => question = Some(m),
+            Event::Item {
+                item: Item::Message(m),
+                ..
+            } if m.id == reply.id => reply = m,
+            _ => continue,
+        }
+        if question
+            .as_ref()
+            .is_some_and(|q| q.position.unwrap().key() < reply.position.unwrap().key())
+        {
+            return question.unwrap();
+        }
+    }
+}
+
+async fn reopened_messages(app: &Application) -> Vec<roomkit_tui::protocol::Message> {
+    let capacity = NonZeroUsize::new(256).unwrap();
+    let (connection, host) = connection(capacity);
+    let engine = tokio::spawn(app.session().run(host));
+    let (client, bridge) = crate::voice::connect(connection, app.kit.clone(), capacity);
+    let Event::Snapshot(snapshot) = event(&client).await else {
+        panic!("expected snapshot")
+    };
+    let rows = snapshot
+        .items
+        .into_iter()
+        .filter_map(|i| match i {
+            Item::Message(m) => Some(m),
+            _ => None,
+        })
+        .collect();
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    rows
 }

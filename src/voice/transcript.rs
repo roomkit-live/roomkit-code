@@ -11,6 +11,8 @@ use uuid::Uuid;
 const VOICE: &str = "voice:gpt-live";
 const PREFIX: &str = "voice-reply-";
 const PLAYED: &str = "gpt_live_played";
+const INTERRUPTED: &str = "gpt_live_interrupted";
+pub(super) const CUT: &str = "⏸ ";
 
 fn id(response: Uuid) -> String {
     format!("{PREFIX}{response}")
@@ -31,10 +33,12 @@ pub(super) async fn style_input(kit: &Kit, room: &str, msg: &mut Message) {
     }
 }
 
-fn caption(id: &str, words: &str, played: bool, anchor: u64) -> Message {
+fn caption(id: &str, words: &str, played: bool, interrupted: bool, anchor: u64) -> Message {
     // The marker exists only on the terminal projection. The model reads plain text.
     let words = words.strip_prefix("🔊 ").unwrap_or(words);
-    let text = if played {
+    let text = if interrupted {
+        format!("{CUT}{words}")
+    } else if played {
         format!("🔊 {words}")
     } else {
         words.to_owned()
@@ -52,6 +56,7 @@ struct Draft {
     anchor: u64,
     user: Option<Recorded>,
     done: bool,
+    interrupted: bool,
 }
 impl Draft {
     fn user_index(&self) -> Option<u64> {
@@ -67,6 +72,7 @@ impl Draft {
             &id(self.response.id),
             &self.words,
             self.response.played(),
+            self.interrupted,
             self.position(),
         )
     }
@@ -123,6 +129,11 @@ impl Transcript {
                 .max(if index == u64::MAX { anchor } else { index });
         }
     }
+    fn start_index(&self, response: Uuid) -> u64 {
+        self.playback_start
+            .filter(|(id, _)| *id == response)
+            .map_or(self.latest, |(_, anchor)| anchor)
+    }
     pub fn words(
         &mut self,
         response: Response,
@@ -133,10 +144,7 @@ impl Transcript {
         if text.trim().is_empty() && !self.captions.iter().any(|d| d.response.id == response.id) {
             return None;
         }
-        let anchor = self
-            .playback_start
-            .filter(|(id, _)| *id == response.id)
-            .map_or(self.latest, |(_, anchor)| anchor);
+        let anchor = self.start_index(response.id);
         let at = self
             .captions
             .iter()
@@ -148,6 +156,7 @@ impl Transcript {
                     anchor,
                     words: String::new(),
                     done: false,
+                    interrupted: false,
                 });
                 self.captions.len() - 1
             });
@@ -165,6 +174,7 @@ impl Transcript {
     pub fn link_user(&mut self, user: &Recorded) {
         // In full duplex, the first assistant fragment may beat input transcription.
         if let Some(draft) = self.captions.last_mut()
+            && !draft.interrupted
             && draft.user.is_none()
         {
             draft.user = Some(user.clone());
@@ -208,6 +218,9 @@ impl Transcript {
                 .insert("follows_index".into(), draft.position().into());
             row.metadata
                 .insert(PLAYED.into(), draft.response.played().into());
+            if draft.interrupted {
+                row.metadata.insert(INTERRUPTED.into(), true.into());
+            }
             row.metadata.insert("gpt_live_speech".into(), true.into());
             row.metadata.insert("voice_order_version".into(), 2.into());
             let stored = kit.commit_event(&room, row, Default::default()).await?;
@@ -218,25 +231,50 @@ impl Transcript {
         Ok(messages)
     }
 
-    pub async fn played(
+    pub async fn playback(
         &mut self,
         kit: &Kit,
         room: &str,
         response: &Response,
+        interrupted: bool,
     ) -> crate::Result<Option<Message>> {
-        if let Some(draft) = self.captions.iter().find(|d| d.response.id == response.id) {
+        if let Some(draft) = self
+            .captions
+            .iter_mut()
+            .find(|d| d.response.id == response.id)
+        {
+            draft.interrupted |= interrupted;
+            draft.done |= interrupted;
             return Ok(Some(draft.message()));
         }
         let key = EventId::new(id(response.id))?;
         let Some(mut row) = kit.store().get_event(&key).await? else {
             // Audible output can precede its first word. Keep that boundary even
             // if a coding answer arrives before the provider sends the transcript.
+            if interrupted {
+                // Heard sound can be cut before the first transcript fragment.
+                let draft = Draft {
+                    response: response.clone(),
+                    user: None,
+                    anchor: self.start_index(response.id),
+                    words: String::new(),
+                    done: true,
+                    interrupted: true,
+                };
+                let msg = draft.message();
+                self.captions.push(draft);
+                return Ok(Some(msg));
+            }
             self.playback_start = Some((response.id, self.latest));
             return Ok(None);
         };
         if row.room_id.as_str() != room
             || row.source.provider.as_deref() != Some("gpt-live")
-            || row.metadata.get(PLAYED).and_then(|v| v.as_bool()) == Some(true)
+            || row
+                .metadata
+                .get(if interrupted { INTERRUPTED } else { PLAYED })
+                .and_then(|v| v.as_bool())
+                == Some(true)
         {
             return Ok(None);
         }
@@ -249,9 +287,13 @@ impl Transcript {
             key.as_str(),
             &roomkit_core::rules::transcoding::text_of(&row.content),
             true,
+            interrupted,
             anchor,
         );
         row.metadata.insert(PLAYED.into(), true.into());
+        if interrupted {
+            row.metadata.insert(INTERRUPTED.into(), true.into());
+        }
         kit.update_event(
             &row.room_id,
             &key,
@@ -349,6 +391,7 @@ impl Transcript {
                     .get(PLAYED)
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false),
+                row.metadata.get(INTERRUPTED).and_then(|v| v.as_bool()) == Some(true),
                 anchor,
             );
             reordered = true;

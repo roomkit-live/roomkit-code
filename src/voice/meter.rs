@@ -1,19 +1,20 @@
-//! Recent audio levels for the five bars in the terminal.
+//! A two-cell dotted square for the terminal's microphone and speaker.
 use std::{sync::Mutex, time::Instant};
 
-const BARS: usize = 5;
-pub(super) const FRAME_MS: u64 = 90;
-const GLYPHS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+pub(super) const FRAME_MS: u64 = 400;
+// Two Braille cells form a four-by-four square. Only one interior dot moves.
+const OUTLINE: &str = "⣏⣹";
+const ACTIVE: [&str; 4] = ["⣟⣹", "⣏⣻", "⣏⣽", "⣯⣹"];
 
 pub(super) struct Meter {
     start: Instant,
-    bins: Mutex<[(u64, u8); BARS]>,
+    last_sound: Mutex<Option<u64>>,
 }
 impl Default for Meter {
     fn default() -> Self {
         Self {
             start: Instant::now(),
-            bins: Mutex::default(),
+            last_sound: Mutex::default(),
         }
     }
 }
@@ -21,61 +22,54 @@ impl Meter {
     fn tick(&self) -> u64 {
         u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX) / FRAME_MS
     }
-    pub fn add(&self, level: u8) {
-        let tick = self.tick();
-        let mut bins = crate::sync::lock(&self.bins);
-        let entry = &mut bins[(tick % BARS as u64) as usize];
-        *entry = if entry.0 == tick {
-            (tick, entry.1.max(level))
-        } else {
-            (tick, level)
-        };
+    pub fn pulse(&self) {
+        *crate::sync::lock(&self.last_sound) = Some(self.tick());
     }
-    pub fn bars(&self) -> String {
-        let tick = self.tick();
-        let bins = crate::sync::lock(&self.bins);
-        (0..BARS)
-            .rev()
-            .map(|age| {
-                let level = tick
-                    .checked_sub(age as u64)
-                    .and_then(|t| {
-                        let (when, level) = bins[(t % BARS as u64) as usize];
-                        (when == t).then_some(level)
-                    })
-                    .unwrap_or(0);
-                GLYPHS[usize::from(level)]
-            })
-            .collect()
+    pub fn icon(&self) -> &'static str {
+        self.icon_at(self.tick())
+    }
+    fn icon_at(&self, tick: u64) -> &'static str {
+        if crate::sync::lock(&self.last_sound).is_some_and(|t| tick.saturating_sub(t) <= 1) {
+            ACTIVE[(tick % 4) as usize]
+        } else {
+            OUTLINE
+        }
     }
 }
-/// Log-spaced RMS thresholds from quiet speech to a loud PCM16 block.
-pub(super) fn level(pcm: &[u8]) -> u8 {
+
+/// Detect PCM16 speech at approximately -60 dB, as the live provider does.
+pub(super) fn audible(pcm: &[u8]) -> bool {
     let (samples, _) = pcm.as_chunks::<2>();
-    if samples.is_empty() {
-        return 0;
-    }
-    let sum: u64 = samples
+    let energy: u64 = samples
         .iter()
         .map(|v| u64::from(i16::from_le_bytes(*v).unsigned_abs()).pow(2))
         .sum();
-    let mean = sum / (samples.len() as u64);
-    [33_u64, 100, 250, 600, 1400, 3300, 8000]
-        .into_iter()
-        .filter(|t| mean >= t * t)
-        .count() as u8
+    !samples.is_empty() && energy >= samples.len() as u64 * 33 * 33
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn meter_tracks_recorded_level_and_holds_the_peak_within_a_frame() {
+    fn speech_moves_one_interior_dot_and_silence_restores_the_outline() {
         let m = Meter::default();
-        assert_eq!(m.bars(), "▁▁▁▁▁");
-        m.add(level(&640_i16.to_le_bytes().repeat(120)));
-        assert!(m.bars().ends_with('▅'));
-        m.add(level(&9000_i16.to_le_bytes().repeat(120)));
-        m.add(level(&[0; 64]));
-        assert!(m.bars().ends_with('█'));
+        assert_eq!(m.icon_at(0), OUTLINE);
+        for tick in 0..4 {
+            *crate::sync::lock(&m.last_sound) = Some(tick);
+            let icon = m.icon_at(tick);
+            let extra: u32 = icon
+                .chars()
+                .zip(OUTLINE.chars())
+                .map(|(dot, border)| {
+                    assert_eq!(dot as u32 & border as u32, border as u32);
+                    (dot as u32 ^ border as u32).count_ones()
+                })
+                .sum();
+            assert_eq!(extra, 1);
+            assert_ne!(icon, m.icon_at(tick + 1));
+        }
+        assert_eq!(m.icon_at(5), OUTLINE);
+        assert!(!audible(&[0; 480]));
+        assert!(audible(&640_i16.to_le_bytes().repeat(240)));
     }
 }

@@ -20,6 +20,8 @@ const PROMPT: &str = "You are the voice of RoomKit Code. Speak briefly in the us
 Handle small talk yourself. Delegate project questions and requests for code or tools to \
 the selected coding agent. You may acknowledge a request while it works. Summarize its result in one or two \
 spoken sentences. Never read source code, commands, diffs or logs aloud unless asked. \
+If interrupted, listen and address the new turn. After a clarification, or when asked to continue, \
+pick up the unfinished explanation where it left off if it is still relevant. \
 Only report completed work from the agent's result. The user can keep typing in the same chat.";
 
 pub(super) type Answer = watch::Sender<Option<String>>;
@@ -28,20 +30,22 @@ pub(super) type Recorded = watch::Sender<Option<std::result::Result<u64, String>
 
 pub(super) enum Heard {
     Listening,
-    User {
-        text: String,
-        recorded: Recorded,
-    },
+    User { text: String, recorded: Recorded },
     Delegate(Answer),
-    Spoken {
+    Caption(Caption),
+    Ended(String),
+}
+
+pub(super) enum Caption {
+    Words {
         response: Response,
         text: String,
         done: bool,
         user: Option<Recorded>,
     },
     Played(Response),
-    ResponseEnded(uuid::Uuid),
-    Ended(String),
+    Interrupted(Response),
+    End(uuid::Uuid),
 }
 
 // GPT-Live can delegate before its silence timer finalizes the utterance. Both
@@ -88,6 +92,43 @@ impl Dialogue {
         Ok(result.clone().unwrap_or_default())
     }
 
+    fn speech(
+        self: &Arc<Self>,
+        provider: &dyn RealtimeVoiceProvider,
+        transport: Arc<dyn VoiceBackend>,
+        talking: watch::Sender<bool>,
+        output: Arc<Output>,
+    ) {
+        let dialogue = self.clone();
+        let started = talking.clone();
+        provider.on_speech_start(Arc::new(move |session| {
+            {
+                let mut user = crate::sync::lock(&dialogue.user);
+                if user.finalized {
+                    *user = Utterance::default();
+                }
+            }
+            started.send_replace(true);
+            let cut = output.interrupt(transport.is_playing(&session));
+            if cut.is_some() {
+                transport.interrupt(&session);
+            }
+            let events = dialogue.events.clone();
+            Box::pin(async move {
+                if let Some(response) = cut {
+                    let _ = events
+                        .send(Heard::Caption(Caption::Interrupted(response)))
+                        .await;
+                }
+                Ok(())
+            })
+        }));
+        provider.on_speech_end(Arc::new(move |_| {
+            talking.send_replace(false);
+            Box::pin(async { Ok(()) })
+        }));
+    }
+
     fn subscribe(
         self: &Arc<Self>,
         provider: &dyn RealtimeVoiceProvider,
@@ -122,17 +163,17 @@ impl Dialogue {
         provider.on_transcription(Arc::new(move |_, text, role, done| {
             let event = match role {
                 TranscriptionRole::User => user.user_words(text, done, &preview_tx),
-                TranscriptionRole::Assistant => {
+                TranscriptionRole::Assistant => output.caption(done).map(|response| {
                     let last = crate::sync::lock(&user.user);
                     let anchor = (last.finalized || !last.words.is_empty())
                         .then(|| last.job.recorded.clone());
-                    Some(Heard::Spoken {
-                        response: output.response(),
+                    Heard::Caption(Caption::Words {
+                        response,
                         text,
                         done,
                         user: anchor,
                     })
-                }
+                }),
             };
             let tx = transcript.clone();
             Box::pin(async move {
@@ -225,7 +266,9 @@ impl Call {
         Self::open(room, history, provider, headset.clone(), |output| {
             let capture = output.clone();
             let _mic = headset.on_audio_received(Arc::new(move |_, pcm| {
-                capture.microphone.add(super::meter::level(&pcm));
+                if super::meter::audible(&pcm) {
+                    capture.microphone.pulse();
+                }
                 Box::pin(async { Ok(()) })
             }));
             let _speaker =
@@ -250,18 +293,10 @@ impl Call {
         });
         let (preview_tx, preview) = watch::channel(String::new());
         let (ended, talking) = watch::channel(false);
-        let started = ended.clone();
-        provider.on_speech_start(Arc::new(move |_| {
-            started.send_replace(true);
-            Box::pin(async { Ok(()) })
-        }));
-        provider.on_speech_end(Arc::new(move |_| {
-            ended.send_replace(false);
-            Box::pin(async { Ok(()) })
-        }));
         let (state, speaking) = watch::channel(None);
         let output = Output::new(events_tx.clone(), state);
         output.subscribe(&*provider);
+        dialogue.speech(&*provider, transport.clone(), ended, output.clone());
         observe_output(output.clone());
         dialogue.subscribe(&*provider, events_tx.clone(), preview_tx, output.clone());
         let stop = CancellationToken::new();
@@ -357,10 +392,10 @@ impl Call {
         let words = self.preview.borrow_and_update();
         if talking || !words.is_empty() {
             let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(210))..];
-            return Some(format!("Mic {} › {recent}", self.output.microphone.bars()));
+            return Some(format!("Mic {} › {recent}", self.output.microphone.icon()));
         }
-        Some(match speaking {
-            Some(id) => format!("Voice {} › voice-reply-{id}", self.output.speaker.bars()),
+        Some(match speaking.filter(|_| self.output.audible_now()) {
+            Some(id) => format!("Voice {} › voice-reply-{id}", self.output.speaker.icon()),
             None => "Mic · listening".into(),
         })
     }

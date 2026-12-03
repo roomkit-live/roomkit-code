@@ -19,32 +19,37 @@ index 3ffb383..ef0978c 100644
                  " Jobs F6 ".into()
              };
 diff --git a/crates/roomkit-tui/src/render/composer.rs b/crates/roomkit-tui/src/render/composer.rs
-index aab8419..cab9702 100644
+index aab8419..f4a7d36 100644
 --- a/crates/roomkit-tui/src/render/composer.rs
 +++ b/crates/roomkit-tui/src/render/composer.rs
-@@ -25,6 +25,7 @@ struct Input {
+@@ -25,6 +25,8 @@ struct Input {
      gutter: String,
      width: usize,
      hidden_prefix: usize,
 +    preview_start: Option<(usize, usize)>,
++    voice: bool,
  }
 
  /// Rows given to the composer once the rest of the screen is placed.
-@@ -291,7 +292,12 @@ fn input(view: &View<'_>, cols: usize) -> Input {
+@@ -291,7 +293,16 @@ fn input(view: &View<'_>, cols: usize) -> Input {
          || view.options.input_prompt.clone(),
          |action| action.prefix.to_string(),
      );
 -    let gutter = input_gutter(&prompt);
 +    let microphone = super::voice_activity(view, "Mic");
-+    let gutter = match microphone {
-+        Some((bars, _)) if cols >= 22 => format!("Mic {bars} "),
-+        Some(_) => "Mic ".into(),
-+        None => input_gutter(&prompt),
++    let voice = action.is_none() && session.background().is_some_and(|s| s.command == "voice");
++    let gutter = if voice && cols >= 22 {
++        let icon = microphone.map_or(super::VOICE_SQUARE, |(icon, _)| icon);
++        format!("Mic {icon} ")
++    } else if voice {
++        "Mic ".into()
++    } else {
++        input_gutter(&prompt)
 +    };
      let width = cols - 4 - gutter.width();
      // Keep the prefix in the editable draft/history, but show it once as the
      // mode marker. Layout and caret positions use the remaining visible text.
-@@ -299,7 +305,20 @@ fn input(view: &View<'_>, cols: usize) -> Input {
+@@ -299,7 +310,20 @@ fn input(view: &View<'_>, cols: usize) -> Input {
      let text = &session.editor.text()[hidden_prefix..];
      let cursor = session.editor.cursor().saturating_sub(hidden_prefix);
      let before = wrap(&sanitize(text.get(..cursor).unwrap_or_default()), width);
@@ -66,15 +71,16 @@ index aab8419..cab9702 100644
      let mut caret = (
          before.last().map_or(0, |line| line.width()),
          before.len().saturating_sub(1),
-@@ -316,6 +335,7 @@ fn input(view: &View<'_>, cols: usize) -> Input {
+@@ -316,6 +340,8 @@ fn input(view: &View<'_>, cols: usize) -> Input {
          gutter,
          width,
          hidden_prefix,
 +        preview_start,
++        voice,
      }
  }
 
-@@ -360,7 +380,7 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
+@@ -360,7 +386,7 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
              lines.push(blank());
              continue;
          };
@@ -83,7 +89,7 @@ index aab8419..cab9702 100644
              (view.options.input_placeholder.as_str(), Tone::Placeholder)
          } else {
              (text.as_str(), Tone::Input)
-@@ -370,12 +390,24 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
+@@ -370,12 +396,29 @@ fn composer(view: &View<'_>, input: &Input, rows: &Rows, cols: usize) -> Vec<Lin
          } else {
              " ".repeat(input.gutter.width())
          };
@@ -93,7 +99,12 @@ index aab8419..cab9702 100644
 -            span(pad(text, input.width), tone),
 -            span("  ", Tone::Input),
 -        ]);
-+        let mut line = vec![span("  ", Tone::Input), span(gutter, Tone::InputPrompt)];
++        let gutter_tone = if input.voice {
++            Tone::Placeholder
++        } else {
++            Tone::InputPrompt
++        };
++        let mut line = vec![span("  ", Tone::Input), span(gutter, gutter_tone)];
 +        let padded = pad(text, input.width);
 +        if let (Some(index), Some((start, bytes))) = (index, input.preview_start)
 +            && index >= start
@@ -115,10 +126,10 @@ index aab8419..cab9702 100644
      lines.extend((0..rows.padding).map(|_| blank()));
      lines
 diff --git a/crates/roomkit-tui/src/render/message.rs b/crates/roomkit-tui/src/render/message.rs
-index 1ce8f38..097fa91 100644
+index 1ce8f38..1562ec5 100644
 --- a/crates/roomkit-tui/src/render/message.rs
 +++ b/crates/roomkit-tui/src/render/message.rs
-@@ -20,12 +20,23 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
+@@ -20,9 +20,27 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
      } else {
          String::new()
      };
@@ -126,24 +137,27 @@ index 1ce8f38..097fa91 100644
      let mut lines = Vec::new();
      if own {
          lines.push(line(" ".repeat(cols), Tone::Input));
-     } else {
-+        let label = if voice && message.text.starts_with("🔊 ") {
-+            let bars = super::voice_activity(view, "Voice")
-+                .filter(|(_, reply)| *reply == message.id.as_str())
-+                .map_or(super::STILL_WAVE, |(bars, _)| bars);
-+            format!(" {bars} GPT-Live · audio")
-+        } else if voice {
-+            " ● GPT-Live".into()
++    } else if voice {
++        let cut = message.text.starts_with("⏸ ");
++        if cut || message.text.starts_with("🔊 ") {
++            let icon = super::voice_activity(view, "Voice")
++                .filter(|(_, reply)| !cut && *reply == message.id.as_str())
++                .map_or(super::VOICE_SQUARE, |(icon, _)| icon);
++            let mut header = vec![
++                span(format!(" {icon} "), Tone::Muted),
++                span("GPT-Live · audio", Tone::Accent),
++            ];
++            if cut {
++                header.push(span(" · interrupted", Tone::Muted));
++            }
++            lines.push(header);
 +        } else {
-+            format!(" ● {}", session.actor_name(&message.actor))
-+        };
++            lines.push(line(" ● GPT-Live", Tone::Accent));
++        }
+     } else {
          lines.push(line(
--            format!(" ● {}", session.actor_name(&message.actor)),
-+            label,
-             if message.actor == snapshot.selected_agent {
-                 Tone::Primary
-             } else {
-@@ -34,6 +45,22 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
+             format!(" ● {}", session.actor_name(&message.actor)),
+@@ -34,6 +52,28 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
          ));
      }
      let width = cols.saturating_sub(4 + gutter.width());
@@ -151,7 +165,13 @@ index 1ce8f38..097fa91 100644
 +    // could imitate it. Only the host-assigned voice author owns a speaker badge.
 +    let cleaned;
 +    let message = if snapshot.local_actor.as_ref() != Some(&message.actor)
-+        && let Some(body) = message.text.strip_prefix("🔊")
++        && let Some(body) = message
++            .text
++            .strip_prefix(if voice && message.text.starts_with("⏸ ") {
++                "⏸"
++            } else {
++                "🔊"
++            })
 +        && (body.is_empty() || body.starts_with(char::is_whitespace))
 +    {
 +        cleaned = {
@@ -166,7 +186,7 @@ index 1ce8f38..097fa91 100644
      let mut content = view
          .renderers
          .message_body(message, width, options.markdown);
-@@ -45,7 +72,11 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
+@@ -45,7 +85,11 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
              // Reuse the composer's foreground/background pair, including its
              // monochrome contrast. Preserve Markdown emphasis and visible text.
              for part in &mut text {
@@ -179,7 +199,7 @@ index 1ce8f38..097fa91 100644
              }
              text.insert(
                  0,
-@@ -62,6 +93,13 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
+@@ -62,6 +106,13 @@ pub(super) fn render(view: &View<'_>, message: &Message, cols: usize) -> Vec<Lin
              let used = text.iter().map(|part| part.text.width()).sum::<usize>();
              text.push(span(" ".repeat(cols.saturating_sub(used)), Tone::Input));
          } else {
@@ -194,28 +214,28 @@ index 1ce8f38..097fa91 100644
          }
          lines.push(text);
 diff --git a/crates/roomkit-tui/src/render/mod.rs b/crates/roomkit-tui/src/render/mod.rs
-index e7285a7..aa8a914 100644
+index e7285a7..fc0be47 100644
 --- a/crates/roomkit-tui/src/render/mod.rs
 +++ b/crates/roomkit-tui/src/render/mod.rs
 @@ -42,6 +42,26 @@ use unicode_width::UnicodeWidthStr;
  use crate::{ColorMode, Session, UiOptions};
  use text::fit;
 
-+/// A short history of audio levels supplied by the terminal's voice endpoint.
-+const STILL_WAVE: &str = "▂▄▇▄▂";
++/// The resting outline of the terminal voice indicator.
++const VOICE_SQUARE: &str = "⣏⣹";
 +
 +fn voice_activity<'a>(view: &View<'a>, side: &str) -> Option<(&'a str, &'a str)> {
 +    let status = view.session.background().filter(|s| s.command == "voice")?;
 +    let (header, text) = status.label.split_once(" › ")?;
-+    let (source, bars) = header.split_once(' ')?;
++    let (source, icon) = header.split_once(' ')?;
 +    if source != side {
 +        return None;
 +    }
 +    Some((
 +        if view.options.animations {
-+            bars
++            icon
 +        } else {
-+            STILL_WAVE
++            VOICE_SQUARE
 +        },
 +        text,
 +    ))
@@ -225,31 +245,31 @@ index e7285a7..aa8a914 100644
  #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
  #[non_exhaustive]
 diff --git a/crates/roomkit-tui/src/tests/composer.rs b/crates/roomkit-tui/src/tests/composer.rs
-index 43c0a93..c600e46 100644
+index 43c0a93..e3a739f 100644
 --- a/crates/roomkit-tui/src/tests/composer.rs
 +++ b/crates/roomkit-tui/src/tests/composer.rs
-@@ -375,3 +375,107 @@ fn composer_renders_attachment_labels_without_payloads() {
+@@ -375,3 +375,127 @@ fn composer_renders_attachment_labels_without_payloads() {
          }
      }
  }
 +
 +#[test]
-+fn voice_preview_and_keyboard_share_the_composer_and_follow_mic_levels() {
++fn voice_preview_and_keyboard_share_the_composer_and_keep_the_mic_square_stable() {
 +    let mut s = voice_session();
 +    s.editor.insert("café");
-+    let status = |bars| Event::BackgroundChanged {
++    let status = |icon| Event::BackgroundChanged {
 +        conversation: "room-a".into(),
 +        status: Some(BackgroundStatus::new(
-+            format!("Mic {bars} › bonjour"),
++            format!("Mic {icon} › bonjour"),
 +            "voice",
 +            "stop",
 +        )),
 +    };
 +    let renderers = Renderers::default();
-+    s.apply(status("▁▁▁▂▃"));
++    s.apply(status("⣟⣹"));
 +    let first = render::screen(&s, 64, 22, &renderers);
 +    let row = usize::from(first.cursor.unwrap().1);
-+    assert!(first.lines[row].contains("Mic ▁▁▁▂▃ café bonjour"));
++    assert!(first.lines[row].contains("Mic ⣟⣹ café bonjour"));
 +    assert!(first.spans[row].iter().any(|p| p.text.contains("bonjour")
 +        && p.emphasis.italic
 +        && p.tone == render::Tone::InputPrompt));
@@ -258,20 +278,32 @@ index 43c0a93..c600e46 100644
 +            .iter()
 +            .any(|p| p.text == "café" && !p.emphasis.italic)
 +    );
-+    s.apply(status("▃▄▅▇█"));
++    s.apply(status("⣏⣽"));
 +    let next = render::screen(&s, 64, 22, &renderers);
-+    assert!(next.lines[row].contains("Mic ▃▄▅▇█ café bonjour"));
++    assert!(next.lines[row].contains("Mic ⣏⣽ café bonjour"));
 +    assert_eq!(first.cursor, next.cursor);
++    s.apply(Event::BackgroundChanged {
++        conversation: "room-a".into(),
++        status: Some(BackgroundStatus::new("Mic · listening", "voice", "stop")),
++    });
++    let idle = render::screen(&s, 64, 22, &renderers);
++    assert_eq!(first.cursor, idle.cursor);
++    assert!(
++        idle.spans[row]
++            .iter()
++            .any(|p| p.text.contains("Mic ⣏⣹") && p.tone == render::Tone::Placeholder)
++    );
 +    assert_eq!(s.editor.text(), "café");
 +    assert!(matches!(s.input_command().unwrap(),Command::Submit{text,..} if text=="café"));
 +}
 +
 +#[test]
-+fn voice_wave_is_attached_only_to_the_played_caption() {
++fn voice_square_is_attached_only_to_the_played_caption() {
 +    use std::time::Duration;
 +    let mut s = voice_session();
 +    for (id, actor, text) in [
 +        ("v", "voice:gpt-live", "🔊 Je regarde."),
++        ("cut", "voice:gpt-live", "⏸ La première étape"),
 +        ("silent", "voice:gpt-live", "Un instant."),
 +        ("written", "agent", "🔊 Bonne question."),
 +    ] {
@@ -280,15 +312,15 @@ index 43c0a93..c600e46 100644
 +            item: Item::Message(Message::new(id, actor, text)),
 +        });
 +    }
-+    let status = |bars| Event::BackgroundChanged {
++    let status = |icon| Event::BackgroundChanged {
 +        conversation: "room-a".into(),
 +        status: Some(BackgroundStatus::new(
-+            format!("Voice {bars} › v"),
++            format!("Voice {icon} › v"),
 +            "voice",
 +            "stop",
 +        )),
 +    };
-+    s.apply(status("▁▁▂▄▆"));
++    s.apply(status("⣟⣹"));
 +    let renderers = Renderers::default();
 +    let frame = |s: &crate::Session, animations| {
 +        let mut opts = crate::UiOptions::default();
@@ -302,11 +334,19 @@ index 43c0a93..c600e46 100644
 +            .position(|line| line.contains(needle))
 +            .unwrap()
 +    };
++    let cut = at("La première étape") - 1;
++    assert!(a.lines[cut].contains("⣏⣹ GPT-Live · audio · interrupted"));
++    assert!(a.lines.iter().all(|line| !line.contains("⏸")));
 +    let header = at("Je regarde.") - 1;
-+    assert!(a.lines[header].contains("▁▁▂▄▆ GPT-Live · audio"));
-+    s.apply(status("▂▄▆██"));
++    assert!(
++        a.spans[header]
++            .iter()
++            .any(|part| part.tone == render::Tone::Muted && part.text.contains("⣟⣹"))
++    );
++    assert!(a.lines[header].contains("⣟⣹ GPT-Live · audio"));
++    s.apply(status("⣏⣽"));
 +    let b = frame(&s, true);
-+    assert!(b.lines[header].contains("▂▄▆██ GPT-Live · audio"));
++    assert!(b.lines[header].contains("⣏⣽ GPT-Live · audio"));
 +    assert_eq!(
 +        a.lines[at("Un instant.") - 1],
 +        b.lines[at("Un instant.") - 1]
@@ -324,7 +364,7 @@ index 43c0a93..c600e46 100644
 +        status: None,
 +    });
 +    assert_eq!(frame(&s, true).lines[header], still);
-+    assert!(still.contains("▂▄▇▄▂ GPT-Live · audio"));
++    assert!(still.contains("⣏⣹ GPT-Live · audio"));
 +}
 +
 +fn voice_session() -> crate::Session {
