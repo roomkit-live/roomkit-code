@@ -63,7 +63,7 @@ pub(super) fn parse(
     original: Option<&str>,
     state: &State,
 ) -> Result<Provider, String> {
-    let profiles = &state.providers.value.profiles;
+    let profiles = &state.store.providers().profiles;
     let existing = match original {
         Some(id) => Some(profiles.get(id).ok_or("Unknown provider")?),
         None => None,

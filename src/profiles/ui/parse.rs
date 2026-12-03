@@ -23,15 +23,11 @@ pub(super) fn identity(id: &str, original: Option<&str>, exists: bool) -> Result
 pub(super) fn parse_provider(
     values: &FormValues,
     original: Option<&str>,
-    state: &State,
+    store: &ProfileStore,
 ) -> Result<Provider, String> {
     let id = value(values, "id").trim();
-    identity(
-        id,
-        original,
-        state.providers.value.profiles.contains_key(id),
-    )?;
-    if let Some(existing) = original.and_then(|id| state.providers.value.profiles.get(id)) {
+    identity(id, original, store.providers().profiles.contains_key(id))?;
+    if let Some(existing) = original.and_then(|id| store.provider(id)) {
         if let Some((service, _)) = existing.authentication.account() {
             return Err(managed_account(service));
         }
@@ -52,7 +48,7 @@ pub(super) fn parse_provider(
             let entered = value(values, "key").trim();
             let key = if entered.is_empty() {
                 original
-                    .and_then(|id| state.providers.value.profiles.get(id))
+                    .and_then(|id| store.provider(id))
                     .and_then(|p| match &p.authentication {
                         Authentication::Stored { key } => Some(key.clone()),
                         _ => None,
@@ -67,7 +63,7 @@ pub(super) fn parse_provider(
     };
     let kind = match value(values, "kind") {
         "" => original
-            .and_then(|id| state.providers.value.profiles.get(id))
+            .and_then(|id| store.provider(id))
             .map_or(ProviderKind::OpenAi, |p| p.kind),
         name => <ProviderKind as clap::ValueEnum>::from_str(name, false)
             .map_err(|_| "Choose a provider type from the list")?,
@@ -96,17 +92,17 @@ pub(super) fn parse_provider(
 pub(super) fn parse_agent(
     values: &FormValues,
     original: Option<&str>,
-    state: &State,
+    store: &ProfileStore,
 ) -> Result<(Agent, Scope), String> {
     let id = value(values, "id").trim();
-    identity(id, original, state.scope(id).is_some())?;
+    identity(id, original, store.scope(id).is_some())?;
     let scope = match value(values, "scope") {
         "global" => Scope::Global,
         "project" => Scope::Project,
         _ => return Err("Choose a global or project scope".into()),
     };
-    if scope == Scope::Global && state.scope(id) != Some(Scope::Global) {
-        state.check_global_id(id)?;
+    if scope == Scope::Global && store.scope(id) != Some(Scope::Global) {
+        store.check_global_id(id)?;
     }
     let capacity = value(values, "context").trim();
     let output = value(values, "output").trim();
@@ -133,14 +129,14 @@ pub(super) fn parse_agent(
                     |_| "Max output tokens must be a positive number of tokens, or empty",
                 )?)
             },
-            thinking_budget: local_thinking_budget(state, values)?,
+            thinking_budget: local_thinking_budget(store, values)?,
             instructions: value(values, "instructions").into(),
             mcp: original
-                .and_then(|id| state.agent(id))
+                .and_then(|id| store.agent(id))
                 .map(|agent| agent.mcp.clone())
                 .unwrap_or_default(),
             skills: original
-                .and_then(|id| state.agent(id))
+                .and_then(|id| store.agent(id))
                 .map(|agent| agent.skills.clone())
                 .unwrap_or_default(),
             tools: value(values, "tools")
@@ -151,11 +147,8 @@ pub(super) fn parse_agent(
                 .collect(),
         };
     if profile.vision
-        && state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+        && store
+            .provider(&profile.provider)
             .is_some_and(|p| p.kind == ProviderKind::LlamaCpp)
     {
         return Err("Local GGUF agents currently require image input to be disabled".into());
@@ -164,13 +157,9 @@ pub(super) fn parse_agent(
     Ok((profile, scope))
 }
 
-fn local_thinking_budget(state: &State, values: &FormValues) -> Result<Option<u32>, String> {
+fn local_thinking_budget(store: &ProfileStore, values: &FormValues) -> Result<Option<u32>, String> {
     let input = value(values, "thinking_budget").trim();
-    let provider = state
-        .providers
-        .value
-        .profiles
-        .get(value(values, "provider"));
+    let provider = store.provider(value(values, "provider"));
     if input.is_empty() || !provider.is_some_and(|p| p.kind == ProviderKind::LlamaCpp) {
         return Ok(None);
     }

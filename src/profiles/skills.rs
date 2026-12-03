@@ -464,17 +464,15 @@ impl Profiles {
         // holds the cross-process edit lease.
         let _lease = action
             .mutates()
-            .then(|| store::edit_lease(&self.state_dir))
+            .then(|| state.store.edit_lease())
             .transpose()?;
         // A skill edit invalidates the forms already issued.
         state.pending = None;
         state.pending_delete = None;
         state.reload_agents()?;
         state.reload_providers()?;
-        if state.providers.value.schema != 1 {
-            return Err("Unsupported profile file version".into());
-        }
         let mut agent = state
+            .store
             .agent(current.agent.as_str())
             .ok_or("Configure an agent with /agents first")?
             .clone();
@@ -527,10 +525,8 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let next = Catalogue::load(self.workspace.clone(), self.state_dir.clone()).await?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?;
         let previous = std::mem::replace(&mut *self.skill_catalogue.write().await, next);
         let (runtime, tools) = match self.assemble(agent, provider).await {
@@ -586,10 +582,8 @@ impl Profiles {
         }
         agent.validate()?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self.assemble(agent, provider).await?;
         state.update_agent(agent.clone())?;

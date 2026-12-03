@@ -10,9 +10,7 @@ pub(super) struct Pending {
     id: String,
     room: String,
     selected: String,
-    providers_revision: Option<Vec<u8>>,
-    project_revision: Option<Vec<u8>>,
-    global_revision: Option<Vec<u8>>,
+    revisions: store::Revisions,
     /// Deleting a global agent needs the global file unchanged.
     global: bool,
 }
@@ -33,21 +31,20 @@ impl Profiles {
         state.reload_providers()?;
         state.reload_agents()?;
         let (label, description) = if command == "providers" {
-            self.provider_deletion(&state, id)?
+            Self::provider_deletion(&state.store, id)?
         } else {
-            agent_deletion(&state, id, &current)?
+            agent_deletion(&state.store, id, &current)?
         };
         let token = uuid::Uuid::new_v4().to_string();
+        let global = command == "agents" && state.store.scope(id) == Some(Scope::Global);
         state.pending_delete = Some(Pending {
             token: token.clone(),
             command: command.into(),
             id: id.into(),
             room: current.room.to_string(),
             selected: current.agent.to_string(),
-            providers_revision: state.providers.revision(),
-            project_revision: state.project.revision(),
-            global_revision: state.global.revision(),
-            global: command == "agents" && state.scope(id) == Some(catalog::Scope::Global),
+            revisions: state.store.revisions(global),
+            global,
         });
         // Both are read back by the command they are offered in.
         let cancel = if command == "agents" {
@@ -93,40 +90,26 @@ impl Profiles {
         {
             return Err("This confirmation does not belong to the current view".into());
         }
-        let _lease = store::edit_lease(&self.state_dir)?;
+        let _lease = state.store.edit_lease()?;
         state.reload_providers()?;
         state.reload_agents()?;
         // A provider's references are rechecked below, global agents
         // included; an agent's deletion needs the agent unchanged.
-        if state.providers.revision() != pending.providers_revision
-            || state.project.revision() != pending.project_revision
-            || (pending.global && state.global.revision() != pending.global_revision)
-        {
+        if state.store.revisions(pending.global) != pending.revisions {
             return Err("Profiles changed; reopen the profile and confirm deletion again".into());
         }
         if command == "providers" {
-            self.check_provider_references(&state, &pending.id)?;
-            let mut providers = state.providers.value.clone();
-            providers
-                .profiles
-                .remove(&pending.id)
-                .ok_or("Unknown provider")?;
-            state.providers.save(providers)?;
-            return Ok(ui::provider_choices(&state, &current));
+            state.store.remove_provider(&pending.id)?;
+            return Ok(ui::provider_choices(&state.store, &current));
         }
         self.remove_agent(kit, terminal, &mut state, &pending.id, current)
             .await
     }
 
     /// What deleting connection `id` is called and what it does.
-    fn provider_deletion(&self, state: &State, id: &str) -> Result<(String, String), String> {
-        let provider = state
-            .providers
-            .value
-            .profiles
-            .get(id)
-            .ok_or("Unknown provider")?;
-        self.check_provider_references(state, id)?;
+    fn provider_deletion(store: &ProfileStore, id: &str) -> Result<(String, String), String> {
+        let provider = store.provider(id).ok_or("Unknown provider")?;
+        store.check_provider_references(id)?;
         let description = match provider.authentication.account() {
             Some((service, _)) => format!(
                 "Remove this shared connection. The {} account stays connected; sign out separately from the account menu.",
@@ -145,11 +128,12 @@ impl Profiles {
         id: &str,
         mut current: SessionConfig,
     ) -> Result<CommandResult, String> {
-        state.scope(id).ok_or("Unknown agent")?;
+        state.store.scope(id).ok_or("Unknown agent")?;
         if self.resources.tasks.agent_running(id) {
             return Err("Wait for the delegated task to finish before deleting its agent".into());
         }
         let remaining: Vec<String> = state
+            .store
             .agents()
             .into_iter()
             .map(|(agent, _)| agent.id)
@@ -170,8 +154,8 @@ impl Profiles {
             let unfitted = next
                 .as_ref()
                 .filter(|id| !state.tools.contains_key(*id) || state.outdated.contains(*id));
-            match unfitted.and_then(|id| state.agent(id)) {
-                Some(agent) => Some(match state.providers.value.profiles.get(&agent.provider) {
+            match unfitted.and_then(|id| state.store.agent(id)) {
+                Some(agent) => Some(match state.store.provider(&agent.provider) {
                     Some(provider) => self.assemble(&agent, provider).await,
                     None => Err("Configure the selected agent's provider with /agents".into()),
                 }),
@@ -213,63 +197,17 @@ impl Profiles {
         self.settle_in(kit, state, &mut current).await;
         Ok(CommandResult::Switch(Box::new(current)))
     }
-
-    /// Recheck every project under the shared edit lease at confirmation time.
-    /// An unknown/corrupt profile file prevents deletion rather than orphaning it.
-    fn check_provider_references(&self, state: &State, id: &str) -> Result<(), String> {
-        // Global agents are shared by every project; state.reload_agents()
-        // reread them under this lease.
-        let mut references: Vec<String> = state
-            .global
-            .value
-            .agents
-            .values()
-            .filter(|agent| agent.provider == id)
-            .map(|agent| format!("{} ({}), a global agent", agent.label, agent.id))
-            .collect();
-        let projects = super::catalog::project_files(&self.state_dir.join("projects"))
-            .map_err(|error| format!("{error}; this provider's references cannot be verified"))?;
-        for project in &projects {
-            let location = if project.path() == state.project.path() {
-                "this project".to_owned()
-            } else {
-                let directory = project.path().parent().and_then(|path| path.file_name());
-                let name = directory
-                    .map(|name| name.to_string_lossy())
-                    .unwrap_or_default();
-                format!("project {}", name.chars().take(12).collect::<String>())
-            };
-            for agent in project
-                .value
-                .agents
-                .values()
-                .filter(|agent| agent.provider == id)
-            {
-                references.push(format!("{} ({}) in {location}", agent.label, agent.id));
-            }
-        }
-        if !references.is_empty() {
-            references.sort();
-            let count = references.len();
-            references.truncate(8);
-            return Err(format!(
-                "Provider is used by {count} agent(s): {}. Change their provider or delete those agents first.",
-                references.join("; ")
-            ));
-        }
-        Ok(())
-    }
 }
 
 /// What deleting agent `id` is called and what it does, seen from
 /// `current`'s view.
 fn agent_deletion(
-    state: &State,
+    store: &ProfileStore,
     id: &str,
     current: &SessionConfig,
 ) -> Result<(String, String), String> {
-    let agent = state.agent(id).ok_or("Unknown agent")?;
-    let others = state.agents();
+    let agent = store.agent(id).ok_or("Unknown agent")?;
+    let others = store.agents();
     let next = if current.agent.as_str() != id {
         "The active agent stays selected.".into()
     } else if let Some((next, _)) = others.iter().find(|(a, _)| a.id != id) {
@@ -277,7 +215,7 @@ fn agent_deletion(
     } else {
         "Return to setup; add an agent to send new messages.".into()
     };
-    let reach = if state.scope(id) == Some(catalog::Scope::Global) {
+    let reach = if store.scope(id) == Some(Scope::Global) {
         "This global agent leaves every project. "
     } else {
         ""

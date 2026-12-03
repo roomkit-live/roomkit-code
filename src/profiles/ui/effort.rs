@@ -14,7 +14,7 @@ impl Profiles {
         state.pending_delete = None;
         self.reread(kit, &mut state).await?;
         let profile = active(&state, current)?;
-        if !state.uses_llama_cpp(&profile) {
+        if !state.store.uses_llama_cpp(&profile) {
             return if argument.is_empty() {
                 Ok(choices(
                     current,
@@ -38,16 +38,14 @@ impl Profiles {
             return Ok(budget_form(&mut state, current, &profile));
         }
         if argument.as_bytes().first().is_some_and(u8::is_ascii_digit) {
-            let _lease = store::edit_lease(&self.state_dir)?;
+            let _lease = state.store.edit_lease()?;
             return self
                 .save_effort_budget(kit, &mut state, current.clone(), target, argument)
                 .await;
         }
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+            .store
+            .provider(&profile.provider)
             .ok_or("Unknown provider")?;
         let local = self.local_models.provider(
             &profile,
@@ -82,14 +80,14 @@ impl Profiles {
         current: &SessionConfig,
         level: &str,
     ) -> Result<CommandResult, String> {
-        let _lease = store::edit_lease(&self.state_dir)?;
+        let _lease = state.store.edit_lease()?;
         let profile = active(state, current)?;
         if level != "default" && !model::EFFORTS.contains(&level) {
             return Err("Choose a supported reasoning effort or provider default".into());
         }
         let mut running = conversation_settings(state, current, &profile);
         running.effort = (level != "default").then(|| level.to_owned());
-        if level == "default" && state.uses_llama_cpp(&profile) {
+        if level == "default" && state.store.uses_llama_cpp(&profile) {
             running.thinking_budget = None;
         }
         self.keep_running(kit, state, current.clone(), running)
@@ -153,7 +151,7 @@ fn check_target(
         agent.provider.as_str(),
         agent.model.as_str(),
     ) != target
-        || !state.uses_llama_cpp(&agent)
+        || !state.store.uses_llama_cpp(&agent)
     {
         return Err("The local agent or model changed. Reopen /effort.".into());
     }
@@ -166,7 +164,7 @@ fn budget_label(budget: Option<u32>) -> String {
 
 fn budget_form(state: &mut State, view: &SessionConfig, agent: &Agent) -> CommandResult {
     let saved = state.budget_override(view.room.as_str(), &agent.id);
-    let inherited = state.agent(&agent.id).and_then(|a| a.thinking_budget);
+    let inherited = state.store.agent(&agent.id).and_then(|a| a.thinking_budget);
     let output = agent
         .max_output_tokens
         .unwrap_or_else(|| roomkit_providers_llamacpp::LlamaCppConfig::default().max_tokens);

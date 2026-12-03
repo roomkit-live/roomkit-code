@@ -91,10 +91,10 @@ impl Profiles {
         let instructions = self.instruction_chars(current).await;
         let state = self.state.lock().await;
         let composition = state.compositions.get(current.agent.as_str());
-        let agent = state.agent(current.agent.as_str());
+        let agent = state.store.agent(current.agent.as_str());
         let mut agent_entries = Vec::new();
         if let Some(profile) = agent {
-            let label = state.provider_label(&profile);
+            let label = state.store.provider_label(&profile);
             agent_entries.push(
                 SidebarEntry::new(label.chars().take(64).collect::<String>())
                     .with_tone(SidebarTone::Muted)
@@ -102,7 +102,7 @@ impl Profiles {
             );
         }
         let mcp = mcp::sidebar(&state, current, &self.mcp_runtime).await;
-        let configured = !state.mcp.value.servers.is_empty();
+        let configured = !state.store.servers().servers.is_empty();
         let breakdown = context(composition, instructions);
         drop(state);
         (

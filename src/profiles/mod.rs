@@ -1,6 +1,5 @@
 //! User connections and project agent composition, independent of terminal widgets.
 mod assembly;
-mod catalog;
 mod conversation;
 mod deletion;
 mod discovery;
@@ -13,7 +12,6 @@ mod reasoning;
 pub(crate) mod sidebar;
 mod skills;
 mod slot;
-mod startup;
 mod state;
 mod store;
 mod subscription_form;
@@ -32,7 +30,6 @@ use roomkit_tui_engine::SessionConfig;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 
-use crate::storage::document::Document;
 use crate::{
     agent::{CodeAgent, Inventory, PreparedAgent},
     config::Settings,
@@ -41,10 +38,11 @@ use crate::{
 #[cfg(test)]
 pub(crate) use discovery::SUBSCRIPTION_SERVER;
 pub(crate) use mcp::McpTools;
-use model::{Agent, Authentication, PROJECT_SCHEMA, Project, Provider, Providers, TOOLS};
+use model::{Agent, Authentication, Provider, TOOLS};
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;
 use slot::AgentSlot;
+use store::{ProfileStore, Scope};
 pub(crate) use worker::profile_id;
 
 pub(crate) struct Profiles {
@@ -87,13 +85,9 @@ struct State {
     /// The files the agents' tools change, which a slot settles as it closes.
     files: Arc<crate::files::Files>,
     policy: crate::permissions::Policy,
-    mcp: Document<mcp::Servers>,
+    store: ProfileStore,
     pending_mcp: Option<mcp::Pending>,
     executor_form: Option<executors::Pending>,
-    providers: Document<Providers>,
-    project: Document<Project>,
-    /// Agents shared by every project, beside the shared connections.
-    global: Document<Project>,
     slots: BTreeMap<String, AgentSlot>,
     /// The requests of every agent's `ask_user`, which each slot declares to
     /// the engine as it registers.
@@ -201,15 +195,18 @@ impl Profiles {
             settings.debug,
         )
         .map_err(|_| "Cannot open the private diagnostic log")?;
-        let startup::Documents {
-            mcp,
-            providers,
-            project,
-            global,
-        } = startup::load(settings, storage, authentication).await?;
+        let store = ProfileStore::load(settings, storage, authentication).await?;
         let resources = match resources {
             Some(resources) => resources,
-            None => startup::workspace_tools(settings, storage).await?,
+            None => crate::agent::Resources::new(
+                &settings.workspace,
+                storage.database.parent().ok_or("Missing state directory")?,
+                &settings.state_dir,
+                &settings.inherit_env,
+                settings.unattended,
+            )
+            .await
+            .map_err(|_| "Could not initialize workspace tools")?,
         };
         let skill_catalogue =
             skills::Catalogue::load(settings.workspace.clone(), settings.state_dir.clone()).await?;
@@ -265,12 +262,9 @@ impl Profiles {
                 compactions,
                 files,
                 policy,
-                mcp,
+                store,
                 pending_mcp: None,
                 executor_form: None,
-                providers,
-                project,
-                global,
                 slots: BTreeMap::new(),
                 asking: requests,
                 tools: BTreeMap::new(),
@@ -314,18 +308,16 @@ impl Profiles {
         }
         let id = match &conversation {
             Some(agent) => agent.to_string(),
-            None => state.selected().unwrap_or_else(|| "code".into()),
+            None => state.store.selected().unwrap_or_else(|| "code".into()),
         };
-        if conversation.is_some() && state.agent(&id).is_none() {
+        if conversation.is_some() && state.store.agent(&id).is_none() {
             state.setup_error = Some(gone(&id));
         }
         let channel = ChannelId::new(&id).map_err(|_| "Invalid agent ID")?;
-        let assembled = if let Some(profile) = state.agent(&id) {
+        let assembled = if let Some(profile) = state.store.agent(&id) {
             let provider = state
-                .providers
-                .value
-                .profiles
-                .get(&profile.provider)
+                .store
+                .provider(&profile.provider)
                 .ok_or("Agent references an unknown provider")?;
             // A missing environment credential should not prevent opening its
             // settings. The view disables messages until configuration succeeds.
@@ -361,14 +353,15 @@ impl Profiles {
     /// The name of the connection agent `id` runs on.
     pub async fn provider_label(&self, id: &str) -> Option<String> {
         let state = self.state.lock().await;
-        let agent = state.agent(id)?;
-        Some(state.provider_label(&agent).to_owned())
+        let agent = state.store.agent(id)?;
+        Some(state.store.provider_label(&agent).to_owned())
     }
 
     pub(crate) async fn plan_agents(&self) -> Vec<String> {
         self.state
             .lock()
             .await
+            .store
             .agents()
             .into_iter()
             .map(|(agent, _)| agent.id)

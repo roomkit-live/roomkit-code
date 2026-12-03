@@ -2,58 +2,47 @@
 //! validated, migrated to the current schema, and given a first agent when a
 //! configured connection starts a new project.
 
-use super::*;
-
-pub(super) struct Documents {
-    pub mcp: Document<mcp::Servers>,
-    pub providers: Document<Providers>,
-    pub project: Document<Project>,
-    pub global: Document<Project>,
-}
-
-pub(super) async fn workspace_tools(
-    settings: &Settings,
-    storage: &Storage,
-) -> Result<crate::agent::Resources, String> {
-    crate::agent::Resources::new(
-        &settings.workspace,
-        storage.database.parent().ok_or("Missing state directory")?,
-        &settings.state_dir,
-        &settings.inherit_env,
-        settings.unattended,
-    )
-    .await
-    .map_err(|_| "Could not initialize workspace tools".into())
-}
-
-pub(super) async fn load(
-    settings: &Settings,
-    storage: &Storage,
-    authentication: Authentication,
-) -> Result<Documents, String> {
-    let _lease = store::load_lease(&settings.state_dir).await?;
-    let mcp = Document::<mcp::Servers>::load(storage.database.with_file_name("mcp.json"))?;
-    mcp.value.validate()?;
-    let mut documents = Documents {
+use super::{ProfileStore, catalog, load_lease};
+use crate::{
+    config::Settings,
+    profiles::{
         mcp,
-        providers: Document::<Providers>::load(settings.state_dir.join("connections.json"))?,
-        project: Document::<Project>::load(storage.database.with_file_name("agents.json"))?,
-        global: Document::<Project>::load(settings.state_dir.join("agents.json"))?,
-    };
-    validate(&documents)?;
-    for document in [&mut documents.project, &mut documents.global] {
-        let mut migrated = document.value.clone();
-        if migrated.migrate()? {
-            document.save(migrated)?;
+        model::{self, Agent, Authentication, Project, Provider, Providers, TOOLS},
+    },
+    storage::{Storage, document::Document},
+};
+use std::collections::BTreeMap;
+
+impl ProfileStore {
+    pub(in crate::profiles) async fn load(
+        settings: &Settings,
+        storage: &Storage,
+        authentication: Authentication,
+    ) -> Result<ProfileStore, String> {
+        let _lease = load_lease(&settings.state_dir).await?;
+        let mcp = Document::<mcp::Servers>::load(storage.database.with_file_name("mcp.json"))?;
+        mcp.value.validate()?;
+        let mut documents = ProfileStore {
+            mcp,
+            providers: Document::<Providers>::load(settings.state_dir.join("connections.json"))?,
+            project: Document::<Project>::load(storage.database.with_file_name("agents.json"))?,
+            global: Document::<Project>::load(settings.state_dir.join("agents.json"))?,
+        };
+        validate(&documents)?;
+        for document in [&mut documents.project, &mut documents.global] {
+            let mut migrated = document.value.clone();
+            if migrated.migrate()? {
+                document.save(migrated)?;
+            }
         }
+        if starts_a_new_project(&documents, settings) {
+            add_first_agent(&mut documents, settings, authentication)?;
+        }
+        Ok(documents)
     }
-    if starts_a_new_project(&documents, settings) {
-        add_first_agent(&mut documents, settings, authentication)?;
-    }
-    Ok(documents)
 }
 
-fn validate(documents: &Documents) -> Result<(), String> {
+fn validate(documents: &ProfileStore) -> Result<(), String> {
     validate_providers(&documents.providers.value)?;
     validate_project(&documents.project.value)?;
     validate_project(&documents.global.value)
@@ -88,7 +77,7 @@ pub(super) fn validate_project(project: &Project) -> Result<(), String> {
 
 /// A configured connection starts a new project with its own agent, unless a
 /// global agent already lets it start.
-fn starts_a_new_project(documents: &Documents, settings: &Settings) -> bool {
+fn starts_a_new_project(documents: &ProfileStore, settings: &Settings) -> bool {
     documents.project.revision().is_none()
         && documents.project.value.agents.is_empty()
         && documents.global.value.agents.is_empty()
@@ -102,7 +91,7 @@ fn starts_a_new_project(documents: &Documents, settings: &Settings) -> bool {
 /// authenticates, and an agent with every tool on it. A key the launch read
 /// from the environment is saved as its variable's name, never as its value.
 fn add_first_agent(
-    documents: &mut Documents,
+    documents: &mut ProfileStore,
     settings: &Settings,
     authentication: Authentication,
 ) -> Result<(), String> {
@@ -156,6 +145,7 @@ fn add_first_agent(
 mod tests {
     #![allow(clippy::unwrap_used, reason = "Invalid fixtures fail the test")]
     use super::*;
+    use crate::profiles::model::PROJECT_SCHEMA;
     use clap::Parser;
 
     fn settings(workspace: &std::path::Path, state: &std::path::Path, base: &str) -> Settings {
@@ -191,7 +181,7 @@ mod tests {
         settings.max_output_tokens = Some(4096);
         settings.reasoning_effort = Some("low".into());
         let storage = Storage::open(&settings.state_dir, &settings.workspace).unwrap();
-        let documents = load(&settings, &storage, Authentication::None)
+        let documents = ProfileStore::load(&settings, &storage, Authentication::None)
             .await
             .unwrap();
         let agent = &documents.project.value.agents["code"];
@@ -220,12 +210,12 @@ mod tests {
         };
         let settings = settings_of(first.path());
         let storage = Storage::open(&settings.state_dir, &settings.workspace).unwrap();
-        let documents = load(&settings, &storage, Authentication::None)
+        let documents = ProfileStore::load(&settings, &storage, Authentication::None)
             .await
             .unwrap();
         let mut full = documents.providers.value.clone();
         let imported = full.profiles.values().next().unwrap().clone();
-        for index in full.profiles.len()..super::super::model::MAX_PROVIDERS {
+        for index in full.profiles.len()..model::MAX_PROVIDERS {
             let mut copy = imported.clone();
             copy.id = format!("copy-{index}");
             full.profiles.insert(copy.id.clone(), copy);
@@ -236,15 +226,15 @@ mod tests {
         let second = tempfile::tempdir().unwrap();
         let settings = settings_of(second.path());
         let storage = Storage::open(&settings.state_dir, &settings.workspace).unwrap();
-        let refused = load(&settings, &storage, Authentication::None).await;
+        let refused = ProfileStore::load(&settings, &storage, Authentication::None).await;
         assert!(refused.is_err_and(|error| error.to_string().contains("Maximum of 128")));
         // The store still opens for the project that has its agent.
         let settings = settings_of(first.path());
         let storage = Storage::open(&settings.state_dir, &settings.workspace).unwrap();
-        let again = load(&settings, &storage, Authentication::None).await;
+        let again = ProfileStore::load(&settings, &storage, Authentication::None).await;
         assert_eq!(
             again.unwrap().providers.value.profiles.len(),
-            super::super::model::MAX_PROVIDERS
+            model::MAX_PROVIDERS
         );
     }
 
@@ -259,7 +249,9 @@ mod tests {
         let authentication = Authentication::Environment {
             variable: "ROOMKIT_API_KEY".into(),
         };
-        load(&settings, &storage, authentication).await.unwrap();
+        ProfileStore::load(&settings, &storage, authentication)
+            .await
+            .unwrap();
         let saved: serde_json::Value = serde_json::from_slice(
             &std::fs::read(settings.state_dir.join("connections.json")).unwrap(),
         )
@@ -286,7 +278,7 @@ mod tests {
             &settings.state_dir.join("agents.json"),
             &serde_json::json!({"schema": PROJECT_SCHEMA, "agents": {"shared": shared}}),
         );
-        let documents = load(&settings, &storage, Authentication::None)
+        let documents = ProfileStore::load(&settings, &storage, Authentication::None)
             .await
             .unwrap();
         assert!(documents.project.value.agents.is_empty());
@@ -307,7 +299,9 @@ mod tests {
             &settings.state_dir.join("agents.json"),
             &serde_json::json!({"schema": PROJECT_SCHEMA, "agents": {"alias": agent}}),
         );
-        let error = load(&settings, &storage, Authentication::None).await.err();
+        let error = ProfileStore::load(&settings, &storage, Authentication::None)
+            .await
+            .err();
         assert_eq!(error.as_deref(), Some("Invalid agent identity"));
     }
 }

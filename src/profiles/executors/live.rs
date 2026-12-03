@@ -176,14 +176,12 @@ async fn prepare_agents(
 ) -> Result<Vec<(String, PreparedAgent, Inventory)>, String> {
     let mut agents = Vec::new();
     for id in state.tools.keys() {
-        let Some(profile) = state.agent(id) else {
+        let Some(profile) = state.store.agent(id) else {
             continue;
         };
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+            .store
+            .provider(&profile.provider)
             .ok_or("Unknown agent connection")?;
         let (agent, tools) = profiles
             .assemble_with_inventory(&profile, provider, None, id, inventory.clone())

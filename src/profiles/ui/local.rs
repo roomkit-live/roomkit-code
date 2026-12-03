@@ -56,17 +56,15 @@ impl Destination {
     fn check(&self, state: &State, current: &SessionConfig) -> Result<String, String> {
         let id = match self {
             Self::New(id) => Some(id.clone()),
-            Self::Edit(id) => state.agent(id).map(|a| a.provider),
+            Self::Edit(id) => state.store.agent(id).map(|a| a.provider),
             Self::Current => state
                 .running_agent(current.room.as_str(), current.agent.as_str())
                 .map(|a| a.provider),
         };
         if let Some(id) = id
             && state
-                .providers
-                .value
-                .profiles
-                .get(&id)
+                .store
+                .provider(&id)
                 .is_some_and(|p| p.kind == ProviderKind::LlamaCpp)
         {
             return Ok(id);
@@ -294,7 +292,7 @@ impl Profiles {
         }
         let mut state = self.state.lock().await;
         let _lease = matches!(dest, Destination::Current)
-            .then(|| store::edit_lease(&self.state_dir))
+            .then(|| state.store.edit_lease())
             .transpose()?;
         state.reload_providers()?;
         state.reload_agents()?;
@@ -312,7 +310,7 @@ impl Profiles {
                 new_agent_form(&mut state, &current, (&provider, id, None), false)
             }
             Destination::Edit(agent) => {
-                let mut profile = state.agent(&agent).ok_or("Unknown agent")?;
+                let mut profile = state.store.agent(&agent).ok_or("Unknown agent")?;
                 self.switch(&state, &mut profile, id);
                 edit_agent_form(&mut state, &current, Some(&profile))
             }

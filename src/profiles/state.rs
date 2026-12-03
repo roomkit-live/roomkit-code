@@ -3,21 +3,13 @@
 use super::*;
 
 impl State {
-    /// The name of the connection `agent` runs on, its identity without one.
-    pub(super) fn provider_label<'a>(&'a self, agent: &'a Agent) -> &'a str {
-        self.providers
-            .value
-            .profiles
-            .get(&agent.provider)
-            .map_or(agent.provider.as_str(), |provider| provider.label.as_str())
-    }
-
     pub(super) fn view(&self, view: &mut SessionConfig) {
         // The agent as it runs in the view's conversation.
         let agent = self.running_agent(view.room.as_str(), view.agent.as_str());
         let served = self.tools.contains_key(view.agent.as_str());
         view.can_attach_images = false;
         view.actor_names = self
+            .store
             .agents()
             .into_iter()
             .map(|(a, _)| (a.id.as_str().into(), a.label))
@@ -28,10 +20,8 @@ impl State {
             .insert(crate::names::TERMINAL.into(), env!("CARGO_PKG_NAME").into());
         if let Some(profile) = agent {
             let kind = self
-                .providers
-                .value
-                .profiles
-                .get(&profile.provider)
+                .store
+                .provider(&profile.provider)
                 .map(|p| p.kind)
                 .unwrap_or_default();
             view.can_attach_images =
@@ -76,7 +66,7 @@ impl State {
     }
 
     pub(super) fn pricing(&self, agent: &Agent) -> Option<roomkit_ai::ModelPricing> {
-        let connection = self.providers.value.profiles.get(&agent.provider)?;
+        let connection = self.store.provider(&agent.provider)?;
         list_price(connection, &agent.model, self.configured_price.as_ref())
     }
 
@@ -154,5 +144,68 @@ impl State {
         self.compositions.insert(id.into(), inventory.composition);
         self.tools.insert(id.into(), inventory.tools);
         Ok(())
+    }
+}
+
+impl State {
+    pub(super) fn reload_agents(&mut self) -> Result<(), String> {
+        self.noting_changes(ProfileStore::reload_agents)?;
+        self.refresh_roster();
+        Ok(())
+    }
+
+    pub(super) fn reload_providers(&mut self) -> Result<(), String> {
+        self.noting_changes(ProfileStore::reload_providers)
+    }
+
+    pub(super) fn save_agent(&mut self, agent: Agent, scope: Scope) -> Result<(), String> {
+        if self.is_remote(&agent.id) {
+            return Err("This agent ID is reserved by --remote-worker".into());
+        }
+        let saved = self.store.save_agent(agent, scope);
+        // A move can commit its destination even if writing the source fails.
+        self.refresh_roster();
+        saved
+    }
+
+    pub(super) fn update_agent(&mut self, agent: Agent) -> Result<(), String> {
+        let saved = self.store.update_agent(agent);
+        self.refresh_roster();
+        saved
+    }
+
+    pub(super) fn remove_agent(&mut self, id: &str, next: Option<&str>) -> Result<(), String> {
+        let removed = self.store.remove_agent(id, next);
+        self.refresh_roster();
+        removed
+    }
+
+    /// What each assembled agent is assembled from, as the files read now:
+    /// its profile and its connection's.
+    fn assembled_from(&self) -> BTreeMap<String, serde_json::Value> {
+        let read = |id: &String| {
+            let agent = self.store.agent(id);
+            let connections = &self.store.providers().profiles;
+            let connection = agent.as_ref().and_then(|a| connections.get(&a.provider));
+            (id.clone(), serde_json::json!([agent, connection]))
+        };
+        self.tools.keys().map(read).collect()
+    }
+
+    /// Rereads files with `reread`, and notes the assembled agents whose
+    /// profile or connection the reread changed: what this instance writes
+    /// it holds already, so another one wrote them.
+    fn noting_changes(
+        &mut self,
+        reread: impl FnOnce(&mut ProfileStore) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let before = self.assembled_from();
+        let reread = reread(&mut self.store);
+        let after = self.assembled_from();
+        let changed = before
+            .into_iter()
+            .filter(|(id, from)| after.get(id) != Some(from));
+        self.outdated.extend(changed.map(|(id, _)| id));
+        reread
     }
 }

@@ -71,9 +71,9 @@ impl Profiles {
         state.ensure_slot(kit, &id)?;
         self.attach(kit, view, terminal).await?;
         if !state.tools.contains_key(&id) {
-            let assembled = match state.agent(&id) {
+            let assembled = match state.store.agent(&id) {
                 None => Err(gone(&id)),
-                Some(profile) => match state.providers.value.profiles.get(&profile.provider) {
+                Some(profile) => match state.store.provider(&profile.provider) {
                     Some(provider) => self.assemble(&profile, provider).await,
                     None => Err("Configure the selected agent's provider with /agents".into()),
                 },

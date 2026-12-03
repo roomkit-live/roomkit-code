@@ -5,7 +5,6 @@ use roomkit_tui_engine::CommandResult;
 
 use super::*;
 use crate::providers::ProviderKind;
-use catalog::Scope;
 
 pub(super) struct Pending {
     room: String,
@@ -196,17 +195,14 @@ impl Profiles {
         state.pending_delete = None;
         let _edit_lease = action
             .mutates()
-            .then(|| store::edit_lease(&self.state_dir))
+            .then(|| state.store.edit_lease())
             .transpose()?;
         state.pending = None;
         // Refresh shared connections only when opening a menu/form,
         // never just before saving an older form's revision.
         self.reread(kit, &mut state).await?;
-        if state.providers.value.schema != 1 {
-            return Err("Unsupported profile file version".into());
-        }
         let provider = |state: &State, id: &str| {
-            let found = state.providers.value.profiles.get(id);
+            let found = state.store.provider(id);
             found.cloned().ok_or("Unknown provider")
         };
         match action {
@@ -217,7 +213,7 @@ impl Profiles {
                 Err("Unknown profile action; reopen /providers or /agents".into())
             }
             Action::Model(id) => self.model(kit, state, current, id).await,
-            Action::Providers => Ok(provider_choices(&state, &current)),
+            Action::Providers => Ok(provider_choices(&state.store, &current)),
             Action::OpenProvider(id) => Ok(provider_menu(&current, id, &provider(&state, id)?)),
             Action::AddProvider => connection_form(&mut state, &current, None),
             Action::EditProvider(id) => connection_form(&mut state, &current, Some(id)),
@@ -238,11 +234,11 @@ impl Profiles {
                 let on = (provider, model, reported);
                 new_agent_form(&mut state, &current, on, typed)
             }
-            Action::Agents => Ok(agent_choices(&state, &current)),
+            Action::Agents => Ok(agent_choices(&state.store, &current)),
             Action::NewAgent(id) => self.new_agent(state, current, id).await,
             Action::AgentModels(id) => self.agent_models(state, current, id).await,
             Action::UseModel { agent: id, model } => {
-                let mut agent = state.agent(id).ok_or("Unknown agent")?;
+                let mut agent = state.store.agent(id).ok_or("Unknown agent")?;
                 if !listable(model) {
                     return Err("Invalid agent/model selection".into());
                 }
@@ -250,12 +246,12 @@ impl Profiles {
                 edit_agent_form(&mut state, &current, Some(&agent))
             }
             Action::OpenAgent(id) => {
-                let agent = state.agent(id).ok_or("Unknown agent")?;
+                let agent = state.store.agent(id).ok_or("Unknown agent")?;
                 Ok(agent_menu(&current, id, &agent))
             }
             Action::AddAgent => edit_agent_form(&mut state, &current, None),
             Action::EditAgent(id) => {
-                let agent = state.agent(id).ok_or("Unknown agent")?;
+                let agent = state.store.agent(id).ok_or("Unknown agent")?;
                 edit_agent_form(&mut state, &current, Some(&agent))
             }
             Action::SelectAgent(id) => self.select(kit, terminal, &mut state, current, id).await,
@@ -272,19 +268,17 @@ impl Profiles {
         current: SessionConfig,
         id: &str,
     ) -> Result<CommandResult, String> {
-        let agent = state.agent(id).ok_or("Unknown agent")?.clone();
+        let agent = state.store.agent(id).ok_or("Unknown agent")?.clone();
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self.assemble(&agent, provider).await?;
         state.ensure_slot(kit, id)?;
         let mut next = current;
         next.agent = ChannelId::new(id).map_err(|_| "Invalid agent ID")?;
         let attached = self.attach(kit, &next, terminal).await?;
-        let selected = state.select_agent(id);
+        let selected = state.store.select_agent(id);
         self.saved_or_detached(kit, &next, attached, selected)
             .await?;
         self.installed(kit, state, id, runtime, tools).await?;
@@ -303,17 +297,16 @@ impl Profiles {
         terminal: &ChannelId,
         (name, form): (&str, &str),
         values: &FormValues,
-        current: SessionConfig,
+        mut next: SessionConfig,
     ) -> Result<CommandResult, String> {
         let mut state = self.state.lock().await;
         state.pending_delete = None;
-        let edit_lease = store::edit_lease(&self.state_dir)?;
+        let edit_lease = state.store.edit_lease()?;
         let pending = state
             .pending
             .as_ref()
             .ok_or("This form is no longer open")?;
-        let target = pending.submitted(current.room.as_str(), name, form, values)?;
-        let mut next = current;
+        let target = pending.submitted(next.room.as_str(), name, form, values)?;
         let mut created = None;
         match &target {
             Target::Hub(dest, after) => {
@@ -366,7 +359,7 @@ impl Profiles {
                 created = Some(profile);
             }
             Target::Provider(original) => {
-                let profile = parse_provider(values, original.as_deref(), &state)?;
+                let profile = parse_provider(values, original.as_deref(), &state.store)?;
                 created = original.is_none().then(|| profile.clone());
                 self.save_connection(kit, &mut state, &next, profile)
                     .await?;
@@ -393,6 +386,7 @@ impl Profiles {
         // models; one it uses, recreated, refreshes its view.
         let current_uses = |p: &Provider| {
             state
+                .store
                 .agent(next.agent.as_str())
                 .is_some_and(|a| a.provider == p.id)
         };
@@ -421,15 +415,13 @@ impl Profiles {
         // A provider may have been deleted while this form was open.
         state.reload_providers()?;
         let before = original
-            .and_then(|id| state.agent(id))
+            .and_then(|id| state.store.agent(id))
             .map(|agent| conversation::own(&agent));
-        let (profile, scope) = parse_agent(values, original, state)?;
+        let (profile, scope) = parse_agent(values, original, &state.store)?;
         let saved = conversation::own(&profile);
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+            .store
+            .provider(&profile.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self.assemble(&profile, provider).await?;
         state.ensure_slot(kit, &profile.id)?;
@@ -492,13 +484,10 @@ impl Profiles {
             let mut state = self.state.lock().await;
             state.pending_delete = None;
             state.pending = None;
-            let _edit_lease = store::edit_lease(&self.state_dir)?;
+            let _edit_lease = state.store.edit_lease()?;
             state.reload_providers()?;
             state.reload_agents()?;
-            if state.providers.value.schema != 1 {
-                return Err("Unsupported profile file version".into());
-            }
-            if let Some(existing) = state.providers.value.profiles.get(&provider_id) {
+            if let Some(existing) = state.store.provider(&provider_id) {
                 if !matches!(&existing.authentication, Authentication::ChatGpt { account } if account == id)
                     || existing.kind != provider.kind
                     || existing.base_url != provider.base_url
@@ -506,10 +495,7 @@ impl Profiles {
                     return Err("This connection ID already belongs to another provider".into());
                 }
             } else {
-                state.providers.value.check_room()?;
-                let mut providers = state.providers.value.clone();
-                providers.profiles.insert(provider_id.clone(), provider);
-                state.providers.save(providers)?;
+                state.store.save_provider(provider)?;
             }
         }
         self.accounts.close().await;
@@ -541,6 +527,7 @@ impl Profiles {
     ) -> Result<(), String> {
         profile.check_credential_transport()?;
         let runtime = if let Some(agent) = state
+            .store
             .agent(current.agent.as_str())
             .filter(|a| a.provider == profile.id)
         {
@@ -549,9 +536,7 @@ impl Profiles {
             None
         };
         let connection = profile.id.clone();
-        let mut providers = state.providers.value.clone();
-        providers.profiles.insert(profile.id.clone(), profile);
-        state.providers.save(providers)?;
+        state.store.save_provider(profile)?;
         if let Some((agent, tools)) = runtime {
             self.installed(kit, state, current.agent.as_str(), agent, tools)
                 .await?;

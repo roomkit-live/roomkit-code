@@ -93,19 +93,20 @@ impl Profiles {
 
     async fn remove_model(&self, cache: &Cache, file: &ModelFile) -> Result<(), String> {
         let mut state = self.state.lock().await;
-        let _lease = super::store::edit_lease(&self.state_dir)?;
+        let _lease = state.store.edit_lease()?;
         state.reload_agents()?;
         state.reload_providers()?;
         let local_providers: std::collections::BTreeSet<_> = state
-            .providers
-            .value
+            .store
+            .providers()
             .profiles
             .values()
             .filter(|provider| provider.kind == crate::providers::ProviderKind::LlamaCpp)
             .map(|provider| provider.id.clone())
             .collect();
-        let current = state.project.path().to_owned();
+        let current = state.store.project_path().to_owned();
         let mut models: Vec<_> = state
+            .store
             .agents()
             .into_iter()
             .filter(|(agent, _)| local_providers.contains(&agent.provider))
@@ -113,6 +114,7 @@ impl Profiles {
             .collect();
         models.extend(state.running.iter().filter_map(|((_, id), running)| {
             state
+                .store
                 .agent(id)
                 .filter(|agent| local_providers.contains(&agent.provider))
                 .map(|_| running.model.clone())
@@ -162,14 +164,13 @@ impl Profiles {
                     return Err(selected.into());
                 }
             }
-            for project in super::catalog::project_files(&self.state_dir.join("projects"))? {
-                if project.path() == current {
-                    continue;
-                }
-                for agent in project.value.agents.values() {
-                    if local_providers.contains(&agent.provider) && used(&agent.model, None)? {
-                        return Err(selected.into());
-                    }
+            for model in store::other_local_models(
+                &self.state_dir.join("projects"),
+                &current,
+                &local_providers,
+            )? {
+                if used(&model, None)? {
+                    return Err(selected.into());
                 }
             }
             cache.remove(file)

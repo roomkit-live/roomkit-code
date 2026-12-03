@@ -13,7 +13,7 @@ impl State {
         if !self.remote_worker {
             return Ok(());
         }
-        if self.agent(AGENT).is_some() {
+        if self.store.agent(AGENT).is_some() {
             return Err(format!(
                 "--remote-worker conflicts with the local agent {AGENT}"
             ));
@@ -90,7 +90,7 @@ impl Profiles {
     ) -> Result<(impl roomkit::Channel + Clone + use<>, Vec<WorkerProfile>), String> {
         let state = self.state.lock().await;
         let ids = if requested.is_empty() {
-            vec![state.selected().ok_or(
+            vec![state.store.selected().ok_or(
                 "Configure a model on the worker with --model and --base-url or a saved profile",
             )?]
         } else {
@@ -133,13 +133,12 @@ impl Profiles {
         id: &str,
     ) -> Result<(PreparedAgent, WorkerProfile), String> {
         let mut profile = state
+            .store
             .agent(id)
             .ok_or_else(|| format!("Unknown worker profile {id}"))?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+            .store
+            .provider(&profile.provider)
             .ok_or("The worker profile references an unknown connection")?;
         profile.tools.retain(|name| {
             WORKER_TOOLS.contains(&name.as_str())

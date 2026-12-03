@@ -9,8 +9,8 @@ mod ui;
 
 use super::*;
 use action::Action;
-pub(super) use config::Servers;
 pub(crate) use config::valid_id;
+pub(super) use config::{Server, Servers};
 use roomkit_tui::protocol::{Command, Request};
 use roomkit_tui_engine::CommandResult;
 pub(crate) use runtime::McpTools;
@@ -29,7 +29,7 @@ impl Profiles {
             Command::Invoke { arguments, .. } => arguments,
             Command::SubmitForm { form, values, .. } => {
                 let mut state = self.state.lock().await;
-                let _lease = store::edit_lease(&self.state_dir)?;
+                let _lease = state.store.edit_lease()?;
                 let (server, connector) =
                     ui::save(&mut state, &current, &form, &values, &self.workspace)?;
                 let http = server.transport.is_http();
@@ -44,7 +44,7 @@ impl Profiles {
         // lease: a menu left open here must not block an edit elsewhere.
         let _lease = action
             .mutates()
-            .then(|| store::edit_lease(&self.state_dir))
+            .then(|| state.store.edit_lease())
             .transpose()?;
         if let Action::ConfirmDelete { id, token } = action {
             return self.delete_server(&mut state, &current, id, token).await;
@@ -55,11 +55,10 @@ impl Profiles {
         if action == Action::Close {
             return Ok(CommandResult::Events(Vec::new()));
         }
-        state.mcp.reload()?;
-        state.mcp.value.validate()?;
+        state.store.reload_servers()?;
         state.reload_agents()?;
         let server = |state: &State, id: &str| {
-            let found = state.mcp.value.servers.get(id).cloned();
+            let found = state.store.servers().servers.get(id).cloned();
             found.ok_or("Unknown MCP server; open /mcp")
         };
         let runtime = &self.mcp_runtime;
@@ -191,6 +190,7 @@ impl Profiles {
         state.pending = None;
         state.pending_delete = None;
         let mut agent = state
+            .store
             .agent(current.agent.as_str())
             .ok_or("Configure an agent first")?
             .clone();
@@ -222,10 +222,8 @@ impl Profiles {
         }
         agent.validate()?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self.assemble(&agent, provider).await?;
         state.update_agent(agent.clone())?;
@@ -249,9 +247,9 @@ pub(super) async fn sidebar(
 ) -> roomkit_tui::protocol::SidebarSection {
     use roomkit_tui::protocol::{SidebarContent, SidebarEntry, SidebarSection, SidebarTone};
     let connections = runtime.connections.lock().await;
-    let agent = state.agent(current.agent.as_str());
+    let agent = state.store.agent(current.agent.as_str());
     let mut entries = Vec::new();
-    for id in state.mcp.value.servers.keys() {
+    for id in state.store.servers().servers.keys() {
         let connection = connections.get(id);
         let live = connection
             .and_then(|c| c.server.as_ref())

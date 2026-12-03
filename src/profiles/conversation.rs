@@ -24,21 +24,13 @@ pub(super) fn own(agent: &Agent) -> Running {
 }
 
 impl State {
-    pub(super) fn uses_llama_cpp(&self, profile: &Agent) -> bool {
-        self.providers
-            .value
-            .profiles
-            .get(&profile.provider)
-            .is_some_and(|p| p.kind == crate::providers::ProviderKind::LlamaCpp)
-    }
-
     pub(super) fn budget_override(&self, room: &str, id: &str) -> Option<u32> {
         let budget = self
             .running
             .get(&(room.to_owned(), id.to_owned()))?
             .thinking_budget?;
-        let agent = self.agent(id)?;
-        let provider = self.providers.value.profiles.get(&agent.provider)?;
+        let agent = self.store.agent(id)?;
+        let provider = self.store.provider(&agent.provider)?;
         crate::local_models::validate_thinking_budget(
             provider.kind,
             Some(budget),
@@ -51,10 +43,10 @@ impl State {
     fn apply_running(&self, agent: &mut Agent, running: &Running) {
         // The local agent configures its own llama-server window for every GGUF.
         // A hosted model instead uses the capacity advertised by its server.
-        if running.model != agent.model && !self.uses_llama_cpp(agent) {
+        if running.model != agent.model && !self.store.uses_llama_cpp(agent) {
             agent.context_window = running.context;
         }
-        if self.uses_llama_cpp(agent)
+        if self.store.uses_llama_cpp(agent)
             && let Some(budget) = running.thinking_budget
         {
             agent.thinking_budget = Some(budget);
@@ -66,7 +58,7 @@ impl State {
     /// Agent `id` as it runs in `room`: its profile, with the model and the
     /// effort the conversation keeps for it.
     pub(super) fn running_agent(&self, room: &str, id: &str) -> Option<Agent> {
-        let mut agent = self.agent(id)?;
+        let mut agent = self.store.agent(id)?;
         if let Some(running) = self.running.get(&(room.to_owned(), id.to_owned())) {
             self.apply_running(&mut agent, running);
         }
@@ -106,7 +98,7 @@ impl Profiles {
         if self.resources.tasks.root_of(room) != room || state.running.contains_key(&key) {
             return;
         }
-        let Some(profile) = state.agent(id) else {
+        let Some(profile) = state.store.agent(id) else {
             return;
         };
         let Ok(kept) = crate::sessions::kept(kit, &view.room).await else {
@@ -144,7 +136,7 @@ impl Profiles {
         profile: &Agent,
     ) -> Running {
         let mut running = own(profile);
-        let connection = state.providers.value.profiles.get(&profile.provider);
+        let connection = state.store.provider(&profile.provider);
         let kind = connection.map(|connection| connection.kind.name());
         let answered = crate::sessions::last_model(kit, &view.room, &view.agent).await;
         if let Some((provider, model)) = answered
@@ -175,14 +167,14 @@ impl Profiles {
         id: &str,
         running: Option<&Running>,
     ) -> Result<Option<PreparedAgent>, String> {
-        let Some((mut profile, running)) = state.agent(id).zip(running) else {
+        let Some((mut profile, running)) = state.store.agent(id).zip(running) else {
             return Ok(None);
         };
         if own(&profile) == *running || !state.slots.contains_key(id) {
             return Ok(None);
         }
         state.apply_running(&mut profile, running);
-        let assembled = match state.providers.value.profiles.get(&profile.provider) {
+        let assembled = match state.store.provider(&profile.provider) {
             Some(provider) => self.assemble_for(&profile, provider, Some(room)).await,
             None => Err("Configure the agent's provider with /agents".into()),
         };
@@ -271,7 +263,7 @@ impl Profiles {
             if id == current || state.is_remote(&id) {
                 continue;
             }
-            let Some(agent) = state.agent(&id).filter(|agent| affected(agent)) else {
+            let Some(agent) = state.store.agent(&id).filter(|agent| affected(agent)) else {
                 continue;
             };
             if self.resources.tasks.agent_running(&id) {
@@ -296,7 +288,7 @@ impl Profiles {
         state: &mut State,
         agent: &Agent,
     ) -> Result<(), String> {
-        let connections = &state.providers.value.profiles;
+        let connections = &state.store.providers().profiles;
         let connection = connections.get(&agent.provider);
         let connection = connection.ok_or("The agent references an unknown connection")?;
         let (runtime, inventory) = self.assemble(agent, connection).await?;
@@ -328,7 +320,7 @@ impl Profiles {
     /// files now say, stays as it was assembled and is tried at the next
     /// reread, the reason recorded.
     async fn catch_up(&self, kit: &RoomKit<SqliteStore>, state: &mut State, id: String) {
-        let Some(agent) = state.agent(&id).filter(|_| !state.is_remote(&id)) else {
+        let Some(agent) = state.store.agent(&id).filter(|_| !state.is_remote(&id)) else {
             return;
         };
         let busy = self.resources.tasks.agent_running(&id);
@@ -386,8 +378,11 @@ impl Profiles {
         agent.validate()?;
         let mut running = own(&agent);
         // Another model than the agent's own runs with its own capacity.
-        if !state.uses_llama_cpp(&agent)
-            && state.agent(id).is_some_and(|own| own.model != agent.model)
+        if !state.store.uses_llama_cpp(&agent)
+            && state
+                .store
+                .agent(id)
+                .is_some_and(|own| own.model != agent.model)
         {
             running.context = agent.context_window;
         }

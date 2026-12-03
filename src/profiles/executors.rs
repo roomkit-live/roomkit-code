@@ -1,5 +1,5 @@
 //! Terminal editor for the pool settings of this workspace on this machine.
-use super::{Profiles, State};
+use super::{ProfileStore, Profiles, State};
 use crate::{
     remote::pool::{self, WorkerArgs, settings::PoolSettings},
     storage::document::Document,
@@ -42,6 +42,7 @@ impl Profiles {
         let document = PoolSettings::open(&self.state_dir, &self.workspace)?;
         let mut state = self.state.lock().await;
         let available = state
+            .store
             .agents()
             .into_iter()
             .map(|(agent, _)| agent.id)
@@ -81,7 +82,7 @@ impl Profiles {
         let saved = {
             let state = self.state.lock().await;
             let saved = submitted(&pending(&state)?, values)?;
-            validate_profiles(&state, &saved)?;
+            validate_profiles(&state.store, &saved)?;
             saved
         };
         // Redis is reached with the profiles unlocked: the sidebar and the
@@ -89,12 +90,12 @@ impl Profiles {
         let connected = live::Connected::open(self, &saved).await?;
         let mut state = self.state.lock().await;
         // The form may have been closed or reopened meanwhile.
-        let lease = super::store::edit_lease(&self.state_dir);
+        let lease = state.store.edit_lease();
         let checked = match (lease.as_ref(), pending(&state)) {
             (Err(error), _) => Err(error.to_string()),
             (Ok(_), Ok(_)) => state
                 .reload_agents()
-                .and_then(|()| validate_profiles(&state, &saved)),
+                .and_then(|()| validate_profiles(&state.store, &saved)),
             (_, Err(error)) => Err(error.to_owned()),
         };
         if let Err(error) = checked {
@@ -121,15 +122,15 @@ impl Profiles {
     }
 }
 
-fn validate_profiles(state: &State, saved: &PoolSettings) -> Result<(), String> {
-    if saved.schedule && state.agent(crate::names::REMOTE_AGENT).is_some() {
+fn validate_profiles(store: &ProfileStore, saved: &PoolSettings) -> Result<(), String> {
+    if saved.schedule && store.agent(crate::names::REMOTE_AGENT).is_some() {
         return Err(format!(
             "Rename the local agent {} before enabling the pool",
             crate::names::REMOTE_AGENT
         ));
     }
     for id in &saved.worker.worker_profile {
-        if state.agent(id).is_none() {
+        if store.agent(id).is_none() {
             return Err(format!(
                 "Unknown local profile {id}; configure it in /agents"
             ));
