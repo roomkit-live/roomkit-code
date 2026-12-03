@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- ACP clients can reopen a saved Code session after restarting the agent. `session/load` replays its messages and tool calls from project history.
+
 - Editors can launch `roomkit-code --acp` as an ACP v1 agent. Each thread has its own conversation and can supply stdio MCP servers. Tool approvals and cancellation work from the editor.
 
 ## [0.6.0]

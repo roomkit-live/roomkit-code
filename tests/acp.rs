@@ -158,7 +158,7 @@ async fn connect(root: &Path, url: String) -> (StdioAcpTransport, Wire, Arc<Edit
         .await
         .unwrap();
     assert_eq!(hello.protocol_version, ProtocolVersion::V1);
-    assert!(!hello.agent_capabilities.load_session);
+    assert!(hello.agent_capabilities.load_session);
     assert!(!state.exists());
     (transport, wire, editor, reviews)
 }
