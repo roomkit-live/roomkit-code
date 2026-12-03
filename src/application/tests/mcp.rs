@@ -76,6 +76,45 @@ async fn stdio_form(
         values: Box::new(values),
     }
 }
+#[tokio::test]
+async fn replacing_an_mcp_form_and_a_profile_confirmation_rejects_their_stale_replies() {
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(workspace.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let stale = stdio_form(&app, workspace.path(), "old", "ok", "3", false).await;
+    let agents = |args: &str| Command::Invoke {
+        name: "agents".into(),
+        arguments: args.into(),
+    };
+    let CommandResult::Events(events) = profile_command(&app, agents("delete code")).await.unwrap()
+    else {
+        panic!("Expected deletion confirmation");
+    };
+    let Event::Choices { choices, .. } = &events[0] else {
+        panic!("Expected deletion choices");
+    };
+    let delete = agents(&choices[1].value);
+    assert!(
+        app.profiles
+            .mcp(&app.kit, request(&app, stale), app.view.clone())
+            .await
+            .is_err()
+    );
+
+    let current = stdio_form(&app, workspace.path(), "current", "ok", "3", false).await;
+    assert!(profile_command(&app, delete).await.is_err());
+    assert!(
+        app.profiles
+            .mcp(&app.kit, request(&app, current), app.view.clone())
+            .await
+            .is_ok()
+    );
+    assert!(!app.profiles.tools("code").await.is_empty());
+    app.close().await.unwrap();
+}
+
 async fn configure(
     app: &Application,
     root: &std::path::Path,

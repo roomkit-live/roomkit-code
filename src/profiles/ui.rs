@@ -163,7 +163,7 @@ impl Profiles {
                 crate::accounts::Action::Use(account),
             ) => self.google_project_form(current, account).await,
             Action::Account(service, account_action) => {
-                self.state.lock().await.pending_delete = None;
+                self.state.lock().await.pending = None;
                 self.accounts.handle(room, service, account_action).await
             }
             _ => return None,
@@ -193,7 +193,6 @@ impl Profiles {
             return done;
         }
         let mut state = self.state.lock().await;
-        state.pending_delete = None;
         let _edit_lease = action
             .mutates()
             .then(|| store::edit_lease(&self.state_dir))
@@ -306,12 +305,10 @@ impl Profiles {
         current: SessionConfig,
     ) -> Result<CommandResult, String> {
         let mut state = self.state.lock().await;
-        state.pending_delete = None;
         let edit_lease = store::edit_lease(&self.state_dir)?;
-        let pending = state
-            .pending
-            .as_ref()
-            .ok_or("This form is no longer open")?;
+        let Some(PendingUi::Profile(pending)) = &state.pending else {
+            return Err("This form is no longer open".into());
+        };
         let target = pending.submitted(current.room.as_str(), name, form, values)?;
         let mut next = current;
         let mut created = None;
@@ -322,12 +319,7 @@ impl Profiles {
                 let result = dest
                     .search(&next, value(values, "query").trim(), *after)
                     .await?;
-                self.state
-                    .lock()
-                    .await
-                    .pending
-                    .take_if(|p| p.form.id == form);
-                return Ok(result);
+                return Ok(self.finish_form_result(form, result).await);
             }
             Target::ReasoningBudget {
                 agent,
@@ -399,13 +391,31 @@ impl Profiles {
         if let Some(provider) =
             created.filter(|p| matches!(target, Target::GoogleProject { .. }) || !current_uses(p))
         {
-            // A listing reads a server: no profile edit waits on it.
+            // The edit is committed. Only this view may receive its listing.
+            state.pending = Some(PendingUi::ProviderModels(form.to_owned()));
             drop(edit_lease);
             drop(state);
-            return Ok(self.after_connecting(&next, &provider).await);
+            let result = self.after_connecting(&next, &provider).await;
+            return Ok(self.finish_form_result(form, result).await);
         }
         self.settle_in(kit, &mut state, &mut next).await;
         Ok(CommandResult::Switch(Box::new(next)))
+    }
+
+    /// Deliver a slow lookup unless another form is now on screen. The
+    /// underlying edit, if any, already succeeded before the lookup began.
+    async fn finish_form_result(&self, form: &str, result: CommandResult) -> CommandResult {
+        let mut state = self.state.lock().await;
+        state.pending.take_if(|pending| match pending {
+            PendingUi::Profile(p) => p.form.id == form,
+            PendingUi::ProviderModels(id) => id == form,
+            _ => false,
+        });
+        if state.pending.is_some() {
+            CommandResult::Events(Vec::new())
+        } else {
+            result
+        }
     }
 
     /// Saves the agent an agent form describes, `original` when it edits
@@ -490,7 +500,6 @@ impl Profiles {
         provider.validate()?;
         {
             let mut state = self.state.lock().await;
-            state.pending_delete = None;
             state.pending = None;
             let _edit_lease = store::edit_lease(&self.state_dir)?;
             state.reload_providers()?;

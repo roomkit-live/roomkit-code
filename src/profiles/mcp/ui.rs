@@ -9,19 +9,6 @@ use roomkit_mcp::McpToolProvider;
 use roomkit_tui::protocol::{Choice, Event, FieldKind, FormField, FormSpec, FormValues, PanelSpec};
 use roomkit_tui_engine::CommandResult;
 
-pub(in crate::profiles) enum Pending {
-    Form {
-        room: String,
-        form: String,
-        id: Option<String>,
-        http: bool,
-    },
-    Delete {
-        room: String,
-        token: String,
-        id: String,
-    },
-}
 fn panel(
     current: &SessionConfig,
     title: String,
@@ -354,7 +341,7 @@ pub(super) fn form(
         config.timeout_seconds.to_string(),
         "1–120; covers handshake and discovery; Esc interrupts",
     ));
-    state.pending_mcp = Some(Pending::Form {
+    state.pending = Some(PendingUi::McpForm {
         room: current.room.to_string(),
         form: id.clone(),
         id: server.map(|s| s.id.clone()),
@@ -382,12 +369,12 @@ pub(super) fn save(
     values: &FormValues,
     workspace: &std::path::Path,
 ) -> Result<(Server, McpToolProvider), String> {
-    let Some(Pending::Form {
+    let Some(PendingUi::McpForm {
         room,
         form: expected,
         id,
         http,
-    }) = &state.pending_mcp
+    }) = &state.pending
     else {
         return Err("Reopen /mcp before saving this form".into());
     };
@@ -446,7 +433,7 @@ pub(super) fn save(
     config.servers.insert(server.id.clone(), server.clone());
     config.validate()?;
     state.mcp.save(config)?;
-    state.pending_mcp = None;
+    state.pending = None;
     Ok((server, connector))
 }
 
@@ -463,7 +450,7 @@ pub(super) fn confirm_delete(
         return Err("Disable this server's tools for every agent before deleting it".into());
     }
     let token = uuid::Uuid::new_v4().to_string();
-    state.pending_mcp = Some(Pending::Delete {
+    state.pending = Some(PendingUi::DeleteMcp {
         room: current.room.to_string(),
         token: token.clone(),
         id: server.id.clone(),
@@ -492,11 +479,11 @@ pub(super) fn delete(
     id: &str,
     token: &str,
 ) -> Result<CommandResult, String> {
-    let Some(Pending::Delete {
+    let Some(PendingUi::DeleteMcp {
         room,
         token: expected,
         id: target,
-    }) = &state.pending_mcp
+    }) = &state.pending
     else {
         return Err("Reopen the delete confirmation".into());
     };
@@ -532,7 +519,7 @@ pub(super) fn delete(
     } else {
         state.mcp.save(config)?;
     }
-    state.pending_mcp = None;
+    state.pending = None;
     Ok(CommandResult::Events(vec![Event::Notice {
         conversation: current.room.as_str().into(),
         text: "MCP server configuration removed".into(),

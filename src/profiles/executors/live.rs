@@ -1,5 +1,5 @@
 //! Stage the connection and agent tools before committing an interactive pool edit.
-use super::{PoolSettings, Profiles, State};
+use super::{PendingUi, PoolSettings, Profiles, State};
 use crate::{
     agent::{Inventory, PreparedAgent},
     remote::pool::{self, Coordinator, Scheduler},
@@ -200,11 +200,9 @@ pub(super) async fn save(
     saved: PoolSettings,
     change: Option<Change<'_>>,
 ) -> Result<&'static str, String> {
-    let document = &mut state
-        .executor_form
-        .as_mut()
-        .ok_or("Reopen /executors configure")?
-        .document;
+    let Some(PendingUi::Executor(pending)) = &mut state.pending else {
+        return Err("Reopen /executors configure".into());
+    };
     let toggled = change
         .as_ref()
         .map(|c| c.next.is_some())
@@ -217,7 +215,7 @@ pub(super) async fn save(
         }
         return Err(error);
     }
-    if let Err(error) = document.save(saved) {
+    if let Err(error) = pending.document.save(saved) {
         // The pool opened for this edit is not kept open for nothing.
         if let Some(next) = change.and_then(|change| change.next) {
             let _ = next.close().await;
@@ -227,7 +225,7 @@ pub(super) async fn save(
         }
         return Err(error);
     }
-    state.executor_form = None;
+    state.pending = None;
     match change {
         Some(change) => change.apply(profiles, kit, state).await,
         None if profiles.pool.is_none() => {

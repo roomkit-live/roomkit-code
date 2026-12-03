@@ -278,6 +278,47 @@ async fn answered_while_held(
 }
 
 #[tokio::test]
+async fn a_completed_provider_listing_preserves_the_next_agent_form() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let server = Held::start().await;
+    let settings = settings(root.path(), state.path(), &server.url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let held = Arc::clone(&server.gate).lock_owned().await;
+    let changes = [("id", "second"), ("url", server.url.as_str())];
+    let listing = submit_profile(&app, "providers", "add", &changes);
+    let opening = async {
+        server.arrived.notified().await;
+        let opened = invoke(&app, "agents", "edit:code").await;
+        drop(held);
+        opened
+    };
+    let (listed, opened) = tokio::join!(listing, opening);
+    assert!(matches!(listed.unwrap(), CommandResult::Events(events) if events.is_empty()));
+    let CommandResult::Events(events) = opened else {
+        panic!("Expected agent form");
+    };
+    let Event::Form { form, .. } = &events[0] else {
+        panic!("Expected agent form");
+    };
+    let update = Command::SubmitForm {
+        name: "agents".into(),
+        form: form.id.clone(),
+        values: Box::new(
+            form.fields
+                .iter()
+                .map(|f| (f.name.clone(), f.value.clone()))
+                .collect(),
+        ),
+    };
+    assert!(matches!(
+        profile_command(&app, update).await.unwrap(),
+        CommandResult::Switch(_)
+    ));
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_listing_waiting_on_its_server_holds_up_no_other_profile_command() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

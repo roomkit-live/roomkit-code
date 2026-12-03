@@ -8,6 +8,7 @@ mod executors;
 pub(crate) mod mcp;
 pub(crate) mod model;
 mod model_choice;
+mod pending;
 mod provider;
 mod reasoning;
 pub(crate) mod sidebar;
@@ -42,6 +43,7 @@ use crate::{
 pub(crate) use discovery::SUBSCRIPTION_SERVER;
 pub(crate) use mcp::McpTools;
 use model::{Agent, Authentication, PROJECT_SCHEMA, Project, Provider, Providers, TOOLS};
+use pending::PendingUi;
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;
 use slot::AgentSlot;
@@ -88,8 +90,6 @@ struct State {
     files: Arc<crate::files::Files>,
     policy: crate::permissions::Policy,
     mcp: Document<mcp::Servers>,
-    pending_mcp: Option<mcp::Pending>,
-    executor_form: Option<executors::Pending>,
     providers: Document<Providers>,
     project: Document<Project>,
     /// Agents shared by every project, beside the shared connections.
@@ -107,9 +107,7 @@ struct State {
     turn_ends: Arc<crate::turn_ends::TurnEnds>,
     /// What serves every agent's `delegate_task`, once the engine is up.
     delegation: Option<roomkit::tasks::DelegateHandler<SqliteStore>>,
-    pending: Option<ui::Pending>,
-    pending_delete: Option<deletion::Pending>,
-    pending_gguf_removal: Option<ui::downloads::Removal>,
+    pending: Option<PendingUi>,
     setup_error: Option<String>,
     /// The model and the effort each agent runs with in the conversations
     /// this instance opened, as each conversation keeps them: by room and
@@ -266,8 +264,6 @@ impl Profiles {
                 files,
                 policy,
                 mcp,
-                pending_mcp: None,
-                executor_form: None,
                 providers,
                 project,
                 global,
@@ -279,8 +275,6 @@ impl Profiles {
                 turn_ends,
                 delegation: None,
                 pending: None,
-                pending_delete: None,
-                pending_gguf_removal: None,
                 outdated: std::collections::BTreeSet::new(),
                 setup_error: None,
                 running: BTreeMap::new(),

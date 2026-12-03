@@ -1,5 +1,5 @@
 //! Terminal editor for the pool settings of this workspace on this machine.
-use super::{Profiles, State};
+use super::{PendingUi, Profiles, State};
 use crate::{
     remote::pool::{self, WorkerArgs, settings::PoolSettings},
     storage::document::Document,
@@ -30,6 +30,9 @@ impl Profiles {
                 self.open_executor_form(current).await
             }
             Command::Invoke { arguments, .. } => {
+                if arguments.trim() != "dismiss" {
+                    self.state.lock().await.pending = None;
+                }
                 pool::panel(self.active_pool().as_deref(), current, arguments.trim()).await
             }
             Command::SubmitForm { form, values, .. } => {
@@ -53,11 +56,11 @@ impl Profiles {
             effective.group = Some(active.group().to_owned());
         }
         let form = editor(&id, &effective, &available);
-        state.executor_form = Some(Pending {
+        state.pending = Some(PendingUi::Executor(Pending {
             room: current.room.to_string(),
             id,
             document,
-        });
+        }));
         Ok(CommandResult::Events(vec![Event::Form {
             conversation: current.room.as_str().into(),
             form,
@@ -70,13 +73,11 @@ impl Profiles {
         form: &str,
         values: &FormValues,
     ) -> Result<CommandResult, String> {
-        let pending = |state: &State| {
-            state
-                .executor_form
-                .as_ref()
-                .filter(|p| p.id == form && p.room == current.room.as_str())
-                .map(|p| p.document.value.clone())
-                .ok_or("Reopen /executors configure before saving")
+        let pending = |state: &State| match &state.pending {
+            Some(PendingUi::Executor(p)) if p.id == form && p.room == current.room.as_str() => {
+                Ok(p.document.value.clone())
+            }
+            _ => Err("Reopen /executors configure before saving"),
         };
         let saved = {
             let state = self.state.lock().await;

@@ -11,7 +11,7 @@ impl Profiles {
         self.accounts.close().await;
         let mut state = self.state.lock().await;
         state.reload_providers()?;
-        state.pending_delete = None;
+        state.pending = None;
         let saved = state
             .providers
             .value
