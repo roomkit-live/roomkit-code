@@ -52,6 +52,7 @@ impl Anthropic {
             let fixed = self.budget.fixed(&context);
             let generation = uuid::Uuid::new_v4().to_string();
             let mut sequence = 0;
+            let mut previous = None;
             let mut may_grow = self.budget.prepare(&mut context);
             loop {
                 sequence += 1;
@@ -61,7 +62,11 @@ impl Anthropic {
                 let mut attempt = attempt::Attempt::default();
                 while let Some(event) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
                     trace.event(&event);
-                    for event in attempt.accept(event) { yield Ok(event); }
+                    let ready = attempt.accept(event);
+                    if attempt.committed && let Some(done) = previous.take() {
+                        yield Ok(StreamEvent::Done(done));
+                    }
+                    for event in ready { yield Ok(event); }
                     if attempt.failed() { break; }
                 }
                 drop(stream);
@@ -78,9 +83,10 @@ impl Anthropic {
                     may_grow = false;
                     // Keep the first request's usage as its own report. Its
                     // reasoning was cut and must not merge with the next one.
-                    if let Some(done) = attempt.done.take() { yield Ok(StreamEvent::Done(done)); }
+                    previous = attempt.done.take();
                     continue;
                 }
+                if let Some(done) = previous.take() { yield Ok(StreamEvent::Done(done)); }
                 for event in attempt.finish() { yield Ok(event); }
                 break;
             }

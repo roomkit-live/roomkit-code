@@ -119,11 +119,24 @@ pub(super) async fn summarize<P: AiProvider>(
     read: Read<'_>,
     chars: usize,
 ) -> Result<Written, Failure> {
+    let fixed = asked() - SUMMARY_BYTES - CUT.len() - 2 + SUMMARIZER.len();
+    if chars <= fixed + 200 {
+        return Err(Failure::Provider(
+            "Context window too small to summarize".into(),
+        ));
+    }
+    let cap = (chars / 2)
+        .saturating_sub(fixed)
+        .min(SUMMARY_BYTES + CUT.len() + 2);
     let mut prior = prior.map(str::to_owned);
     let mut cut = false;
-    let mut parts = parts(lines(read), room(chars)).into_iter().peekable();
+    let mut parts = parts(lines(read), chars - fixed - cap)
+        .into_iter()
+        .peekable();
     while let Some(part) = parts.next() {
-        let mut ask = ask(prior.as_deref());
+        let carry = prior.as_deref().map(|s| &s[..s.floor_char_boundary(cap)]);
+        cut |= prior.as_deref().is_some_and(|s| s.len() > cap);
+        let mut ask = ask(carry);
         ask.push_str(&fence("conversation", &part.join("\n")));
         let summary = write(provider, ask).await?;
         cut |= summary.cut;
@@ -133,14 +146,6 @@ pub(super) async fn summarize<P: AiProvider>(
         prior = Some(summary.text);
     }
     Err(Failure::Empty)
-}
-
-/// The bytes of lines one request reads within `chars`: the rest of it
-/// asks, and carries over an earlier summary, as long as one is kept. Half
-/// of `chars` at least: under a ceiling too small for both, a request reads
-/// that much beside its earlier summary, not one line at a time.
-fn room(chars: usize) -> usize {
-    chars.saturating_sub(asked()).max(chars / 2)
 }
 
 /// The most bytes a summary's request takes besides its lines: what it

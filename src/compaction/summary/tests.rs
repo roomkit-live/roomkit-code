@@ -67,8 +67,6 @@ fn a_request_s_lines_take_what_the_rest_leaves_and_half_at_least() {
     let longest = format!("{}\n\n{CUT}", "p".repeat(SUMMARY_BYTES));
     let whole = ask(Some(&longest)).len() + fence("conversation", "").len();
     assert_eq!(asked(), whole);
-    assert_eq!(room(asked() + 50_000), 50_000);
-    assert_eq!(room(16_000), 8_000);
 }
 
 /// A turn made of calls and one answer left a summary its question and

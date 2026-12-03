@@ -64,7 +64,7 @@ impl Budget {
             let input = estimate_context_tokens(context) as u64;
             window
                 .saturating_sub(input.saturating_mul(115) / 100)
-                .max(1)
+                .max(window.clamp(1, 4096))
         });
         self.ceiling
             .min(u32::try_from(available).unwrap_or(u32::MAX))

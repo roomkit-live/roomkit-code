@@ -103,6 +103,12 @@ async fn replayed(
     }
 }
 
+#[derive(Default)]
+pub(super) struct Rounds {
+    pub calls: Vec<(u64, String)>,
+    pub ends: Vec<u64>,
+}
+
 /// `agent`'s ended tool calls in `room` whose index is within `range`, each
 /// with the line a summary reads of it, oldest first; none when the store
 /// cannot be read.
@@ -110,14 +116,14 @@ pub(super) async fn calls(
     kit: &RoomKit<SqliteStore>,
     (room, agent): (&str, &str),
     range: std::ops::Range<u64>,
-) -> Option<Vec<(u64, String)>> {
+) -> Option<Rounds> {
     let (room, agent) = (RoomId::new(room).ok()?, ChannelId::new(agent).ok()?);
     let filter = EventFilter {
-        event_types: Some(vec![EventType::ToolCallEnd]),
+        event_types: Some(vec![EventType::ToolCallEnd, EventType::InstructionRead]),
         source_channel_id: Some(agent),
         ..EventFilter::default()
     };
-    let mut lines = Vec::new();
+    let mut lines = Rounds::default();
     let mut after = range.start.checked_sub(1);
     loop {
         let page = ListEventsOptions {
@@ -133,8 +139,13 @@ pub(super) async fn calls(
             if row.index >= range.end {
                 return Some(lines);
             }
+            if row.metadata.contains_key(crate::turn_ends::END) {
+                lines.ends.push(row.index);
+            }
             if let EventContent::ToolCall(call) = &row.content {
-                lines.push((row.index, super::summary::call_line(call)));
+                lines
+                    .calls
+                    .push((row.index, super::summary::call_line(call)));
             }
         }
         if !full {

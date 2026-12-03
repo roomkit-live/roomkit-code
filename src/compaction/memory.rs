@@ -9,12 +9,16 @@ use std::time::Instant;
 use std::{future::Future, pin::Pin};
 
 use roomkit::ChannelError;
+use roomkit::model::Metadata;
 use roomkit::model::{EventType, RoomContext, RoomEvent, RoomId};
-use roomkit_ai::AiProvider;
+use roomkit_ai::memory::{
+    CompactOptions, SlidingWindowMemory, SummarizingMemory, SummarizingMemoryOptions,
+};
 use roomkit_ai::memory::{
     EstimateEventTokensOptions, MemoryProvider, MemoryResult, RetrieveOptions, TurnFootprint,
     current_turn_footprint, estimate_event_tokens,
 };
+use roomkit_ai::{AiMessage, AiProvider};
 use serde_json::Value;
 
 use super::history::History;
@@ -24,6 +28,7 @@ use super::{Compacted, Compactions, Compactor, WINDOW, summary, tiers};
 /// with `provider`, its own model; `compactions` keeps each conversation's.
 pub(crate) struct TieredMemory<P> {
     provider: P,
+    rounds: SummarizingMemory<P>,
     ceiling: u64,
     agent: String,
     compactions: Arc<Compactions>,
@@ -65,8 +70,22 @@ impl Measured {
 }
 
 impl<P: AiProvider> TieredMemory<P> {
-    pub fn new(provider: P, (ceiling, agent): (u64, &str), compactions: Arc<Compactions>) -> Self {
+    pub fn new(provider: P, (ceiling, agent): (u64, &str), compactions: Arc<Compactions>) -> Self
+    where
+        P: Clone,
+    {
+        let rounds = SummarizingMemory::new(
+            Arc::new(SlidingWindowMemory::new(Default::default())),
+            provider.clone(),
+            usize::try_from(ceiling).unwrap_or(usize::MAX),
+            SummarizingMemoryOptions {
+                tier2_ratio: tiers::TRIGGER,
+                min_events: 1,
+                ..Default::default()
+            },
+        );
         Self {
+            rounds,
             provider,
             ceiling,
             agent: agent.into(),
@@ -144,7 +163,12 @@ impl<P: AiProvider> TieredMemory<P> {
         let local_capacity = (self.provider.name()
             == crate::providers::ProviderKind::LlamaCpp.name())
         .then_some(self.ceiling);
-        let cut = self.cut((events, agent), measured, (newest, forced));
+        let oldest = compacted.map_or(0, |c| c.from);
+        let rounds = self
+            .compactions
+            .calls((room, agent), oldest..newest.saturating_add(1))
+            .await;
+        let cut = self.cut((events, agent), measured, (newest, forced), &rounds.ends);
         if cut == 0 {
             if forced {
                 self.compactions.capacity_notice(
@@ -160,12 +184,8 @@ impl<P: AiProvider> TieredMemory<P> {
         // The calls of the turns the summary stands for: a cut falls on a
         // turn's start, so they come before the first event kept whole.
         let kept_from = events.get(cut).map_or(u64::MAX, |kept| kept.index);
-        let summarized_from = compacted.map_or(0, |c| c.from);
-        let calls = self
-            .compactions
-            .calls((room, agent), summarized_from..kept_from)
-            .await;
-        let read = (&events[..cut], calls.as_slice(), agent);
+        let count = rounds.calls.partition_point(|(i, _)| *i < kept_from);
+        let read = (&events[..cut], &rounds.calls[..count], agent);
         let chars = tiers::summary_chars(self.ceiling);
         let (_running, began) = (self.compactions.running(room), Instant::now());
         let written = match summary::summarize(&self.provider, prior, read, chars).await {
@@ -252,6 +272,7 @@ impl<P: AiProvider> TieredMemory<P> {
         (events, agent): (&[RoomEvent], &str),
         measured: &Measured,
         (newest, forced): (u64, bool),
+        tool_ends: &[u64],
     ) -> usize {
         let written: Vec<bool> = events
             .iter()
@@ -263,7 +284,13 @@ impl<P: AiProvider> TieredMemory<P> {
             .iter()
             .map(|event| event.metadata.contains_key(crate::turn_ends::END))
             .collect();
-        let starts = tiers::turn_starts(&written, &ended);
+        let mut after_tool = vec![false; events.len()];
+        for index in tool_ends {
+            if let Some(previous) = events.partition_point(|e| e.index < *index).checked_sub(1) {
+                after_tool[previous] = true;
+            }
+        }
+        let starts = tiers::turn_starts(&written, &ended, &after_tool);
         let budget = if forced {
             0
         } else {
@@ -383,6 +410,17 @@ impl<P: AiProvider> MemoryProvider for TieredMemory<P> {
 
     fn recent_events_window(&self) -> usize {
         WINDOW
+    }
+
+    fn compact<'a>(
+        &'a self,
+        room: &'a RoomId,
+        history: &'a [AiMessage],
+        usage: &'a Metadata,
+        options: CompactOptions,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<AiMessage>>, ChannelError>> + Send + 'a>>
+    {
+        self.rounds.compact(room, history, usage, options)
     }
 
     fn retrieve<'a>(

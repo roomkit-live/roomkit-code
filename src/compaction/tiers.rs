@@ -112,15 +112,20 @@ pub(crate) fn costs(events: &[(u64, usize)], replayed: &[(u64, usize)]) -> Vec<u
 /// its turn runs: one that left no record of its end keeps what follows
 /// in one turn until the agent answers again, and one that only made
 /// calls so far is not known to run.
-pub(crate) fn turn_starts(written: &[bool], ended: &[bool]) -> Vec<bool> {
+pub(crate) fn turn_starts(written: &[bool], ended: &[bool], tools: &[bool]) -> Vec<bool> {
     let ended = |at: usize| ended.get(at).copied().unwrap_or(false);
     // The agent wrote since its latest answer: a turn of its own runs.
     let mut running = false;
     let mut starts = Vec::with_capacity(written.len());
     for (at, own) in written.iter().enumerate() {
-        starts.push(!own && !running && (at == 0 || ended(at - 1)));
+        starts.push(
+            !own && !running && (at == 0 || ended(at - 1) || tools.get(at - 1) == Some(&true)),
+        );
         if *own {
             running = !ended(at);
+        }
+        if tools.get(at) == Some(&true) {
+            running = false;
         }
     }
     starts
@@ -148,10 +153,13 @@ pub(crate) fn cut(costs: &[usize], starts: &[bool], (budget, first): (usize, usi
         }
         running += cost;
     }
+    let turn = |at: &usize| starts.get(*at).copied().unwrap_or(false);
     if cut == 0 {
+        if running > budget || first > 0 {
+            return (1..costs.len()).rev().find(turn).unwrap_or(0);
+        }
         return 0;
     }
-    let turn = |at: &usize| starts.get(*at).copied().unwrap_or(false);
     (cut..costs.len())
         .find(turn)
         .or_else(|| (1..cut).rev().find(turn))
@@ -191,18 +199,18 @@ mod tests {
         let written = [false, true, false, false, true, false, true, false];
         let ended = [false, true, false, false, false, false, true, false];
         assert_eq!(
-            turn_starts(&written, &ended),
+            turn_starts(&written, &ended, &[]),
             vec![true, false, true, false, false, false, false, true]
         );
         assert_eq!(
-            turn_starts(&[true, false], &[true, false]),
+            turn_starts(&[true, false], &[true, false], &[]),
             vec![false, true]
         );
         assert_eq!(
-            turn_starts(&[true, false], &[false, false]),
+            turn_starts(&[true, false], &[false, false], &[]),
             vec![false, false]
         );
-        assert!(turn_starts(&[], &[]).is_empty());
+        assert!(turn_starts(&[], &[], &[]).is_empty());
     }
 
     /// A conversation another agent answered in holds as many turns for
@@ -214,7 +222,7 @@ mod tests {
         let written = [false, false, false, false, false, true];
         let ended = [false, true, false, true, false, true];
         assert_eq!(
-            turn_starts(&written, &ended),
+            turn_starts(&written, &ended, &[]),
             vec![true, false, true, false, true, false]
         );
         // A question, this agent's calls, another agent's answer and a
@@ -222,7 +230,7 @@ mod tests {
         let written = [false, true, false, false, true];
         let ended = [false, false, true, false, true];
         assert_eq!(
-            turn_starts(&written, &ended),
+            turn_starts(&written, &ended, &[]),
             vec![true, false, false, false, false]
         );
     }
@@ -235,6 +243,7 @@ mod tests {
 
     #[test]
     fn a_cut_keeps_the_latest_within_the_budget_and_whole_turns() {
+        assert_eq!(cut(&[900, 3, 900], &[true, false, true], (800, 0)), 2);
         let costs = [10; 10];
         let every = [true; 10];
         // 40 tokens keep the last four.

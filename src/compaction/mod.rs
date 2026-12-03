@@ -140,11 +140,11 @@ impl Compactions {
         &self,
         (room, agent): (&str, &str),
         range: std::ops::Range<u64>,
-    ) -> Vec<(u64, String)> {
+    ) -> history::Rounds {
         let Some(kit) = self.journal.kit() else {
-            return Vec::new();
+            return history::Rounds::default();
         };
-        history::calls(kit, (room, agent), range)
+        history::calls(&kit, (room, agent), range)
             .await
             .unwrap_or_default()
     }
@@ -445,7 +445,7 @@ impl Compactions {
             return;
         };
         let from = self.get(room, agent).map_or(0, |compacted| compacted.from);
-        match history::read(kit, room, agent, from).await {
+        match history::read(&kit, room, agent, from).await {
             Some(history) => compactor.compact_now(room, history).await,
             None => {
                 self.force(room, agent);

@@ -55,7 +55,7 @@ impl Compactions {
         newest: u64,
     ) -> Estimate {
         let rows = match (self.journal.kit(), RoomId::new(room), ChannelId::new(agent)) {
-            (Some(kit), Ok(room), Ok(agent)) => latest(kit, &room, &agent).await,
+            (Some(kit), Ok(room), Ok(agent)) => latest(&kit, &room, &agent).await,
             _ => None,
         };
         let after = rows.map(|rows| rows.first().map_or(0, |row| row.index));
@@ -92,7 +92,7 @@ impl Compactions {
         let estimate = self.get(room.as_str(), agent.as_str())?.estimate?;
         // A store that cannot be read says nothing: no view is told an
         // estimate that a measure may have replaced.
-        let rows = latest(self.journal.kit()?, room, agent).await?;
+        let rows = latest(&self.journal.kit()?, room, agent).await?;
         let ended = |row: &RoomEvent| row.metadata.contains_key(crate::turn_ends::END);
         if rows
             .iter()

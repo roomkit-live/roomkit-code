@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use roomkit::RoomKit;
 use roomkit::model::ChannelId;
+use roomkit::{RoomKit, WeakRoomKit};
 use roomkit_providers_sqlite::SqliteStore;
 use roomkit_tui::protocol::{ActorId, Item, Message};
 use serde_json::json;
@@ -20,7 +20,7 @@ use crate::system_row::{self, SystemRow};
 /// once the application installed them; the lines the views show at once.
 #[derive(Default)]
 pub(super) struct Journal {
-    kit: OnceLock<(RoomKit<SqliteStore>, ChannelId)>,
+    kit: OnceLock<(WeakRoomKit<SqliteStore>, ChannelId)>,
     /// Each room's latest line, and when it came.
     recent: Mutex<HashMap<String, (Instant, Item)>>,
 }
@@ -54,11 +54,11 @@ pub(super) fn capacity_warning(after: usize, capacity: Option<u64>) -> Option<St
 
 impl Journal {
     pub fn install(&self, kit: &RoomKit<SqliteStore>, terminal: &ChannelId) {
-        let _ = self.kit.set((kit.clone(), terminal.clone()));
+        let _ = self.kit.set((kit.downgrade(), terminal.clone()));
     }
 
-    pub fn kit(&self) -> Option<&RoomKit<SqliteStore>> {
-        self.kit.get().map(|(kit, _)| kit)
+    pub fn kit(&self) -> Option<RoomKit<SqliteStore>> {
+        self.kit.get().and_then(|(kit, _)| kit.upgrade())
     }
 
     /// Stores `told`'s line in its room, and shows it to the views.
@@ -70,9 +70,13 @@ impl Journal {
             .map_or(0, |since| since.as_nanos());
         let seed = format!("{}\0{}\0{}\0{nanos}", told.room, told.agent, told.from);
         let id = format!("compaction-{}", &crate::digest::sha256_hex(seed)[..32]);
-        let terminal = match self.kit.get() {
+        let terminal = match self
+            .kit
+            .get()
+            .and_then(|(weak, channel)| Some((weak.upgrade()?, channel)))
+        {
             Some((kit, terminal)) => {
-                commit(kit, terminal, told, &id, &text).await;
+                commit(&kit, terminal, told, &id, &text).await;
                 terminal.to_string()
             }
             None => crate::names::TERMINAL.to_owned(),
