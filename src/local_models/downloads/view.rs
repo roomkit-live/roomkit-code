@@ -31,10 +31,10 @@ impl Downloads {
             return;
         };
         let label = job.bytes.map_or_else(
-            || "GGUF: preparing".to_owned(),
+            || format!("{}: preparing", job.source),
             |(done, total)| {
                 let pct = percentage(done, total);
-                format!("GGUF {} {pct}%", bar(pct))
+                format!("{} {} {pct}%", job.source, bar(pct))
             },
         );
         for event in events {
@@ -71,7 +71,7 @@ impl Downloads {
             )
         };
         // Keep destructive actions off the first row as transfers finish or the view opens.
-        let mut actions = vec![Choice::new("installed", "Manage installed models")];
+        let mut actions = vec![Choice::new("marketplace", "Model library")];
         for job in state.active.values().take(16) {
             actions.push(Choice::new(
                 format!("cancel {}", job.ticket),

@@ -7,6 +7,7 @@ use crate::local_models::{
 
 #[derive(Clone, Debug)]
 pub(in crate::profiles) enum Destination {
+    Library,
     Current,
     New(String),
     Edit(String),
@@ -28,8 +29,9 @@ impl SearchScope {
 }
 
 impl Destination {
-    fn command(&self) -> &'static str {
+    pub(super) fn command(&self) -> &'static str {
         match self {
+            Self::Library => "models",
             Self::Current => "model",
             Self::New(_) => "providers",
             Self::Edit(_) => "agents",
@@ -37,15 +39,22 @@ impl Destination {
     }
 
     fn arg(&self, verb: &str, rest: &str) -> String {
-        let target = match self {
-            Self::Current => "-",
-            Self::New(id) | Self::Edit(id) => id,
-        };
-        format!("gguf {target} {verb} {rest}").trim_end().to_owned()
+        self.source_arg("gguf", verb, rest)
     }
 
-    fn parse(command: &str, target: &str) -> Result<Self, String> {
+    pub(super) fn source_arg(&self, source: &str, verb: &str, rest: &str) -> String {
+        let target = match self {
+            Self::Current | Self::Library => "-",
+            Self::New(id) | Self::Edit(id) => id,
+        };
+        format!("{source} {target} {verb} {rest}")
+            .trim_end()
+            .to_owned()
+    }
+
+    pub(super) fn parse(command: &str, target: &str) -> Result<Self, String> {
         match command {
+            "models" if target == "-" => Ok(Self::Library),
             "model" if target == "-" => Ok(Self::Current),
             "providers" if model::valid_id(target) => Ok(Self::New(target.into())),
             "agents" if model::valid_id(target) => Ok(Self::Edit(target.into())),
@@ -53,8 +62,14 @@ impl Destination {
         }
     }
 
-    fn check(&self, state: &State, current: &SessionConfig) -> Result<String, String> {
+    pub(super) fn check(
+        &self,
+        state: &State,
+        current: &SessionConfig,
+        kind: ProviderKind,
+    ) -> Result<String, String> {
         let id = match self {
+            Self::Library => return Err("Choose an agent to use an installed model".into()),
             Self::New(id) => Some(id.clone()),
             Self::Edit(id) => state.store.agent(id).map(|a| a.provider),
             Self::Current => state
@@ -62,14 +77,18 @@ impl Destination {
                 .map(|a| a.provider),
         };
         if let Some(id) = id
-            && state
-                .store
-                .provider(&id)
-                .is_some_and(|p| p.kind == ProviderKind::LlamaCpp)
+            && state.store.provider(&id).is_some_and(|p| p.kind == kind)
         {
             return Ok(id);
         }
-        Err("Choose a local llama.cpp connection first".into())
+        Err(format!(
+            "Choose an agent with a {} connection first",
+            if kind == ProviderKind::Uzu {
+                "Local Uzu"
+            } else {
+                "local llama.cpp"
+            }
+        ))
     }
 
     pub(in crate::profiles) fn menu(
@@ -86,6 +105,14 @@ impl Destination {
             "Search all GGUF models",
             "Include audio, other tasks and repositories without a task tag",
         ));
+        if let Self::Library = self {
+            return Ok(choices(
+                current,
+                self.command(),
+                "Hugging Face · GGUF models",
+                entries,
+            ));
+        }
         if let Self::Current = self {
             entries.push(choice(
                 self.arg("context", ""),
@@ -166,13 +193,19 @@ impl Destination {
             .filter(|v| v.first.id().len() <= 256)
             .take(1000)
         {
-            let status = if cache.installed(&model.first) {
+            let installed = cache.installed(&model.first);
+            let status = if installed {
                 "installed"
             } else {
                 "download in background"
             };
+            let action = match (self, installed) {
+                (Self::Library, true) => "details",
+                (Self::Library, false) => "download",
+                _ => "use",
+            };
             entries.push(choice(
-                self.arg("use", &model.first.id()),
+                self.arg(action, &model.first.id()),
                 model.first.name,
                 format!("{:.2} GB · {status}", model.size as f64 / 1e9),
             ));
@@ -205,7 +238,11 @@ impl Profiles {
         let value = words.next().unwrap_or("");
         let provider = {
             let mut state = self.state.lock().await;
-            let provider = dest.check(&state, &current)?;
+            let provider = if matches!(dest, Destination::Library) {
+                None
+            } else {
+                Some(dest.check(&state, &current, ProviderKind::LlamaCpp)?)
+            };
             state.pending = None;
             if verb == "context" && matches!(dest, Destination::Current) {
                 return self.local_context_form(&mut state, &current);
@@ -252,10 +289,26 @@ impl Profiles {
                 dest.files(&current, &Hub::public()?, value, SearchScope::All)
                     .await
             }
+            "details" if matches!(dest, Destination::Library) => {
+                let file = selection(value)?;
+                if !Cache::locate()?.installed(&file) {
+                    return Err("This GGUF is no longer installed. Refresh /models.".into());
+                }
+                Ok(downloads::panel(
+                    &current,
+                    downloads::model_panel(&file, None),
+                ))
+            }
             "download" => self.download_local(&current, selection(value)?, Cache::locate()?),
             "use" => {
-                self.select_local(kit, current, dest, &provider, value)
-                    .await
+                self.select_local(
+                    kit,
+                    current,
+                    dest,
+                    provider.as_deref().ok_or("Choose a local agent first")?,
+                    value,
+                )
+                .await
             }
             _ => Err("Unknown GGUF selection".into()),
         }
@@ -290,27 +343,46 @@ impl Profiles {
         if !cache.installed(&file) {
             return self.download_local(&current, file, cache);
         }
+        self.use_installed(kit, current, &dest, (provider, ProviderKind::LlamaCpp), id)
+            .await
+    }
+
+    pub(super) async fn use_installed(
+        &self,
+        kit: &RoomKit<SqliteStore>,
+        current: SessionConfig,
+        dest: &Destination,
+        (provider, kind): (&str, ProviderKind),
+        id: &str,
+    ) -> Result<CommandResult, String> {
+        if self.resources.compactions.turning(current.room.as_str()) {
+            return Err("Wait for the current turn to finish before switching models".into());
+        }
         let mut state = self.state.lock().await;
         let _lease = matches!(dest, Destination::Current)
             .then(|| state.store.edit_lease())
             .transpose()?;
         state.reload_providers()?;
         state.reload_agents()?;
-        if dest.check(&state, &current)? != provider {
+        if dest.check(&state, &current, kind)? != provider {
             return Err("The agent connection changed. Choose the model again.".into());
         }
         match dest {
+            Destination::Library => Err("Choose an agent to use a model".into()),
             Destination::Current => {
                 self.change_current(kit, &mut state, current, |state, agent| {
                     self.switch(state, agent, id)
                 })
                 .await
             }
-            Destination::New(provider) => {
-                new_agent_form(&mut state, &current, (&provider, id, None), false)
-            }
+            Destination::New(provider) => new_agent_form(
+                &mut state,
+                &current,
+                (provider, id, self.reported(provider, id)),
+                false,
+            ),
             Destination::Edit(agent) => {
-                let mut profile = state.store.agent(&agent).ok_or("Unknown agent")?;
+                let mut profile = state.store.agent(agent).ok_or("Unknown agent")?;
                 self.switch(&state, &mut profile, id);
                 edit_agent_form(&mut state, &current, Some(&profile))
             }

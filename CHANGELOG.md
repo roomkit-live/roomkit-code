@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **/models** opens the local model library in the terminal and desktop. Browse Hugging Face GGUFs or Mirai checkpoints, download in the background, and manage installed models independently of the active agent.
 - The optional Uzu provider streams local text conversations on Apple Silicon. Choose **Local Uzu** in the provider form or start a new project with `--provider uzu`. See [Local Uzu chat](USER_GUIDE.md#local-uzu-chat).
 
 - Desktop replies start on one line and grow to six as you type. The single-line toolbar groups conversation settings on the left and voice controls on the right, with a centered AI reminder. The waveform animates during speech.

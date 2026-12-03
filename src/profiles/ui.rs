@@ -115,6 +115,7 @@ mod forms;
 mod google;
 pub(in crate::profiles) mod local;
 mod local_context;
+mod marketplace;
 mod menus;
 mod parse;
 
@@ -138,6 +139,12 @@ impl Profiles {
             Command::Invoke { name, arguments } => {
                 if let Some(args) = arguments.strip_prefix("gguf ") {
                     return self.local_action(kit, current, &name, args).await;
+                }
+                if let Some(args) = arguments.strip_prefix("mirai ") {
+                    return self.mirai_action(kit, current, &name, args).await;
+                }
+                if name == "models" {
+                    return self.marketplace(current, &arguments).await;
                 }
                 let action = Action::parse(&name, &arguments)?;
                 self.invoke(kit, terminal, action, current).await

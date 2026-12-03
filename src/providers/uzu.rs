@@ -45,6 +45,7 @@ impl Models {
     ) -> Result<CodeProvider, String> {
         let mut config = UzuConfig {
             model: model.into(),
+            download_missing: false,
             ..UzuConfig::default()
         };
         if let Some(limit) = max_tokens {

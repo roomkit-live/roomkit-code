@@ -1,4 +1,4 @@
-//! Application-owned GGUF transfers shared by model selection and background downloads.
+//! Application-owned model transfers shared by model selection and background downloads.
 mod view;
 use super::{
     cache::Cache,
@@ -13,6 +13,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 struct Active {
     name: String,
+    source: &'static str,
     bytes: Option<(u64, u64)>,
     ticket: uuid::Uuid,
     cancel: CancellationToken,
@@ -23,6 +24,15 @@ struct State {
     active: BTreeMap<String, Active>,
     /// Recent outcomes from different background downloads survive coalesced UI updates.
     recent: VecDeque<(String, String, Result<(), String>)>,
+}
+
+enum Transfer {
+    HuggingFace {
+        hub: Hub,
+        cache: Cache,
+        file: ModelFile,
+    },
+    Mirai(super::mirai::Checkpoint),
 }
 
 #[derive(Default)]
@@ -36,6 +46,39 @@ pub(crate) struct Downloads {
 impl Downloads {
     pub fn start(self: &Arc<Self>, cache: Cache, file: ModelFile) -> Result<(), String> {
         let id = file.id();
+        let name = format!(
+            "{} ({})",
+            super::display_name(&id).unwrap_or_else(|| file.name.clone()),
+            file.repo
+        );
+        self.queue(
+            id,
+            name,
+            "GGUF",
+            Transfer::HuggingFace {
+                hub: Hub::public()?,
+                cache,
+                file,
+            },
+        )
+    }
+
+    pub fn start_mirai(self: &Arc<Self>, model: super::mirai::Checkpoint) -> Result<(), String> {
+        self.queue(
+            model.id(),
+            format!("{} (Mirai)", model.repo),
+            "Mirai",
+            Transfer::Mirai(model),
+        )
+    }
+
+    fn queue(
+        self: &Arc<Self>,
+        id: String,
+        name: String,
+        source: &'static str,
+        transfer: Transfer,
+    ) -> Result<(), String> {
         let mut state = crate::sync::lock(&self.state);
         if self.stop.is_cancelled() {
             return Err("Model downloads are shutting down".into());
@@ -48,17 +91,13 @@ impl Downloads {
             }
             return Ok(());
         }
-        let hub = Hub::public()?;
-        let cancel = CancellationToken::new();
+        let cancel = self.stop.child_token();
         state.recent.retain(|(previous, _, _)| previous != &id);
         state.active.insert(
             id.clone(),
             Active {
-                name: format!(
-                    "{} ({})",
-                    super::display_name(&id).unwrap_or_else(|| file.name.clone()),
-                    file.repo
-                ),
+                name,
+                source,
                 bytes: None,
                 ticket: uuid::Uuid::new_v4(),
                 cancel: cancel.clone(),
@@ -67,10 +106,13 @@ impl Downloads {
         self.changes.send_replace(());
         let owner = self.clone();
         self.tasks.spawn(async move {
-            let outcome = tokio::select! {
-                biased;
-                () = owner.stop.cancelled() => Err("Model download stopped. Select the file again to resume.".into()),
-                outcome = owner.fetch(hub, cache, &file, &id, &cancel) => outcome,
+            let outcome = match transfer {
+                Transfer::HuggingFace { hub, cache, file } => tokio::select! {
+                    biased;
+                    () = owner.stop.cancelled() => Err("Model download stopped. Select the file again to resume.".into()),
+                    outcome = owner.fetch(hub, cache, &file, &id, &cancel) => outcome,
+                },
+                Transfer::Mirai(model) => super::mirai::install(&model, &cancel, |done, total| owner.progress(&id, done, total)).await,
             };
             let mut state = crate::sync::lock(&owner.state);
             if let Some(active) = state.active.remove(&id) {
@@ -80,6 +122,10 @@ impl Downloads {
             owner.changes.send_replace(());
         });
         Ok(())
+    }
+
+    pub fn is_active(&self, id: &str) -> bool {
+        crate::sync::lock(&self.state).active.contains_key(id)
     }
 
     pub fn cancel(&self, ticket: &str) -> Result<(), String> {
@@ -94,11 +140,10 @@ impl Downloads {
         Ok(())
     }
 
-    pub fn forget(&self, file: &ModelFile) {
-        let removed = file.id();
+    pub fn forget(&self, removed: &str) {
         crate::sync::lock(&self.state)
             .recent
-            .retain(|(id, _, _)| id != &removed);
+            .retain(|(id, _, _)| id != removed);
         self.changes.send_replace(());
     }
 
@@ -133,6 +178,11 @@ impl Downloads {
 
     fn progress(&self, id: &str, bytes: u64, total: u64) {
         if let Some(job) = crate::sync::lock(&self.state).active.get_mut(id) {
+            if job.bytes.is_some_and(|(last, size)| {
+                total == size && percentage(last, size) == percentage(bytes, total)
+            }) {
+                return;
+            }
             job.bytes = Some((bytes, total));
             self.changes.send_replace(());
         }
@@ -151,5 +201,7 @@ impl Downloads {
 }
 
 fn percentage(done: u64, total: u64) -> u64 {
-    (u128::from(done) * 100 / u128::from(total)) as u64
+    (u128::from(done.min(total)) * 100)
+        .checked_div(u128::from(total))
+        .unwrap_or(0) as u64
 }

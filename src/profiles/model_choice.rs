@@ -90,6 +90,11 @@ impl Profiles {
         if provider.kind == ProviderKind::LlamaCpp {
             return Destination::New(provider.id.clone()).menu(current);
         }
+        if provider.kind == ProviderKind::Uzu {
+            return self
+                .mirai_menu(current, &Destination::New(provider.id.clone()), true)
+                .await;
+        }
         let served = self.served(provider).await?;
         let entries = served
             .into_iter()
@@ -172,6 +177,11 @@ impl Profiles {
         if provider.kind == ProviderKind::LlamaCpp {
             return Destination::Edit(id.to_owned()).menu(&current);
         }
+        if provider.kind == ProviderKind::Uzu {
+            return self
+                .mirai_menu(&current, &Destination::Edit(id.to_owned()), true)
+                .await;
+        }
         let served = self
             .served(&provider)
             .await
@@ -241,6 +251,9 @@ impl Profiles {
         drop(state);
         if provider.kind == ProviderKind::LlamaCpp {
             return Destination::Current.menu(&current);
+        }
+        if provider.kind == ProviderKind::Uzu {
+            return self.mirai_menu(&current, &Destination::Current, true).await;
         }
         let served = self
             .served(&provider)

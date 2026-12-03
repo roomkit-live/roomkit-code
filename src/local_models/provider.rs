@@ -19,6 +19,16 @@ pub(crate) struct Local {
 
 impl Local {
     async fn ready(&self) -> Result<(), ProviderError> {
+        let model = self.inner.model_name();
+        if super::hub::valid_repo(model.split(':').next().unwrap_or(model)) {
+            return Err(ProviderError::new(
+                "Select the installed GGUF in the model library",
+                ProviderErrorOptions {
+                    provider: "llamacpp".into(),
+                    ..Default::default()
+                },
+            ));
+        }
         if let Some(path) = &self.fork {
             tokio::select! {
                 result=super::runtime::ensure(path)=>result,
@@ -183,7 +193,9 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Health).s
         )
         .unwrap();
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let mut cfg = roomkit_providers_llamacpp::LlamaCppConfig::new("example/fixture");
+        let weights = dir.path().join("fixture.gguf");
+        std::fs::write(&weights, b"fixture").unwrap();
+        let mut cfg = roomkit_providers_llamacpp::LlamaCppConfig::new(weights.to_str().unwrap());
         cfg.binary = Some(binary);
         let first = Local {
             report: super::super::observation::Reporter::new(

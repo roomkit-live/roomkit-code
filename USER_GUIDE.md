@@ -666,6 +666,16 @@ same pane. An unavailable/invalid counter or another reporter holding that pane
 disables the TUI adapter for that launch and records `sequence_unavailable`.
 These files contain counters, not conversation content or resume arguments.
 
+## Local model library
+
+Open **Models** in the desktop sidebar or enter **/models** in the terminal.
+You can browse and install models before configuring an agent.
+
+- **Browse Hugging Face** searches GGUF repositories. Choose a quantization to download.
+- **Browse Mirai** lists chat checkpoints for Uzu, with their size and installation status. Open a checkpoint and choose **Download in background**.
+- **Installed · Hugging Face** and **Installed · Mirai** show the models available to each runtime. Select a model to use it with a compatible agent, or confirm its removal from disk.
+- **Downloads** shows progress in bytes for both catalogues. Close the panel to keep chatting, then open **/downloads** to check progress or cancel. Installing a model leaves your current selection in place.
+
 ## Local Uzu chat
 
 Uzu runs text chat on an Apple Silicon Mac with macOS 26.4 or later. You can
@@ -681,11 +691,10 @@ cargo run --locked --features uzu --manifest-path desktop/Cargo.toml -- --gui
 ```
 
 Open **/providers → + Add provider → Local Uzu**, leave the URL empty and
-select **No key**. Save, choose a model and create the agent. The first reply
-waits for any missing files in the selected model revision to download.
-A large model can require several gigabytes even for a short greeting. Later
-sessions reuse that revision from `~/.cache/mirai`. A new revision can require
-a fresh download. Use **/model** to browse compatible models.
+select **No key**. Save, choose an installed Mirai model and create the agent.
+Use **/models → Browse Mirai** to install a missing checkpoint first. Uzu
+reuses the matching revision in `~/.cache/mirai`. If Mirai publishes a new
+revision, the model library shows whether that revision is installed.
 
 For a new project, `--provider uzu` selects the provider's default model,
 `trymirai/Qwen3.5-0.8B-M`. Use `--model` for a different Mirai model ID.
@@ -696,11 +705,11 @@ In **/providers**, add a connection of type **Local llama.cpp**, leave the URL e
 
 Choosing a file that is not installed starts a background transfer and opens **Model downloads**. The panel shows a progress bar, bytes received and verification. Press **Esc** to keep chatting with the current model. Reopen **/downloads** to check progress, cancel a transfer or choose **Use** when the model is ready. Downloading never switches the conversation's model automatically. When configuring an agent, select the installed file in its model picker to finish setup.
 
-In **/downloads → Manage installed models**, select a file to use it or delete it from disk. Deletion asks for confirmation, removes that quantization and keeps weights shared with other snapshots of the repository. Choose another model first if this instance has it selected in a conversation or agent. Cancelling a download releases its partial files and unshared shards. Closing the application or losing the connection keeps partial data for a retry.
+In **/models → Installed · Hugging Face**, select a file to use it or delete it from disk. Deletion asks for confirmation, removes that quantization and keeps weights shared with other snapshots of the repository. Choose another model first if this instance has it selected in a conversation or agent. Cancelling a download releases its partial files and unshared shards. Closing the application or losing the connection keeps partial data for a retry.
 
 After an interruption, selecting the same file resumes the transfer when the server supports byte ranges. The application verifies each shard against its SHA-256 before publishing the model in the Hugging Face Hub cache. It checks existing blobs under the same lock as downloads and fetches a replacement if their contents differ. **/model** lists installed models offline. The sidebar and footer show the model name and quantization. The saved profile retains the model repository, revision and filename for Hub selections.
 
-A fresh project can also start with `--provider llamacpp --model /path/to/model.gguf` or `--provider llamacpp --model owner/repository:Q4_K_M`. Each local server listens on loopback. Local agents default to a 16,384-token context. If a request exceeds the window, the status names the context limit. The notice and **/diagnostics** include the requested and available tokens when both appear in the llama.cpp error message. Set **/model → Agent context capacity** (for example, `128K` or `131072`) to change the llama.cpp window for this agent. Each GGUF it uses inherits that setting, including in existing conversations. Choose a size the model and available memory support, then resend the message. **/compact** reports when its estimate still fills the local window. Choose a model that supports tool calls and a context size that fits the machine.
+A fresh project can also start with `--provider llamacpp --model /path/to/model.gguf` or a cached quantization with `--provider llamacpp --model owner/repository:Q4_K_M`. Each local server listens on loopback. Local agents default to a 16,384-token context. If a request exceeds the window, the status names the context limit. The notice and **/diagnostics** include the requested and available tokens when both appear in the llama.cpp error message. Set **/model → Agent context capacity** (for example, `128K` or `131072`) to change the llama.cpp window for this agent. Each GGUF it uses inherits that setting, including in existing conversations. Choose a size the model and available memory support, then resend the message. **/compact** reports when its estimate still fills the local window. Choose a model that supports tool calls and a context size that fits the machine.
 
 The default llama.cpp output budget is 1,024 tokens per generation, including reasoning.
 Set **Output budget (advanced)** in **/agents** to give the model more room to answer.

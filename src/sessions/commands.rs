@@ -48,10 +48,11 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             "<command>",
         ),
         (
-            "downloads",
-            "Manage GGUF downloads and installed models",
+            "models",
+            "Browse the local model library and install models",
             "",
         ),
+        ("downloads", "Manage background model downloads", ""),
         (
             "model",
             "Choose the current agent's model among its connection's",

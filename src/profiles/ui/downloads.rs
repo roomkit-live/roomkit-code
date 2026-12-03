@@ -1,13 +1,22 @@
 //! Actions on Hub downloads and installed GGUFs. Model changes always require a choice.
 use super::*;
-use crate::local_models::{cache::Cache, hub::ModelFile};
+use crate::local_models::{
+    cache::Cache,
+    hub::ModelFile,
+    mirai::{self, Checkpoint},
+};
 use roomkit_tui::protocol::PanelSpec;
+
+enum Installed {
+    Gguf(ModelFile),
+    Mirai(Checkpoint, Vec<String>),
+}
 
 pub(in crate::profiles) struct Removal {
     room: String,
     agent: String,
     token: String,
-    file: ModelFile,
+    file: Installed,
 }
 
 impl Removal {
@@ -30,12 +39,34 @@ impl Profiles {
             let Some(PendingUi::RemoveModel(removal)) = pending else {
                 return Err("Open the model and confirm its removal again".into());
             };
-            let cache = Cache::locate()?;
-            self.remove_model(&cache, &removal.file).await?;
-            self.local_models.downloads.forget(&removal.file);
-            return Ok(installed(&current, &cache));
+            return match removal.file {
+                Installed::Gguf(file) => {
+                    let cache = Cache::locate()?;
+                    self.remove_model(&cache, &file).await?;
+                    self.local_models.downloads.forget(&file.id());
+                    Ok(installed(&current, &cache))
+                }
+                Installed::Mirai(checkpoint, aliases) => {
+                    let (_lease, selected) = self.selected_local_models(ProviderKind::Uzu).await?;
+                    if selected.iter().any(|(model, _)| aliases.contains(model)) {
+                        return Err("This model is selected by an agent or conversation. Select another model first.".into());
+                    }
+                    mirai::remove(&checkpoint).await?;
+                    self.local_models.downloads.forget(&checkpoint.id());
+                    self.mirai_menu(&current, &local::Destination::Library, true)
+                        .await
+                }
+            };
         }
         let downloads = &self.local_models.downloads;
+        if args == "marketplace" {
+            return Ok(super::marketplace::home(&current));
+        }
+        if let Some(value) = args.strip_prefix("use mirai://") {
+            return self
+                .mirai_action(kit, current, "model", &format!("- use mirai://{value}"))
+                .await;
+        }
         if args == "close" {
             self.state.lock().await.pending.take_if(
                 |p| matches!(p, PendingUi::RemoveModel(removal) if removal.belongs_to(&current)),
@@ -81,7 +112,7 @@ impl Profiles {
                 self.state.lock().await.pending = Some(PendingUi::RemoveModel(Removal {
                     room: current.room.to_string(),
                     agent: current.agent.to_string(),
-                    file,
+                    file: Installed::Gguf(file),
                     token,
                 }));
                 Ok(result)
@@ -99,7 +130,41 @@ impl Profiles {
         }
     }
 
-    async fn remove_model(&self, cache: &Cache, file: &ModelFile) -> Result<(), String> {
+    pub(super) async fn confirm_mirai_removal(
+        &self,
+        current: &SessionConfig,
+        entry: mirai::Entry,
+    ) -> CommandResult {
+        let token = uuid::Uuid::new_v4().to_string();
+        let prompt = PanelSpec::new(
+            "remove-mirai",
+            "downloads",
+            "Delete this model?",
+            format!(
+                "Remove {} ({}) from the Mirai cache on this machine?",
+                entry.checkpoint.repo, entry.checkpoint.revision
+            ),
+        )
+        .with_actions(vec![
+            Choice::new("close", "Keep model"),
+            Choice::new(format!("confirm-remove {token}"), "Delete from disk"),
+        ])
+        .with_dismiss("close");
+        self.state.lock().await.pending = Some(PendingUi::RemoveModel(Removal {
+            room: current.room.to_string(),
+            agent: current.agent.to_string(),
+            token,
+            file: Installed::Mirai(entry.checkpoint, entry.aliases),
+        }));
+        panel(current, prompt)
+    }
+
+    // The lease stays with the caller through removal. The boolean identifies this
+    // workspace, where a relative GGUF path can be resolved unambiguously.
+    async fn selected_local_models(
+        &self,
+        kind: ProviderKind,
+    ) -> Result<(crate::storage::FileLease, Vec<(String, bool)>), String> {
         let mut state = self.state.lock().await;
         let _lease = state.store.edit_lease()?;
         state.reload_agents()?;
@@ -109,7 +174,7 @@ impl Profiles {
             .providers()
             .profiles
             .values()
-            .filter(|provider| provider.kind == crate::providers::ProviderKind::LlamaCpp)
+            .filter(|provider| provider.kind == kind)
             .map(|provider| provider.id.clone())
             .collect();
         let current = state.store.project_path().to_owned();
@@ -118,7 +183,7 @@ impl Profiles {
             .agents()
             .into_iter()
             .filter(|(agent, _)| local_providers.contains(&agent.provider))
-            .map(|(agent, _)| agent.model)
+            .map(|(agent, _)| (agent.model, true))
             .collect();
         models.extend(
             state
@@ -130,10 +195,19 @@ impl Profiles {
                         .store
                         .agent(id)
                         .filter(|agent| local_providers.contains(&agent.provider))
-                        .map(|_| running.model.clone())
+                        .map(|_| (running.model.clone(), true))
                 }),
         );
         drop(state);
+        let others = crate::sync::blocking(|| {
+            store::other_local_models(&self.state_dir.join("projects"), &current, &local_providers)
+        })?;
+        models.extend(others.into_iter().map(|model| (model, false)));
+        Ok((_lease, models))
+    }
+
+    async fn remove_model(&self, cache: &Cache, file: &ModelFile) -> Result<(), String> {
+        let (_lease, models) = self.selected_local_models(ProviderKind::LlamaCpp).await?;
         let active = self.local_models.removal_guard().await;
         crate::sync::blocking(|| {
             let installed = cache.path(file).canonicalize().map_err(|e| e.to_string())?;
@@ -173,17 +247,8 @@ impl Profiles {
             }
             let selected =
                 "This model is selected by an agent or conversation. Select another model first.";
-            for model in models {
-                if used(&model, Some(&self.workspace))? {
-                    return Err(selected.into());
-                }
-            }
-            for model in store::other_local_models(
-                &self.state_dir.join("projects"),
-                &current,
-                &local_providers,
-            )? {
-                if used(&model, None)? {
+            for (model, local) in models {
+                if used(&model, local.then_some(self.workspace.as_path()))? {
                     return Err(selected.into());
                 }
             }
@@ -192,7 +257,7 @@ impl Profiles {
     }
 }
 
-fn installed(current: &SessionConfig, cache: &Cache) -> CommandResult {
+pub(super) fn installed(current: &SessionConfig, cache: &Cache) -> CommandResult {
     let entries: Vec<_> = crate::sync::blocking(|| cache.models())
         .into_iter()
         .map(|file| {
@@ -211,7 +276,7 @@ fn installed(current: &SessionConfig, cache: &Cache) -> CommandResult {
     choices(current, "downloads", title, entries)
 }
 
-fn model_panel(file: &ModelFile, confirmation: Option<&str>) -> PanelSpec {
+pub(super) fn model_panel(file: &ModelFile, confirmation: Option<&str>) -> PanelSpec {
     let id = file.id();
     let detail = format!("{}\n{} · {}", file.name, file.repo, file.revision);
     let (title, body, actions) = if let Some(token) = confirmation {
@@ -240,7 +305,7 @@ fn model_panel(file: &ModelFile, confirmation: Option<&str>) -> PanelSpec {
         .with_dismiss("close")
 }
 
-fn panel(current: &SessionConfig, panel: PanelSpec) -> CommandResult {
+pub(super) fn panel(current: &SessionConfig, panel: PanelSpec) -> CommandResult {
     CommandResult::Events(vec![Event::Panel {
         conversation: current.room.as_str().into(),
         panel,

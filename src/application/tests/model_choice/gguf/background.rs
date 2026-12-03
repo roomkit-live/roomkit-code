@@ -157,3 +157,33 @@ async fn check_downloads_panel(app: &Application, root: &std::path::Path) {
         matches!(router.handle(dismiss, app.view.clone()).await.unwrap(), CommandResult::Events(events) if events.is_empty())
     );
 }
+
+#[tokio::test]
+async fn library_downloads_a_gguf_without_a_local_agent_and_keeps_the_current_model() {
+    let (url, server) = hub(Arc::new(AtomicBool::new(false)), None).await;
+    let cache = tempfile::tempdir().unwrap();
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    crate::local_models::TEST_HUB.scope((url, cache.path().into()), async {
+        let config = settings(workspace.path(), state.path(), "http://localhost:1/v1");
+        let app = Application::open(&config, String::new()).await.unwrap();
+        let home = invoke(&app, "models", "").await;
+        let options = offered(&home).1;
+        let browse = options.iter().find(|c| c.label == "Browse Hugging Face").unwrap();
+        assert!(options.iter().any(|c| c.label == "Browse Mirai"));
+        let modes = invoke(&app, "models", &browse.value).await;
+        let search = &offered(&modes).1[0].value;
+        let files = submit_profile(&app, "models", search, &[("query", "example/coder")]).await.unwrap();
+        let get = &offered(&files).1[0];
+        assert!(get.description.contains("download in background"));
+        let mut changes = app.profiles.local_models.downloads.changes.subscribe();
+        let result = invoke(&app, "models", &get.value).await;
+        assert!(matches!(result, CommandResult::Events(ref events) if matches!(&events[..], [Event::Panel { panel, .. }] if panel.command == "downloads")));
+        wait_status(&app, &mut changes, "ready to select").await;
+        let installed = invoke(&app, "models", "installed-hf").await;
+        assert_eq!(offered(&installed).1[0].label, FIRST);
+        assert_eq!(app.view.model.as_ref().unwrap().model, "fixture-model");
+        app.close().await.unwrap();
+    }).await;
+    server.abort();
+}

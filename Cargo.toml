@@ -18,10 +18,10 @@ include = ["build.rs", "src/**", "Cargo.toml", "Cargo.lock", "README.md", "USER_
 uzu = ["dep:roomkit-providers-uzu"]
 
 [dependencies]
-roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6", optional = true }
+roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1", optional = true }
 cpal = { version = "0.17.3", default-features = false }
 roomkit-realtime = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb" }
-roomkit-providers-local-audio = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6", features = ["webrtc-aec"] }
+roomkit-providers-local-audio = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1", features = ["webrtc-aec"] }
 
 # Match the ACP v1 schema of the RoomKit client used for interoperability tests.
 agent-client-protocol = { version = "~5.0.0", features = ["stdio"] }
@@ -35,14 +35,14 @@ roomkit-core = { version = "0.3.0", git = "https://github.com/roomkit-live/roomk
 roomkit-mcp = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb", features = ["http"] }
 roomkit-ai = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb" }
 # The model providers, which are built on the same engine revision.
-roomkit-providers-openai = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6", features = ["live"] }
-roomkit-providers-llamacpp = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6" }
-roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6" }
-roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6" }
-roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6" }
-roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6" }
-roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "16a194313091bfcf39d72c1f289d02a96794e5fb" }
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "16a194313091bfcf39d72c1f289d02a96794e5fb" }
+roomkit-providers-openai = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1", features = ["live"] }
+roomkit-providers-llamacpp = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1" }
+roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1" }
+roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1" }
+roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1" }
+roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1" }
+roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "b2e8058e90090769cc1b9e0ed6e0ad83879e4dc0" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "b2e8058e90090769cc1b9e0ed6e0ad83879e4dc0" }
 roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "ff5435e7571194878fb53cf6b52de14932e453ff" }
 roomkit-tools-code = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "ff5435e7571194878fb53cf6b52de14932e453ff" }
 roomkit-tools-fs = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "ff5435e7571194878fb53cf6b52de14932e453ff" }
@@ -89,7 +89,7 @@ ignore = "0.4.34"
 [dev-dependencies]
 roomkit-acp = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb" }
 # Redirect the fixed Gemini endpoint to a loopback fixture in tests.
-roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "cb3af5cd25468a3436ead8cf3681a463078b0bb6", features = ["replay"] }
+roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "808ac86849354ce019a5911e0392c129c9d3bbd1", features = ["replay"] }
 axum = "0.8"
 tokio = { version = "1", features = ["net", "test-util"] }
 

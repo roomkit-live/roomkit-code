@@ -62,7 +62,7 @@ pub(super) fn provider_menu(
                 if provider.kind == ProviderKind::LlamaCpp {
                     "Browse cached GGUF files or search Hugging Face"
                 } else if provider.kind == ProviderKind::Uzu {
-                    "Browse Mirai chat models; weights download on first use"
+                    "Choose an installed Mirai model or open the catalogue"
                 } else {
                     "Read-only GET /models; no conversation is sent"
                 },

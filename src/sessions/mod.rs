@@ -136,7 +136,7 @@ impl CommandHandler for Sessions {
     }
 
     fn allow_form_while_busy(&self, name: &str) -> bool {
-        name == "message"
+        matches!(name, "message" | "models")
     }
 
     fn allow_while_busy(&self, name: &str) -> bool {
@@ -148,6 +148,7 @@ impl CommandHandler for Sessions {
                 | "rename"
                 | "tools"
                 | "downloads"
+                | "models"
                 | "processes"
                 | "tasks"
                 | "executors"
@@ -200,7 +201,7 @@ impl Sessions {
                 self.services.sidebar_changes.send_replace(());
                 return result;
             }
-            "providers" | "agents" | "model" | "effort" => {
+            "providers" | "agents" | "model" | "models" | "effort" => {
                 return self
                     .profiles
                     .handle(&self.kit, &self.channel, request, current)
