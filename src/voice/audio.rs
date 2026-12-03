@@ -1,0 +1,300 @@
+//! One headset call. Only the room's selected coding agent can operate on the project.
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use gpt_live::live::{OpenAILiveProvider, OpenAiLiveConfig};
+use roomkit_providers_local_audio::{LocalAudioBackend, LocalAudioOptions};
+use roomkit_realtime::{
+    RealtimeVoiceChannel, RealtimeVoiceChannelOptions, RealtimeVoiceProvider, ReasoningBackend,
+    ReasoningOutput, ReasoningRequest, ReasoningStream, StartSessionOptions, TranscriptionRole,
+};
+use tokio::sync::{mpsc, watch};
+use tokio_util::sync::CancellationToken;
+use voice_engine::model::{ChannelId, ParticipantId, RoomId};
+use voice_engine::voice::{VoiceBackend, VoiceSessionState};
+
+use crate::Result;
+
+const PROMPT: &str = "You are the voice of RoomKit Code. Speak briefly in the user's language. \
+Handle small talk yourself. Delegate project questions and requests for code or tools to \
+the selected coding agent. You may acknowledge a request while it works. Summarize its result in one or two \
+spoken sentences. Never read source code, commands, diffs or logs aloud unless asked. \
+Only report completed work from the agent's result. The user can keep typing in the same chat.";
+
+pub(super) type Answer = watch::Sender<Option<String>>;
+
+pub(super) type Recorded = watch::Sender<Option<std::result::Result<(), String>>>;
+
+pub(super) enum Heard {
+    Listening,
+    User { text: String, recorded: Recorded },
+    Delegate(Answer),
+    Spoken(String),
+    Ended(String),
+}
+
+// GPT-Live can delegate before its silence timer finalizes the utterance. Both
+// callbacks share the same answer cell until the next utterance starts.
+#[derive(Default)]
+struct Utterance {
+    words: String,
+    finalized: bool,
+    job: Arc<Job>,
+}
+
+#[derive(Default)]
+struct Job {
+    recorded: Recorded,
+    answer: Answer,
+    started: std::sync::atomic::AtomicBool,
+}
+
+struct Dialogue {
+    user: Mutex<Utterance>,
+    delegations: Mutex<std::collections::HashMap<String, Arc<Job>>>,
+    events: mpsc::Sender<Heard>,
+}
+impl Dialogue {
+    async fn delegate(&self, job: &Job) -> Result<String> {
+        let mut stored = job.recorded.subscribe();
+        let admission = stored
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|_| "Voice disconnected")?
+            .clone();
+        admission.ok_or("Missing voice transcript")??;
+        let mut reply = job.answer.subscribe();
+        if !job.started.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            self.events
+                .send(Heard::Delegate(job.answer.clone()))
+                .await
+                .map_err(|_| "Voice disconnected")?;
+        }
+        let result = reply
+            .wait_for(Option::is_some)
+            .await
+            .map_err(|_| "The voice request ended")?;
+        Ok(result.clone().unwrap_or_default())
+    }
+
+    fn subscribe(
+        self: &Arc<Self>,
+        provider: &dyn RealtimeVoiceProvider,
+        events_tx: mpsc::Sender<Heard>,
+        preview_tx: watch::Sender<String>,
+    ) {
+        // Pin the matching utterance on the provider's ordered callback queue.
+        // The channel runs the reasoning backend asynchronously, possibly after
+        // the user has already started speaking again.
+        let handovers = self.clone();
+        provider.on_delegation(Arc::new(move |_, id, target| {
+            if target == roomkit_realtime::DelegationTarget::Integrator {
+                let job = handovers
+                    .user
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .job
+                    .clone();
+                let mut pending = handovers
+                    .delegations
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if pending.len() < 64 {
+                    pending.insert(id, job);
+                }
+            }
+            Box::pin(async { Ok(()) })
+        }));
+        let transcript = events_tx;
+        let user = self.clone();
+        provider.on_transcription(Arc::new(move |_, text, role, done| {
+            let event = match role {
+                TranscriptionRole::User => user.user_words(text, done, &preview_tx),
+                TranscriptionRole::Assistant => {
+                    (done && !text.trim().is_empty()).then_some(Heard::Spoken(text))
+                }
+            };
+            let tx = transcript.clone();
+            Box::pin(async move {
+                if let Some(event) = event {
+                    let _ = tx.send(event).await;
+                }
+                Ok(())
+            })
+        }));
+    }
+
+    fn user_words(
+        &self,
+        text: String,
+        done: bool,
+        preview: &watch::Sender<String>,
+    ) -> Option<Heard> {
+        let mut user = self.user.lock().unwrap_or_else(|e| e.into_inner());
+        if user.finalized {
+            *user = Utterance::default();
+        }
+        if done {
+            user.finalized = true;
+            preview.send_replace(String::new());
+            return (!text.trim().is_empty()).then(|| Heard::User {
+                text,
+                recorded: user.job.recorded.clone(),
+            });
+        }
+        // Local preview is bounded independently of the provider's final transcript.
+        user.words.push_str(&text);
+        if user.words.len() > 1024 {
+            let cut = user.words.ceil_char_boundary(user.words.len() - 1024);
+            user.words.drain(..cut);
+        }
+        preview.send_replace(user.words.clone());
+        None
+    }
+}
+
+impl ReasoningBackend for Dialogue {
+    fn run(&self, request: ReasoningRequest) -> ReasoningStream<'_> {
+        let matched = self
+            .delegations
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&request.delegation_id);
+        Box::pin(async_stream::try_stream! {
+            let job = matched.ok_or("The delegated utterance is no longer available")?;
+            let result = self.delegate(&job).await?;
+            yield ReasoningOutput { text: result, spoken: true, is_final: true };
+        })
+    }
+}
+
+pub(crate) struct Call {
+    #[cfg(test)]
+    pub(crate) channel: RealtimeVoiceChannel,
+    pub(super) events: mpsc::Receiver<Heard>,
+    pub(super) preview: watch::Receiver<String>,
+    pub(super) context: mpsc::Sender<String>,
+    stop: CancellationToken,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
+impl Call {
+    pub fn headset(room: &str, history: Vec<serde_json::Value>) -> Result<Self> {
+        let key = std::env::var("OPENAI_API_KEY")
+            .ok()
+            .filter(|key| !key.trim().is_empty())
+            .ok_or("Set OPENAI_API_KEY to use GPT-Live voice")?;
+        let config = OpenAiLiveConfig::integrator(key);
+        let provider = Arc::new(OpenAILiveProvider::new(config)?);
+        let headset = LocalAudioBackend::new(LocalAudioOptions {
+            input_sample_rate: 24_000,
+            mute_mic_during_playback: false,
+            ..Default::default()
+        })?;
+        Self::open(room, history, provider, Arc::new(headset))
+    }
+
+    pub(crate) fn open(
+        room: &str,
+        history: Vec<serde_json::Value>,
+        provider: Arc<dyn RealtimeVoiceProvider>,
+        transport: Arc<dyn VoiceBackend>,
+    ) -> Result<Self> {
+        let room = RoomId::new(room)?;
+        let person = ParticipantId::new(crate::names::PERSON)?;
+        let (events_tx, events) = mpsc::channel(32);
+        let dialogue = Arc::new(Dialogue {
+            user: Default::default(),
+            delegations: Default::default(),
+            events: events_tx.clone(),
+        });
+        let (preview_tx, preview) = watch::channel(String::new());
+        dialogue.subscribe(&*provider, events_tx.clone(), preview_tx);
+        let stop = CancellationToken::new();
+        let failed = stop.child_token();
+        let failure = failed.clone();
+        provider.on_error(Arc::new(move |_, _, _| failure.cancel()));
+        let channel = RealtimeVoiceChannel::new(
+            ChannelId::new("gpt-live")?,
+            provider.clone(),
+            transport,
+            RealtimeVoiceChannelOptions {
+                reasoning_backend: Some(dialogue),
+                reasoning_timeout_s: Duration::from_secs(1800),
+                input_sample_rate: 24_000,
+                output_sample_rate: 24_000,
+                system_prompt: Some(PROMPT.into()),
+                voice: Some("marin".into()),
+                emit_transcription_events: false,
+                tool_recovery: false,
+                ..Default::default()
+            },
+        )?;
+        let (context, mut updates) = mpsc::channel::<String>(32);
+        #[cfg(test)]
+        let observed_channel = channel.clone();
+        let cancel = stop.clone();
+        let task = tokio::spawn(async move {
+            let mut opts = StartSessionOptions::default();
+            opts.metadata.insert(
+                "provider_config".into(),
+                serde_json::json!({"history": history}),
+            );
+            let call = tokio::select! {
+                biased;
+                () = failed.cancelled() => None,
+                s = channel.start_session(room, person, Arc::new(()), opts) => s.ok(),
+            };
+            let message = if let Some(session) = call {
+                let _ = events_tx.send(Heard::Listening).await;
+                let mut tick = tokio::time::interval(Duration::from_millis(200));
+                loop {
+                    tokio::select! {
+                        biased;
+                        () = failed.cancelled() => break,
+                        _ = tick.tick() => if session.state() == VoiceSessionState::Ended { break; },
+                        text = updates.recv() => {
+                            let Some(text) = text else { break };
+                            let options = roomkit_realtime::InjectTextOptions {role: "user".into(), silent: true};
+                            tokio::select! {
+                                () = failed.cancelled() => break,
+                                _ = provider.inject_text(&session, &text, &options) => {},
+                            }
+                        }
+                    }
+                }
+                channel.end_session(&session).await;
+                "Voice disconnected"
+            } else {
+                "Could not open voice. Check GPT-Live API access and microphone permissions."
+            };
+            channel.close().await;
+            if !cancel.is_cancelled() {
+                let _ = events_tx.send(Heard::Ended(message.into())).await;
+            }
+        });
+        Ok(Self {
+            #[cfg(test)]
+            channel: observed_channel,
+            events,
+            preview,
+            context,
+            stop,
+            task: Some(task),
+        })
+    }
+
+    pub async fn close(mut self) {
+        self.stop.cancel();
+        self.events.close();
+        if let Some(task) = self.task.take() {
+            let _ = task.await;
+        }
+    }
+}

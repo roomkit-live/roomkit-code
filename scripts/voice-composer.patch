@@ -1,0 +1,44 @@
+diff --git a/crates/roomkit-tui/src/render/chrome.rs b/crates/roomkit-tui/src/render/chrome.rs
+index 3ffb383..38cb11d 100644
+--- a/crates/roomkit-tui/src/render/chrome.rs
++++ b/crates/roomkit-tui/src/render/chrome.rs
+@@ -228,7 +228,12 @@ fn labels(view: &View<'_>, cols: usize, more_below: bool) -> Vec<(String, bool)>
+         let available = cols.saturating_sub(back.map_or(0, str::width) + 1);
+         if available >= 8 {
+             let label = if available >= 24 {
+-                format!(" {} · F6 ", status.label)
++                let label = if status.command == "voice" && status.label.starts_with("Mic › ") {
++                    "Mic · listening"
++                } else {
++                    &status.label
++                };
++                format!(" {label} · F6 ")
+             } else {
+                 " Jobs F6 ".into()
+             };
+diff --git a/crates/roomkit-tui/src/render/composer.rs b/crates/roomkit-tui/src/render/composer.rs
+index aab8419..1f91681 100644
+--- a/crates/roomkit-tui/src/render/composer.rs
++++ b/crates/roomkit-tui/src/render/composer.rs
+@@ -57,7 +57,20 @@ pub(super) fn screen(view: &View<'_>, width: u16, height: u16, layout: Layout) -
+         let sidebar = matches!(layout, Layout::Conversation { sidebar: true });
+         footer::footer(session, cols, sidebar, view.elapsed)
+     };
+-    let attachments = chrome::attachments(view, cols);
++    let mut attachments = chrome::attachments(view, cols);
++    // The preview is a rendering surface only. Typing, recall, focus and the
++    // caret still belong to the actual keyboard draft.
++    if let Some(status) = session.background()
++        && status.command == "voice"
++        && let Some(words) = status.label.strip_prefix("Mic › ")
++    {
++        let words = sanitize(words);
++        attachments.push(vec![
++            span("  ", Tone::Input),
++            span(pad(&words, cols.saturating_sub(4)), Tone::Placeholder).italic(),
++            span("  ", Tone::Input),
++        ]);
++    }
+     // The rows placed whatever the draft and the notice take.
+     let placed = header.len() + footer.len() + 2 + selector_rows(view) + attachments.len();
+     let activity = activity_rows(view, (cols, rows), placed, welcome);

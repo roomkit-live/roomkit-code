@@ -113,6 +113,31 @@ are governed by your provider account; RoomKit Code does not include inference.
 The [user guide](USER_GUIDE.md) covers modes, configuration, images, shell commands,
 MCP, skills, hooks and both interfaces.
 
+### Try a voice conversation in the terminal
+
+On this prototype branch, plug in a headset, set `OPENAI_API_KEY` to a key with
+GPT-Live access, and run the following from the checkout. On Debian and Ubuntu,
+the native audio build also requires `libasound2-dev` and `pkg-config`.
+
+```sh
+make voice
+```
+
+Type `/voice` in the conversation to connect the default microphone and speaker.
+Microphone audio and recent conversation text go to GPT-Live. Each finished
+utterance appears once in the conversation. GPT-Live handles small talk and
+delegates project requests to the selected coding agent, using
+the conversation's usual tools and approvals. Provisional words appear in italics
+above the keyboard draft. You can keep typing while the agent works. A speaker
+mark identifies GPT-Live's spoken replies. Tool output stays on screen. The first
+trial runs one delegated coding request at a time. Use the keyboard to steer it
+while it runs.
+
+Use `/voice stop` to hang up. A running coding turn continues in the conversation.
+Switching conversations also closes the microphone. For another project, run
+`python3 scripts/try-voice.py /path/to/project`. The launcher builds the pinned
+terminal UI with this branch's composer patch in Cargo's target directory.
+
 ### Desktop window
 
 The installed release opens a window with `roomkit-code --gui`. On Linux the

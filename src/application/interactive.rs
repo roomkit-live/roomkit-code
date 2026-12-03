@@ -124,11 +124,16 @@ async fn show_view(
         shutdown.abort();
         return Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)));
     }
+    #[cfg(feature = "voice")]
+    let (client, voice) = crate::voice::connect(client, app.kit.clone(), QUEUE);
     let renderers = crate::tool_views::renderers(&settings.workspace);
     let mut terminal = tokio::task::spawn_blocking(move || {
         roomkit_tui::run_with_observer(client, renderers, settings.ui, observer)
     });
-    until_left(&mut terminal, adapter, signals).await
+    let returned = until_left(&mut terminal, adapter, signals).await;
+    #[cfg(feature = "voice")]
+    let _ = voice.await;
+    returned
 }
 
 /// What the view's thread returned.

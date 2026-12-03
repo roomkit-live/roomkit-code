@@ -142,3 +142,7 @@ gui-check: gui-debug
 	env -u WAYLAND_DISPLAY -u AT_SPI_BUS_ADDRESS GSETTINGS_BACKEND=memory xvfb-run -a -s '-noreset -screen 0 1280x900x24' dbus-run-session -- sh -ec '\
 	  gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled "<true>"; \
 	  exec /usr/bin/python3 scripts/check-desktop.py'
+
+.PHONY: voice
+voice:
+	python3 scripts/try-voice.py
