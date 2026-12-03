@@ -127,10 +127,14 @@ Type `/voice` in the conversation to connect the default microphone and speaker.
 Microphone audio and recent conversation text go to GPT-Live. Each finished
 utterance appears once in the conversation. GPT-Live handles small talk and
 delegates project requests to the selected coding agent, using
-the conversation's usual tools and approvals. Provisional words appear in italics
-above the keyboard draft. You can keep typing while the agent works. A speaker
-mark identifies GPT-Live's spoken replies. Tool output stays on screen. The first
-trial runs one delegated coding request at a time. Use the keyboard to steer it
+the conversation's usual tools and approvals. Your provisional words appear in
+italics inside the composer, alongside any text you type. GPT-Live's response
+appears as it streams and keeps its place when the coding agent answers. The
+terminal uses its accent color for voice. Five bars show recent microphone or
+speaker levels beside `Mic` or `GPT-Live · audio`. Played replies keep a fixed
+waveform in history. Turning off UI animations keeps the bars still.
+Tool output stays on screen. The first trial runs one delegated coding request
+at a time. Use the keyboard to steer it
 while it runs.
 
 Use `/voice stop` to hang up. A running coding turn continues in the conversation.

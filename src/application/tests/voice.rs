@@ -15,7 +15,7 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
     .await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session) = open(&app, &settings.workspace).await;
+    let (client, bridge, engine, provider, session, output) = open(&app, &settings.workspace).await;
     let user = |is_final| SimulateTranscriptionOptions {
         role: TranscriptionRole::User,
         is_final,
@@ -74,6 +74,13 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
         },
     );
     assert_delegation_result(&provider).await;
+    provider.simulate_response_start(&session).await.unwrap();
+    let pcm = 640_i16.to_le_bytes().repeat(240);
+    provider
+        .simulate_audio(&session, pcm.clone().into())
+        .await
+        .unwrap();
+    output.played(&pcm);
     provider
         .simulate_transcription(&session, "The note is ready.", Default::default())
         .await
@@ -133,6 +140,7 @@ type Attached = (
     tokio::task::JoinHandle<std::result::Result<(), roomkit_tui_engine::AdapterError>>,
     Arc<MockRealtimeProvider>,
     Arc<voice_engine::voice::VoiceSession>,
+    Arc<crate::voice::VoiceOutput>,
 );
 
 async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
@@ -147,8 +155,14 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
     let upstream = provider.clone();
     let headset = transport.clone();
     let open: crate::voice::OpenCall = Box::new(move |room, history| {
-        let call = crate::voice::VoiceCall::open(room, history, upstream.clone(), headset.clone())?;
-        opened.send(call.channel.clone()).unwrap();
+        let mut output = None;
+        let call =
+            crate::voice::VoiceCall::open(room, history, upstream.clone(), headset.clone(), |o| {
+                output = Some(o)
+            })?;
+        opened
+            .send((call.channel.clone(), output.unwrap()))
+            .unwrap();
         Ok(call)
     });
     let capacity = NonZeroUsize::new(256).unwrap();
@@ -158,7 +172,7 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
         crate::voice::connect_with(connection_to_engine, app.kit.clone(), capacity, open);
     assert!(matches!(event(&client).await, Event::Snapshot(_)));
     command(&client, 1, "main", control(""));
-    let channel = audio.recv().await.unwrap();
+    let (channel, output) = audio.recv().await.unwrap();
     wait_for_indicator(&client, "listening").await;
     let room = voice_engine::model::RoomId::new("main").unwrap();
     let session = channel.get_room_sessions(&room).pop().unwrap();
@@ -175,7 +189,7 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
     );
 
     provider.simulate_response_start(&session).await.unwrap();
-    wait_for_indicator(&client, "speaking").await;
+
     let speaker = 640_i16.to_le_bytes().repeat(240);
     provider
         .simulate_audio(&session, speaker.clone().into())
@@ -191,7 +205,9 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
             .iter()
             .any(|(_, data)| data.as_ref() == speaker)
     );
-    (client, bridge, engine, provider, session)
+    output.played(&speaker);
+    wait_for_indicator(&client, "Voice ").await;
+    (client, bridge, engine, provider, session, output)
 }
 
 async fn assert_transcript(app: &Application, words: &str) {
@@ -207,7 +223,7 @@ async fn assert_transcript(app: &Application, words: &str) {
             }
         })
         .collect::<Vec<_>>();
-    for message in [words, "Keep it short.", "🔊 The note is ready."] {
+    for message in [words, "Keep it short.", "The note is ready."] {
         assert_eq!(rows.iter().filter(|&&s| s == message).count(), 1);
     }
 }
@@ -234,7 +250,8 @@ async fn hanging_up_leaves_the_pending_approval_and_keyboard_attached() {
     .await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    let (client, bridge, engine, provider, session) = open(&app, &settings.workspace).await;
+    let (client, bridge, engine, provider, session, _output) =
+        open(&app, &settings.workspace).await;
     for is_final in [false, true] {
         provider
             .simulate_transcription(
@@ -273,6 +290,256 @@ async fn hanging_up_leaves_the_pending_approval_and_keyboard_attached() {
         std::fs::read_to_string(project.path().join("note.txt")).unwrap(),
         "approved after hangup"
     );
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
+/// A caption begins before the coding run, but its final arrives after the written answer.
+#[tokio::test]
+async fn a_streaming_voice_acknowledgement_keeps_its_place_on_resume() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, output) = open(&app, &settings.workspace).await;
+    let words = "Review this module.";
+    let user = |is_final| SimulateTranscriptionOptions {
+        role: TranscriptionRole::User,
+        is_final,
+    };
+    let assistant = |is_final| SimulateTranscriptionOptions {
+        role: TranscriptionRole::Assistant,
+        is_final,
+    };
+
+    provider
+        .simulate_transcription(&session, words, user(false))
+        .await
+        .unwrap();
+    provider.simulate_response_start(&session).await.unwrap();
+    provider
+        .simulate_transcription(&session, "Je ", assistant(false))
+        .await
+        .unwrap();
+    let first = voice_line(&client, "Je ").await;
+    // Neither the previous response's playback nor a block of silence is evidence for this one.
+    output.played(&[0; 480]);
+    provider
+        .simulate_transcription(&session, "regarde", assistant(false))
+        .await
+        .unwrap();
+    let second = voice_line(&client, "Je regarde").await;
+    assert_eq!(first.id, second.id);
+
+    provider
+        .simulate_transcription(&session, words, user(true))
+        .await
+        .unwrap();
+    provider
+        .simulate_delegation(&session, "inspection", Default::default())
+        .await
+        .unwrap();
+    let written = loop {
+        if let Event::MessageFinalized { message, .. } = event(&client).await
+            && message.actor.as_str() == "code"
+            && !message.text.is_empty()
+        {
+            break message;
+        }
+    };
+    provider
+        .simulate_transcription(&session, "Je regarde.", assistant(true))
+        .await
+        .unwrap();
+    let ack = voice_line(&client, "Je regarde.").await;
+    assert_eq!(ack.id, first.id);
+    assert!(ack.position.unwrap().key() < written.position.unwrap().key());
+    hang_up(&client, &session).await;
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+
+    // Reattach through the same bridge a fresh terminal uses on resume.
+    let capacity = NonZeroUsize::new(256).unwrap();
+    let (connection, host) = connection(capacity);
+    let engine = tokio::spawn(app.session().run(host));
+    let (client, bridge) = crate::voice::connect(connection, app.kit.clone(), capacity);
+    let Event::Snapshot(snapshot) = event(&client).await else {
+        panic!("expected snapshot")
+    };
+    let lines: Vec<_> = snapshot
+        .items
+        .iter()
+        .filter_map(|i| {
+            if let Item::Message(m) = i {
+                Some(m)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let at = |id: &str| lines.iter().position(|m| m.id.as_str() == id).unwrap();
+    assert_eq!(lines.iter().filter(|m| m.id == ack.id).count(), 1);
+    let human = lines.iter().position(|m| m.text == words).unwrap();
+    assert!(human < at(ack.id.as_str()) && at(ack.id.as_str()) < at(written.id.as_str()));
+    assert_eq!(lines[at(ack.id.as_str())].text, "Je regarde.");
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
+async fn voice_line(client: &roomkit_tui::Client, words: &str) -> roomkit_tui::protocol::Message {
+    loop {
+        if let Event::Item {
+            item: Item::Message(m),
+            ..
+        } = event(client).await
+            && m.actor.as_str() == "voice:gpt-live"
+            && m.text == words
+        {
+            return m;
+        }
+    }
+}
+
+#[tokio::test]
+async fn legacy_speaker_prefixes_are_attributed_by_source_on_resume() {
+    use roomkit::model::{ChannelType, EventSource, RoomEvent, TextContent};
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let room = &app.view.room;
+    let agent = EventSource::new(app.view.agent.clone(), ChannelType::AI);
+    let mut voice = agent.clone();
+    voice.provider = Some("gpt-live".into());
+    // The original build placed the decorator in both the historic voice text
+    // and, when the coding model imitated it, in the model's ordinary answer.
+    let mut row = RoomEvent::new(
+        room.clone(),
+        voice,
+        TextContent::new("🔊 Je vais regarder."),
+    );
+    row.metadata.insert("gpt_live_speech".into(), true.into());
+    let spoken = app
+        .kit
+        .commit_event(room, row, Default::default())
+        .await
+        .unwrap();
+    let mut row = RoomEvent::new(room.clone(), agent, TextContent::new("🔊 Voici le code."));
+    row.metadata.insert(
+        "follows_index".into(),
+        spoken.index.saturating_sub(1).into(),
+    );
+    let written = app
+        .kit
+        .commit_event(room, row, Default::default())
+        .await
+        .unwrap();
+    let capacity = NonZeroUsize::new(256).unwrap();
+    let (client, host) = connection(capacity);
+    let engine = tokio::spawn(app.session().run(host));
+    let (client, bridge) = crate::voice::connect(client, app.kit.clone(), capacity);
+    let Event::Snapshot(snapshot) = event(&client).await else {
+        panic!("expected snapshot")
+    };
+    let rows: Vec<_> = snapshot
+        .items
+        .iter()
+        .filter_map(|i| {
+            if let Item::Message(m) = i {
+                Some(m)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let at = |id: &str| rows.iter().position(|m| m.id.as_str() == id).unwrap();
+    let (v, w) = (at(spoken.id.as_str()), at(written.id.as_str()));
+    assert!(v < w);
+    assert_eq!(rows[v].actor.as_str(), "voice:gpt-live");
+    assert_eq!(rows[v].text, "Je vais regarder.");
+    assert_eq!(rows[w].actor.as_str(), "code");
+    assert_eq!(rows[w].text, "Voici le code.");
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_late_user_transcription_precedes_its_already_streaming_answer() {
+    use roomkit_tui::{
+        Session,
+        protocol::{Actor, Snapshot},
+    };
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings.workspace).await;
+    let mut view = Session::default();
+    let mut bootstrap = Snapshot::new("main", "Test", Actor::new("code", "Code"));
+    bootstrap.local_actor = Some("person:local-user".into());
+    view.apply(Event::Snapshot(bootstrap));
+    let user = |is_final| SimulateTranscriptionOptions {
+        role: TranscriptionRole::User,
+        is_final,
+    };
+    let partial = SimulateTranscriptionOptions {
+        role: TranscriptionRole::Assistant,
+        is_final: false,
+    };
+    let question = "T’as répondu d’accord à quoi ?";
+    let answer = "À « laisse-moi y réfléchir ».";
+    provider
+        .simulate_transcription(&session, question, user(false))
+        .await
+        .unwrap();
+    provider.simulate_response_start(&session).await.unwrap();
+    provider
+        .simulate_transcription(&session, "À « laisse-moi", partial)
+        .await
+        .unwrap();
+    let initial = voice_line(&client, "À « laisse-moi").await;
+    view.apply(Event::Item {
+        conversation: "main".into(),
+        item: Item::Message(initial),
+    });
+    provider
+        .simulate_transcription(&session, question, user(true))
+        .await
+        .unwrap();
+    loop {
+        let next = event(&client).await;
+        let heard = matches!(&next,Event::Item{item:Item::Message(m),..} if m.text==question);
+        view.apply(next);
+        if heard {
+            break;
+        }
+    }
+    assert!(
+        matches!(view.snapshot().unwrap().items.as_slice(),[Item::Message(q),Item::Message(a)] if q.text==question && a.text=="À « laisse-moi")
+    );
+    provider
+        .simulate_transcription(&session, answer, Default::default())
+        .await
+        .unwrap();
+    let corrected = voice_line(&client, answer).await;
+    view.apply(Event::Item {
+        conversation: "main".into(),
+        item: Item::Message(corrected),
+    });
+    assert!(
+        matches!(view.snapshot().unwrap().items.as_slice(),[Item::Message(q),Item::Message(a)] if q.text==question && a.text==answer)
+    );
+    hang_up(&client, &session).await;
     drop(client);
     bridge.await.unwrap();
     engine.await.unwrap().unwrap();

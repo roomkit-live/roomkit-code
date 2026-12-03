@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use voice_engine::model::{ChannelId, ParticipantId, RoomId};
 use voice_engine::voice::{VoiceBackend, VoiceSessionState};
 
+use super::output::{Output, Response};
 use crate::Result;
 
 const PROMPT: &str = "You are the voice of RoomKit Code. Speak briefly in the user's language. \
@@ -23,13 +24,23 @@ Only report completed work from the agent's result. The user can keep typing in 
 
 pub(super) type Answer = watch::Sender<Option<String>>;
 
-pub(super) type Recorded = watch::Sender<Option<std::result::Result<(), String>>>;
+pub(super) type Recorded = watch::Sender<Option<std::result::Result<u64, String>>>;
 
 pub(super) enum Heard {
     Listening,
-    User { text: String, recorded: Recorded },
+    User {
+        text: String,
+        recorded: Recorded,
+    },
     Delegate(Answer),
-    Spoken(String),
+    Spoken {
+        response: Response,
+        text: String,
+        done: bool,
+        user: Option<Recorded>,
+    },
+    Played(Response),
+    ResponseEnded(uuid::Uuid),
     Ended(String),
 }
 
@@ -82,6 +93,7 @@ impl Dialogue {
         provider: &dyn RealtimeVoiceProvider,
         events_tx: mpsc::Sender<Heard>,
         preview_tx: watch::Sender<String>,
+        output: Arc<Output>,
     ) {
         // Pin the matching utterance on the provider's ordered callback queue.
         // The channel runs the reasoning backend asynchronously, possibly after
@@ -111,7 +123,15 @@ impl Dialogue {
             let event = match role {
                 TranscriptionRole::User => user.user_words(text, done, &preview_tx),
                 TranscriptionRole::Assistant => {
-                    (done && !text.trim().is_empty()).then_some(Heard::Spoken(text))
+                    let last = crate::sync::lock(&user.user);
+                    let anchor = (last.finalized || !last.words.is_empty())
+                        .then(|| last.job.recorded.clone());
+                    Some(Heard::Spoken {
+                        response: output.response(),
+                        text,
+                        done,
+                        user: anchor,
+                    })
                 }
             };
             let tx = transcript.clone();
@@ -173,7 +193,10 @@ pub(crate) struct Call {
     pub(crate) channel: RealtimeVoiceChannel,
     pub(super) events: mpsc::Receiver<Heard>,
     preview: watch::Receiver<String>,
-    speaking: watch::Receiver<bool>,
+    output: Arc<Output>,
+    next_frame: std::time::Instant,
+    talking: watch::Receiver<bool>,
+    speaking: watch::Receiver<Option<uuid::Uuid>>,
     pub(super) context: mpsc::Sender<String>,
     stop: CancellationToken,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -198,7 +221,16 @@ impl Call {
             mute_mic_during_playback: false,
             ..Default::default()
         })?;
-        Self::open(room, history, provider, Arc::new(headset))
+        let headset = Arc::new(headset);
+        Self::open(room, history, provider, headset.clone(), |output| {
+            let capture = output.clone();
+            let _mic = headset.on_audio_received(Arc::new(move |_, pcm| {
+                capture.microphone.add(super::meter::level(&pcm));
+                Box::pin(async { Ok(()) })
+            }));
+            let _speaker =
+                headset.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
+        })
     }
 
     pub(crate) fn open(
@@ -206,6 +238,7 @@ impl Call {
         history: Vec<serde_json::Value>,
         provider: Arc<dyn RealtimeVoiceProvider>,
         transport: Arc<dyn VoiceBackend>,
+        observe_output: impl FnOnce(Arc<Output>),
     ) -> Result<Self> {
         let room = RoomId::new(room)?;
         let person = ParticipantId::new(crate::names::PERSON)?;
@@ -216,17 +249,21 @@ impl Call {
             events: events_tx.clone(),
         });
         let (preview_tx, preview) = watch::channel(String::new());
-        let (ended, speaking) = watch::channel(false);
+        let (ended, talking) = watch::channel(false);
         let started = ended.clone();
-        provider.on_response_start(Arc::new(move |_| {
+        provider.on_speech_start(Arc::new(move |_| {
             started.send_replace(true);
             Box::pin(async { Ok(()) })
         }));
-        provider.on_response_end(Arc::new(move |_| {
+        provider.on_speech_end(Arc::new(move |_| {
             ended.send_replace(false);
             Box::pin(async { Ok(()) })
         }));
-        dialogue.subscribe(&*provider, events_tx.clone(), preview_tx);
+        let (state, speaking) = watch::channel(None);
+        let output = Output::new(events_tx.clone(), state);
+        output.subscribe(&*provider);
+        observe_output(output.clone());
+        dialogue.subscribe(&*provider, events_tx.clone(), preview_tx, output.clone());
         let stop = CancellationToken::new();
         let failed = stop.child_token();
         let failure = failed.clone();
@@ -295,7 +332,10 @@ impl Call {
             channel: observed_channel,
             events,
             preview,
+            output,
+            next_frame: std::time::Instant::now(),
             speaking,
+            talking,
             context,
             stop,
             task: Some(task),
@@ -303,25 +343,26 @@ impl Call {
     }
 
     pub(super) fn indicator(&mut self) -> Option<String> {
-        if !self.preview.has_changed().unwrap_or(false)
+        let now = std::time::Instant::now();
+        if now < self.next_frame
+            && !self.preview.has_changed().unwrap_or(false)
             && !self.speaking.has_changed().unwrap_or(false)
+            && !self.talking.has_changed().unwrap_or(false)
         {
             return None;
         }
+        self.next_frame = now + Duration::from_millis(super::meter::FRAME_MS);
         let speaking = *self.speaking.borrow_and_update();
+        let talking = *self.talking.borrow_and_update();
         let words = self.preview.borrow_and_update();
-        if !words.is_empty() {
-            let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(230))..];
-            return Some(format!("Mic › {recent}"));
+        if talking || !words.is_empty() {
+            let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(210))..];
+            return Some(format!("Mic {} › {recent}", self.output.microphone.bars()));
         }
-        Some(
-            if speaking {
-                "🔊 GPT-Live · speaking"
-            } else {
-                "Mic · listening"
-            }
-            .into(),
-        )
+        Some(match speaking {
+            Some(id) => format!("Voice {} › voice-reply-{id}", self.output.speaker.bars()),
+            None => "Mic · listening".into(),
+        })
     }
 
     pub async fn close(mut self) {

@@ -1,7 +1,12 @@
 //! The optional terminal voice endpoint shares the existing view's command queue.
 //! The keyboard and microphone therefore steer the same run and permission gate.
 mod audio;
+mod meter;
+mod output;
+#[cfg(test)]
+pub(crate) use output::Output as VoiceOutput;
 mod record;
+mod transcript;
 pub(crate) use record::record;
 mod turns;
 
@@ -13,13 +18,16 @@ use std::{
 };
 
 use audio::{Call, Heard};
-use roomkit::model::{ChannelId, ChannelType, EventSource, RoomEvent, RoomId, TextContent};
+use roomkit::{
+    ConversationStore,
+    model::{ChannelId, RoomId},
+};
 use roomkit_providers_sqlite::SqliteStore;
 use roomkit_tui::{
     Client, Host, connection,
     protocol::{
         ActorId, BackgroundStatus, Command, Event, Item, Message, MessageId, OperationId, Request,
-        RequestId, RowPosition,
+        RequestId,
     },
 };
 use tokio::sync::mpsc;
@@ -61,7 +69,8 @@ struct Bridge {
     local: Option<ActorId>,
     call: Option<Call>,
     turns: turns::Turns,
-    recording: BTreeMap<RequestId, audio::Recorded>,
+    recording: BTreeMap<RequestId, (OperationId, audio::Recorded)>,
+    transcript: transcript::Transcript,
     // UI requests count up from zero. Internal requests reserve the high end.
     next_voice: u64,
     original_status: Option<BackgroundStatus>,
@@ -82,6 +91,7 @@ impl Bridge {
             call: None,
             turns: Default::default(),
             recording: Default::default(),
+            transcript: Default::default(),
             next_voice: u64::MAX,
             original_status: None,
             voice_label: String::new(),
@@ -154,6 +164,9 @@ impl Bridge {
     }
     fn status(&mut self, label: &str) {
         let label = &label[..label.floor_char_boundary(label.len().min(250))];
+        if self.voice_label == label {
+            return;
+        }
         self.voice_label.clear();
         self.voice_label.push_str(label);
         self.emit(Event::BackgroundChanged {
@@ -162,11 +175,24 @@ impl Bridge {
         });
     }
     async fn hang_up(&mut self) {
-        if let Some(call) = self.call.take() {
+        if let Some(mut call) = self.call.take() {
+            while let Ok(event) = call.events.try_recv() {
+                if let Heard::Spoken {
+                    response,
+                    text,
+                    done,
+                    user,
+                } = event
+                {
+                    self.transcript.words(response, user, text, done);
+                }
+            }
+            self.finish_captions(true).await;
             call.close().await;
         }
         self.turns = Default::default();
         self.recording.clear();
+        self.voice_label.clear();
     }
     async fn request(&mut self, request: Request) {
         if let Command::Invoke { name, arguments } = &request.command
@@ -213,12 +239,17 @@ impl Bridge {
 
         let role = if self.local.as_ref() == Some(&message.actor) {
             "user"
-        } else if message.actor == self.agent {
+        } else if message.actor == self.agent || message.actor.as_str() == "voice:gpt-live" {
             "assistant"
         } else {
             return false;
         };
-        let text: String = message.text.chars().take(1500).collect();
+        let body = if role == "assistant" {
+            message.text.strip_prefix("🔊 ").unwrap_or(&message.text)
+        } else {
+            &message.text
+        };
+        let text: String = body.chars().take(1500).collect();
         if self.history.len() == 16 {
             self.history.pop_front();
         }
@@ -233,25 +264,13 @@ impl Bridge {
         if self.call.is_some() {
             self.turns.observe(&self.room, &self.agent, &event);
         }
+        self.transcript.observe(&event, &self.room);
         match &mut event {
             Event::Snapshot(s) => {
-                // Reattach only on an explicit /voice in the newly selected room.
-                if self.room != s.conversation.as_str() || self.agent != s.selected_agent {
-                    self.hang_up().await;
-                    self.original_status = None;
-                }
-                self.room = s.conversation.to_string();
-                self.agent = s.selected_agent.clone();
-                self.local = s.local_actor.clone();
-                self.history.clear();
-                for item in &s.items {
-                    if let Item::Message(m) = item {
-                        self.remember(m);
-                    }
-                }
+                self.snapshot(s).await;
             }
             Event::Reply { request, error } if request.get() > self.next_voice => {
-                self.reply(*request, error.as_ref());
+                self.reply(*request, error.as_ref()).await;
                 return;
             }
             Event::BackgroundChanged {
@@ -271,14 +290,15 @@ impl Bridge {
             | Event::Item {
                 conversation,
                 item: Item::Message(message),
-            } if conversation.as_str() == self.room && self.remember(message) => {
-                self.share_text(message).await;
+            } if conversation.as_str() == self.room => {
+                self.project_message(message).await;
             }
             _ => {}
         }
         let restore_microphone = self.call.is_some() && matches!(&event, Event::Snapshot(_));
         self.emit(event);
         if restore_microphone {
+            self.show_open_captions();
             self.emit(Event::BackgroundChanged {
                 conversation: self.room.clone().into(),
                 status: Some(BackgroundStatus::new(
@@ -290,16 +310,73 @@ impl Bridge {
         }
     }
 
-    fn reply(&mut self, request: RequestId, error: Option<&roomkit_tui::protocol::Rejection>) {
-        if let Some(recorded) = self.recording.remove(&request) {
+    async fn snapshot(&mut self, s: &mut roomkit_tui::protocol::Snapshot) {
+        // Reattach only on an explicit /voice in the newly selected room.
+        if self.room != s.conversation.as_str() || self.agent != s.selected_agent {
+            self.hang_up().await;
+            self.original_status = None;
+            self.transcript = Default::default();
+        }
+        self.room = s.conversation.to_string();
+        self.agent = s.selected_agent.clone();
+        self.local = s.local_actor.clone();
+        self.transcript.restore(&self.kit, s).await;
+        self.history.clear();
+        for item in &s.items {
+            if let Item::Message(m) = item {
+                self.remember(m);
+            }
+        }
+    }
+
+    async fn reply(
+        &mut self,
+        request: RequestId,
+        error: Option<&roomkit_tui::protocol::Rejection>,
+    ) {
+        if let Some((op, recorded)) = self.recording.remove(&request) {
             recorded.send_replace(Some(match error {
                 Some(e) => Err(e.message.clone()),
-                None => Ok(()),
+                None => self.recorded_index(&op).await.map_err(|e| e.to_string()),
             }));
+            // The user's durable index is now known. Move any overlapping live
+            // caption behind this question, even during a pause between tokens.
+            self.show_open_captions();
         }
+        self.finish_captions(false).await;
         if let Some(error) = error {
             self.turns.rejected(request, error.message.clone());
             self.notice(format!("Voice message declined: {}", error.message));
+        }
+    }
+
+    async fn recorded_index(&self, op: &OperationId) -> crate::Result<u64> {
+        let channel = ChannelId::new(crate::names::TERMINAL)?;
+        let key = serde_json::json!([
+            self.room,
+            channel.as_str(),
+            crate::names::PERSON,
+            op.as_str()
+        ])
+        .to_string();
+        Ok(self
+            .kit
+            .store()
+            .get_event_by_idempotency_key(&RoomId::new(&self.room)?, &key, Some(&channel))
+            .await?
+            .ok_or("Voice transcript has no stored position")?
+            .index)
+    }
+
+    async fn project_message(&mut self, message: &mut Message) {
+        if self.local.as_ref() == Some(&message.actor) {
+            transcript::style_input(&self.kit, &self.room, message).await;
+        }
+        if message.actor == self.agent {
+            transcript::remove_legacy_badge(message);
+        }
+        if self.remember(message) {
+            self.share_text(message).await;
         }
     }
 
@@ -313,6 +390,7 @@ impl Bridge {
             }
             "Coding agent"
         } else if self.local.as_ref() == Some(&message.actor)
+            && !message.id.as_str().starts_with("voice-input-")
             && turns::operation(&self.kit, &self.room, &message.id)
                 .await
                 .is_some_and(|op| !op.starts_with("voice-heard-"))
@@ -327,29 +405,35 @@ impl Bridge {
 
     async fn listen(&mut self) {
         let Some(call) = &mut self.call else { return };
-        let label = call.indicator();
-        let event = match call.events.try_recv() {
-            Ok(event) => Some(event),
-            Err(mpsc::error::TryRecvError::Disconnected) => {
-                Some(Heard::Ended("Voice disconnected".into()))
-            }
-            Err(mpsc::error::TryRecvError::Empty) => None,
-        };
-        if let Some(label) = label {
+        if let Some(label) = call.indicator() {
             self.status(&label);
         }
+        for _ in 0..32 {
+            let Some(call) = &mut self.call else { break };
+            let event = match call.events.try_recv() {
+                Ok(event) => event,
+                Err(mpsc::error::TryRecvError::Empty) => break,
+                Err(mpsc::error::TryRecvError::Disconnected) => {
+                    Heard::Ended("Voice disconnected".into())
+                }
+            };
+            self.heard(event).await;
+        }
+    }
+
+    async fn heard(&mut self, event: Heard) {
         match event {
-            None => {}
-            Some(Heard::Listening) => self.status("Mic · listening"),
-            Some(Heard::Ended(why)) => {
+            Heard::Listening => self.status("Mic · listening"),
+            Heard::Ended(why) => {
                 let _ = self.control("stop").await;
                 self.notice(why);
             }
-            Some(Heard::User { text, recorded }) => {
+            Heard::User { text, recorded } => {
+                self.transcript.link_user(&recorded);
                 let id = RequestId::new(self.next_voice);
                 self.next_voice -= 1;
                 let operation = OperationId::new(format!("voice-heard-{}", uuid::Uuid::new_v4()));
-                self.recording.insert(id, recorded);
+                self.recording.insert(id, (operation.clone(), recorded));
                 self.commands.push_back(Request::new(
                     id,
                     operation,
@@ -360,7 +444,7 @@ impl Bridge {
                     },
                 ));
             }
-            Some(Heard::Delegate(answer)) => {
+            Heard::Delegate(answer) => {
                 let id = RequestId::new(self.next_voice);
                 self.next_voice -= 1;
                 let operation = OperationId::new(format!("voice-work-{}", uuid::Uuid::new_v4()));
@@ -374,34 +458,56 @@ impl Bridge {
                     },
                 ));
             }
-            Some(Heard::Spoken(text)) => {
-                if self.spoken(text).await.is_err() {
-                    self.notice("Could not save the spoken response");
+            Heard::Spoken {
+                response,
+                text,
+                done,
+                user,
+            } => {
+                if let Some(line) = self.transcript.words(response, user, text, done) {
+                    self.show_caption(line);
+                }
+            }
+            Heard::ResponseEnded(id) => self.transcript.end(id),
+            Heard::Played(response) => {
+                match self
+                    .transcript
+                    .played(&self.kit, &self.room, &response)
+                    .await
+                {
+                    Ok(Some(line)) => self.show_caption(line),
+                    Err(_) => self.notice("Could not save voice playback status"),
+                    Ok(None) => {}
                 }
             }
         }
+        self.finish_captions(false).await;
     }
-    async fn spoken(&mut self, text: String) -> crate::Result<()> {
-        let text = format!("🔊 {text}");
-        let room = RoomId::new(&self.room)?;
-        let mut source = EventSource::new(ChannelId::new(self.agent.as_str())?, ChannelType::AI);
-        source.provider = Some("gpt-live".into());
-        let mut row = RoomEvent::new(room.clone(), source, TextContent::new(text.clone()));
-        row.metadata
-            .insert("gpt_live_speech".into(), serde_json::Value::Bool(true));
-        // Store the words as an assistant contribution, including for the next
-        // keyboard turn. Broadcasting here would make the agent answer itself.
-        let stored = self
-            .kit
-            .commit_event(&room, row, Default::default())
-            .await?;
-        let mut message = Message::new(stored.id.to_string(), self.agent.clone(), text);
-        message.position = Some(RowPosition::stored(stored.index, None));
-        self.remember(&message);
+    fn show_open_captions(&mut self) {
+        let open: Vec<_> = self.transcript.open().collect();
+        for line in open {
+            self.show_caption(line);
+        }
+    }
+    fn show_caption(&mut self, message: Message) {
         self.emit(Event::Item {
             conversation: self.room.clone().into(),
             item: Item::Message(message),
         });
-        Ok(())
+    }
+    async fn finish_captions(&mut self, closing: bool) {
+        match self
+            .transcript
+            .finish(&self.kit, &self.room, &self.agent, closing)
+            .await
+        {
+            Ok(lines) => {
+                for line in lines {
+                    self.remember(&line);
+                    self.show_caption(line);
+                }
+            }
+            Err(_) => self.notice("Could not save the voice transcript"),
+        }
     }
 }
