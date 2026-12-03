@@ -15,16 +15,16 @@ path = "src/main.rs"
 
 [dependencies]
 roomkit-code = { path = "..", version = "0.6.0" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "391aa5d7f8a3bce5783ef6c154f5156930a36c74" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "1ac53df0261ea69dce119ee24c645ffaa3aa37bf" }
 
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }

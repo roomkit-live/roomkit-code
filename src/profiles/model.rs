@@ -4,36 +4,83 @@ use std::collections::BTreeMap;
 /// Current `agents.json` version; older supported files migrate through `Project::migrate`.
 pub(crate) const PROJECT_SCHEMA: u32 = 6;
 
-pub(crate) const TOOLS: &[&str] = &[
-    "code_outline",
-    "list",
-    "glob",
-    "grep",
-    "read",
-    "diff",
-    "write",
-    "edit",
-    "patch",
-    "shell",
-    "web_fetch",
-    "web_search",
-    "process_start",
-    "process_status",
-    "process_read",
-    "process_write",
-    "process_stop",
-    "output_read",
-    "output_forget",
-    "plan_create",
-    "plan_read",
-    "plan_list",
-    "plan_update",
-    "plan_delete",
-    "memory",
-    "docs_list",
-    "docs_search",
-    "docs_read",
+type ToolGroup = (&'static str, &'static [(&'static str, &'static str)]);
+
+const TOOL_GROUPS: &[ToolGroup] = &[
+    (
+        "Project exploration",
+        &[
+            ("code_outline", "Outline code"),
+            ("list", "List files"),
+            ("glob", "Find files"),
+            ("grep", "Search file contents"),
+            ("read", "Read files"),
+            ("diff", "View changes"),
+        ],
+    ),
+    (
+        "File changes",
+        &[
+            ("write", "Write files"),
+            ("edit", "Edit files"),
+            ("patch", "Apply patches"),
+        ],
+    ),
+    ("Terminal", &[("shell", "Run shell commands")]),
+    (
+        "Web",
+        &[
+            ("web_fetch", "Fetch a page"),
+            ("web_search", "Search the web"),
+        ],
+    ),
+    (
+        "Processes and output",
+        &[
+            ("process_start", "Start a process"),
+            ("process_status", "Check process status"),
+            ("process_read", "Read process output"),
+            ("process_write", "Send process input"),
+            ("process_stop", "Stop a process"),
+            ("output_read", "Read saved output"),
+            ("output_forget", "Forget saved output"),
+        ],
+    ),
+    (
+        "Planning and memory",
+        &[
+            ("plan_create", "Create a plan"),
+            ("plan_read", "Read a plan"),
+            ("plan_list", "List plans"),
+            ("plan_update", "Update a plan"),
+            ("plan_delete", "Delete a plan"),
+            ("memory", "Use project memory"),
+        ],
+    ),
+    (
+        "Documentation",
+        &[
+            ("docs_list", "List guides"),
+            ("docs_search", "Search guides"),
+            ("docs_read", "Read guides"),
+        ],
+    ),
 ];
+
+pub(crate) static TOOLS: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
+    TOOL_GROUPS
+        .iter()
+        .flat_map(|(_, tools)| tools.iter().map(|&(id, _)| id))
+        .collect()
+});
+
+/// Section, stable tool ID, and display name for each tool offered in the agent editor.
+pub fn agent_profile_tools() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    TOOL_GROUPS
+        .iter()
+        .flat_map(|&(section, tools)| tools.iter().map(move |&(id, label)| (section, id, label)))
+        .chain([("Pool workers", crate::names::CARGO_TEST, "Run Cargo tests")])
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

@@ -452,7 +452,7 @@ async fn an_unattended_launch_leaves_out_plans_and_the_guide() {
                 "{name}, unattended: {unattended}"
             );
         }
-        for name in crate::profiles::model::TOOLS {
+        for name in crate::profiles::model::TOOLS.iter() {
             if !dropped.contains(name) {
                 assert!(tools.contains(name), "{name}, unattended: {unattended}");
             }

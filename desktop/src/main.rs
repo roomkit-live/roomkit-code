@@ -7,6 +7,7 @@ fn main() -> std::process::ExitCode {
         roomkit_gui::set_app_id("live.roomkit.Code");
         roomkit_gui::Workspace::new(history, remove)
             .with_choice_roles(profile_choice)
+            .with_agent_tools(roomkit_code::agent_profile_tools())
             .with_italic_messages(roomkit_code::is_session_correspondence)
             .run("RoomKit Code", client, observer, tools)
     })

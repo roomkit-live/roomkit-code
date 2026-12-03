@@ -860,7 +860,14 @@ enabled skills stay each project's choice, because servers are configured per
 project. Deleting a global agent removes it from every project; a project that
 was using it opens a new conversation with another agent it can use. A new
 global agent never inherits the choices a project kept for an earlier one with
-the same ID. The tools field accepts comma-separated names; an empty field
+the same ID.
+
+In the desktop **Agents** page, open a profile and choose **Edit agent**.
+**General** contains the identity, scope and instructions. **Model** contains the
+connection, model capabilities and token limits. In **Tools**, search by name,
+tool ID or group and check the tools the agent can use. The selection persists
+when you change the search or switch tabs. **Save** applies all three tabs.
+In the terminal, enter comma-separated tool IDs in **Tools**. An empty selection
 creates an agent without tools. Saving an agent also selects it. Selection and configuration
 wait for the current execution to finish. The selected agent's
 name/model appear in the footer, and only that agent receives the next message.
@@ -1264,7 +1271,7 @@ New agents initially select all 27 native tools:
 | Read this guide | `docs_search`, `docs_read`, `docs_list` |
 
 These reuse the native `roomkit-tools` implementations and their RoomKit adapters.
-`/agents` can restrict each participant's comma-separated selection.
+Use **/agents** to choose which tools each participant can use.
 
 In the terminal, an agent is told when a job it started in the background
 ends (a process, or `server &` in `shell`), in a turn of its own or the one it

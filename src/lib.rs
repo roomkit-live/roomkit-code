@@ -32,6 +32,7 @@ mod plans;
 mod processes;
 mod profiles;
 mod project_memory;
+pub use profiles::model::agent_profile_tools;
 mod providers;
 mod remote;
 mod services;
