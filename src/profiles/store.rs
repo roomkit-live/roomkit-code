@@ -25,6 +25,16 @@ pub(super) struct Revisions {
     global: Option<Vec<u8>>,
 }
 
+impl Revisions {
+    pub(super) fn agents_changed(&self, store: &ProfileStore) -> bool {
+        self.project != store.project.revision() || self.global != store.global.revision()
+    }
+
+    pub(super) fn providers_changed(&self, store: &ProfileStore) -> bool {
+        self.providers != store.providers.revision()
+    }
+}
+
 impl ProfileStore {
     /// Serialize mutations spanning files across independent application instances.
     pub(super) fn edit_lease(&self) -> Result<FileLease, String> {

@@ -10,6 +10,7 @@ pub(super) struct Pending {
     room: String,
     form: FormSpec,
     target: Target,
+    revisions: store::Revisions,
 }
 impl Pending {
     fn submitted(
@@ -27,6 +28,21 @@ impl Pending {
             return Err("The form fields changed; cancel and reopen it".into());
         }
         Ok(self.target.clone())
+    }
+
+    // A background refresh can advance the in-memory documents while the
+    // editor is open. A full-profile edit still belongs to the old revision.
+    fn changed(&self, store: &ProfileStore) -> bool {
+        match &self.target {
+            Target::Agent(_) => self.revisions.agents_changed(store),
+            Target::Provider(_) | Target::Subscription { .. } => {
+                self.revisions.providers_changed(store)
+            }
+            Target::ReasoningBudget { .. }
+            | Target::LocalContext { .. }
+            | Target::GoogleProject { .. }
+            | Target::Hub(..) => false,
+        }
     }
 }
 #[derive(Clone)]
@@ -304,6 +320,9 @@ impl Profiles {
             return Err("This form is no longer open".into());
         };
         let target = pending.submitted(next.room.as_str(), name, form, values)?;
+        if pending.changed(&state.store) {
+            return Err("Profiles changed in another instance; reopen the form".into());
+        }
         let mut created = None;
         match &target {
             Target::Hub(dest, after) => {

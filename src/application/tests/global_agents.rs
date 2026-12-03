@@ -609,6 +609,10 @@ async fn a_stale_form_never_clears_a_live_agents_choices() {
 
     // The first form, opened before `x` existed, submits `x`: refused, and
     // the second project keeps its choices for the live agent.
+    a.profiles
+        .skills(&a.kit, a.view.clone(), "close")
+        .await
+        .unwrap();
     let mut values = form
         .fields
         .iter()

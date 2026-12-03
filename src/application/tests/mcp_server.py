@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 mode, pid_path, trace_path = sys.argv[1:]
 Path(pid_path).write_text(str(os.getpid()))
@@ -16,6 +17,9 @@ for line in sys.stdin:
     if "id" not in request:
         continue
     if method == "initialize":
+        if mode == "gated":
+            while not Path(pid_path).with_suffix(".ready").exists():
+                time.sleep(0.01)
         if mode == "hang":
             continue
         if mode == "fail":

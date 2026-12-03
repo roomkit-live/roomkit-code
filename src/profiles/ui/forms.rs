@@ -103,6 +103,7 @@ pub(super) fn open_form(
         room: current.room.to_string(),
         form: form.clone(),
         target,
+        revisions: state.store.revisions(true),
     }));
     CommandResult::Events(vec![Event::Form {
         conversation: current.room.as_str().into(),

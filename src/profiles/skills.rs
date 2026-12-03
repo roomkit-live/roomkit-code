@@ -490,6 +490,9 @@ impl Profiles {
         arguments: &str,
     ) -> Result<CommandResult, String> {
         let action = Action::parse(arguments)?;
+        if action == Action::Close {
+            return Ok(CommandResult::Events(Vec::new()));
+        }
         let mut state = self.state.lock().await;
         // Only what writes the profile files or replaces the skills read
         // holds the cross-process edit lease.
@@ -498,9 +501,7 @@ impl Profiles {
             .then(|| state.store.edit_lease())
             .transpose()?;
         // A skill edit invalidates the forms already issued.
-        if !matches!(action, Action::Close) {
-            state.pending = None;
-        }
+        state.pending = None;
         state.reload_agents()?;
         state.reload_providers()?;
         let mut agent = state

@@ -115,6 +115,54 @@ async fn replacing_an_mcp_form_and_a_profile_confirmation_rejects_their_stale_re
     app.close().await.unwrap();
 }
 
+#[tokio::test]
+async fn an_agent_form_keeps_its_opening_revision_through_an_mcp_refresh() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let setup = stdio_form(&app, root.path(), "gated", "gated", "15", false).await;
+    let (client, session) = attach(&app, root.path()).await;
+    command(&client, 95, app.view.room.as_str(), setup);
+    while !matches!(event(&client).await, Event::RunStarted { .. }) {}
+
+    let edit = Command::Invoke {
+        name: "agents".into(),
+        arguments: "edit:code".into(),
+    };
+    let CommandResult::Events(events) = profile_command(&app, edit).await.unwrap() else {
+        panic!("Expected agent editor");
+    };
+    let Event::Form { form, .. } = &events[0] else {
+        panic!("Expected agent form")
+    };
+    let submit = Command::SubmitForm {
+        name: form.command.clone(),
+        form: form.id.clone(),
+        values: Box::new(
+            form.fields
+                .iter()
+                .map(|f| (f.name.clone(), f.value.clone()))
+                .collect(),
+        ),
+    };
+    let file = app._storage.database.with_file_name("agents.json");
+    let mut updated: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    updated["agents"]["code"]["label"] = "Edited elsewhere".into();
+    std::fs::write(&file, serde_json::to_vec(&updated).unwrap()).unwrap();
+    std::fs::write(root.path().join("gated.ready"), b"").unwrap();
+    assert_eq!(finish(&client, 95).await.0, RunOutcome::Completed);
+
+    let error = profile_command(&app, submit).await.unwrap_err();
+    assert!(error.to_string().contains("Profiles changed"), "{error}");
+    let saved: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(saved["agents"]["code"]["label"], "Edited elsewhere");
+    drop(client);
+    session.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
 async fn configure(
     app: &Application,
     root: &std::path::Path,
