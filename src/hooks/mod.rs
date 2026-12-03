@@ -226,7 +226,7 @@ impl Hooks {
     }
 
     async fn open_session(&self, session: &Session, agent: &str) {
-        if session.task {
+        if session.task || !self.state().catalogue.problems.is_empty() {
             return;
         }
         session
@@ -367,7 +367,9 @@ impl Hooks {
                 .record("hooks_close_timeout", json!({ "turns": left }), None);
         }
         let sessions: Vec<_> = self.state().sessions.values().cloned().collect();
-        for session in sessions.into_iter().filter(|session| !session.task) {
+        for session in sessions.into_iter().filter(|session| {
+            session.ready.get().is_some() && self.state().catalogue.problems.is_empty()
+        }) {
             let agent = crate::sync::lock(&session.agent).clone();
             let mut context = self.context(&session, &agent, None);
             context.payload["reason"] = json!("shutdown");

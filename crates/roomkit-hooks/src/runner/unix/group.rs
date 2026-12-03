@@ -58,7 +58,11 @@ impl Group {
         }
         // Preserve the existing single-signal behavior on other Unix systems.
         #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        super::exit_status(self.child.wait().await)
+        {
+            let result = self.child.wait().await;
+            self.pid = None;
+            super::exit_status(result)
+        }
     }
 
     pub(super) fn stop(&mut self) -> Result<(), RunStatus> {
@@ -109,6 +113,8 @@ impl Group {
 
     pub(super) async fn reap(&mut self, deadline: Instant) -> Result<(), RunStatus> {
         // No signal may use this PGID after wait releases the leader's PID.
+        #[cfg(target_os = "macos")]
+        self.stop()?;
         let pid = self.pid.take();
         tokio::time::timeout_at(deadline, self.child.wait())
             .await

@@ -224,7 +224,10 @@ impl Installation {
                 sha256: checksum.into(),
             })?)?;
             meta.sync_all()?;
+            fs::set_permissions(staging.path(), fs::Permissions::from_mode(0o755))?;
+            fs::File::open(staging.path())?.sync_all()?;
             fs::rename(staging.path(), &dir)?;
+            let _ = staging.keep();
             fs::File::open(self.root().join("versions"))?.sync_all()?;
         }
         self.version_at(&dir)?;

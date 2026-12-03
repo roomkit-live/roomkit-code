@@ -20,6 +20,10 @@ fn action(value: String, label: impl Into<String>, description: impl Into<String
 
 impl Hooks {
     pub fn panel(&self, view: &SessionConfig, args: &str) -> Result<CommandResult, String> {
+        crate::sync::blocking(|| self.render_panel(view, args))
+    }
+
+    fn render_panel(&self, view: &SessionConfig, args: &str) -> Result<CommandResult, String> {
         let mut state = self.state();
         let mut selected = None;
         let mut offset = 0;

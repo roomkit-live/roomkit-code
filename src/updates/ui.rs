@@ -94,8 +94,7 @@ impl Updates {
                 )),
             }]));
         };
-        installation
-            .ensure_current(&self.exe)
+        crate::sync::blocking(|| installation.ensure_current(&self.exe))
             .map_err(|e| e.to_string())?;
         let guard =
             self.busy.clone().try_lock_owned().map_err(
@@ -142,19 +141,19 @@ impl Updates {
                     Some(Action::Install(release)) => {
                         let (file, checksum) = GitHub::new().await?.download(&release).await?;
                         // The short atomic commit is synchronous and cannot be interrupted halfway by task cancellation.
-                        installation.activate(file.path(), release.number(), &checksum, Some(&this.exe))?;
+                        crate::sync::blocking(|| installation.activate(file.path(), release.number(), &checksum, Some(&this.exe)))?;
                         opening.body = format!("{} is installed.\n\nYour conversation continues with v{CURRENT}. Exit and launch RoomKit Code again to use the new version.\n\nThe previous binary is retained; /update rollback restores it after restarting. Application data is unchanged.", release.tag_name);
                         this.state().notice = Some(format!("{} installed · restart to use", release.tag_name));
                         Ok(None)
                     }
                     Some(Action::Rollback(previous)) => {
-                        installation.rollback(&this.exe, &previous)?;
+                        crate::sync::blocking(|| installation.rollback(&this.exe, &previous))?;
                         opening.body = format!("v{previous} restored. Exit and launch RoomKit Code again to use it.\n\nApplication data is unchanged. Rollback restores the binary; it does not downgrade a future incompatible database format.");
                         this.state().notice = Some(format!("v{previous} restored · restart to use"));
                         Ok(None)
                     }
                     None if rollback => {
-                        let previous = installation.previous()?;
+                        let previous = crate::sync::blocking(|| installation.previous())?;
                         opening.body = format!("Current: v{CURRENT}\nPrevious: v{previous}\n\nRestore the previous binary? Your current conversation will continue; restart afterward.\n\nApplication data is preserved. Binary rollback cannot undo incompatible data migrations introduced by future releases.");
                         Ok(Some(Action::Rollback(previous)))
                     }

@@ -128,12 +128,7 @@ impl Updates {
     }
     fn read_cache(&self) -> Cache {
         self.cache()
-            .and_then(|p| {
-                std::fs::metadata(&p)
-                    .ok()
-                    .filter(|m| m.len() <= 1024 * 1024)
-                    .and_then(|_| std::fs::read(p).ok())
-            })
+            .and_then(|p| crate::storage::read_regular(&p, 1024 * 1024).ok())
             .and_then(|b| serde_json::from_slice::<Cache>(&b).ok())
             .unwrap_or_default()
     }
@@ -162,7 +157,10 @@ impl Updates {
             self.state().release = Some(release);
         }
         self.changes.send_replace(());
-        if cache.checked_at <= now() && now() - cache.checked_at < INTERVAL {
+        if now()
+            .checked_sub(cache.checked_at)
+            .is_some_and(|age| age < INTERVAL)
+        {
             return;
         }
         let this = self.clone();
