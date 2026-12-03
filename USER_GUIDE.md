@@ -202,13 +202,17 @@ uses reverse video to keep the area visible.
 
 ## Desktop interface
 
-The desktop build opens a window with `--gui`. Click the microphone beside the
-message field or press **Ctrl+G** to start a voice conversation. The arrow next
-to the microphone opens voice settings. Enter sends a message and
-Shift+Enter inserts a line break. Paste an image into the composer to attach
-it. Open **Commands** to select a slash command and edit its arguments. Click
-a tool call to expand it, **Details** for the project sidebar, or **Interrupt**
-to stop the current run. Permission prompts show the exact proposed arguments.
+The desktop build opens a window with `--gui`. After the first message, the reply
+field starts on one line and grows to six as text wraps or you add lines. Longer drafts
+scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
+adds a line break. The microphone moves to the toolbar below the reply field.
+Click it or press **Ctrl+G** to start a call. The small waveform moves while
+you or your voice agent speak and stays still when listening or when the system
+requests reduced motion. The arrow beside the microphone opens voice settings.
+
+Paste an image into the composer to attach it. Open **Commands** to select a slash
+command and edit its arguments. Click a tool call to expand it, **Details** for the
+project sidebar, or **Interrupt** to stop the current run. Permission prompts show the exact proposed arguments.
 
 Type `/` and part of a command, then press Tab to complete it. Up and Down
 recall earlier inputs at the first or last line. Ctrl+P and Ctrl+N recall whole
