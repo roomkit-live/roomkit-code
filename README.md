@@ -37,7 +37,7 @@ You can also [build from source](#desktop-window) or download a
 
 | Platform | Architectures | Minimum system |
 | --- | --- | --- |
-| Linux | x86-64, ARM64 | glibc 2.35 (for example Ubuntu 22.04) |
+| Linux | x86-64, ARM64 | glibc 2.35 and the ALSA runtime (`libasound.so.2`) |
 | macOS | Intel, Apple Silicon | macOS 12 |
 
 Install `minisign`, then download the latest stable release's installer:
@@ -113,14 +113,10 @@ are governed by your provider account; RoomKit Code does not include inference.
 The [user guide](USER_GUIDE.md) covers modes, configuration, images, shell commands,
 MCP, skills, hooks and both interfaces.
 
-### Try a voice conversation in the terminal
+### Talk to the coding agent
 
-Run the voice build from the checkout. On Debian and Ubuntu, install
-`libasound2-dev` and `pkg-config` first.
-
-```sh
-make voice
-```
+Launch `roomkit-code` in your project. The terminal includes voice conversations.
+The microphone opens when you start a call.
 
 Open `/voice settings` → **Voice agents**. Choose **+ Add voice agent**, pick a
 connection from `/providers`, then a realtime model and a speaking voice. Name
@@ -161,14 +157,12 @@ played through the speaker.
 When you speak over GPT-Live, the reply is marked `interrupted`.
 Your words and the next part of the conversation follow it
 in the same room. You can ask GPT-Live to continue by voice or carry on typing.
-Tool output stays on screen. The first trial runs one delegated coding request
+Tool output stays on screen. Voice runs one delegated coding request
 at a time. Use the keyboard to steer it
 while it runs.
 
 Use `/voice stop` to hang up. A running coding turn continues in the conversation.
-Switching conversations also closes the microphone. For another project, run
-`python3 scripts/try-voice.py /path/to/project`. The launcher builds the pinned
-terminal UI with this branch's composer patch in Cargo's target directory.
+Switching conversations also closes the microphone.
 
 ### Use RoomKit Code in an ACP editor
 
@@ -234,6 +228,8 @@ roomkit-code --self-update
 Source builds and unrelated binaries are never overwritten by the updater.
 
 ## Build from source
+
+On Debian and Ubuntu, install `libasound2-dev` and `pkg-config` before building.
 
 Install [Rust with rustup](https://rustup.rs/). The repository selects its pinned
 toolchain; Rust 1.94 is the minimum supported version.

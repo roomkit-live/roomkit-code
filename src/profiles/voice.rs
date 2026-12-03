@@ -1,4 +1,4 @@
-//! Persisted voice profiles are shared by terminal and keyboard-only builds.
+//! Persisted voice profiles are shared across projects.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

@@ -1,11 +1,11 @@
 //! A provider can echo credentials or conversation text in an error body.
 //! Only display known causes and the numeric WebSocket handshake status.
 use super::audio::Heard;
+use roomkit::voice::VoiceSessionState;
 use roomkit_realtime::RealtimeVoiceProvider;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
-use voice_engine::voice::VoiceSessionState;
 
 pub(super) fn observe(
     provider: &dyn RealtimeVoiceProvider,

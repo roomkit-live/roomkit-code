@@ -177,7 +177,7 @@ async fn provider_deletion_rechecks_references_created_in_another_project_during
 }
 
 #[tokio::test]
-async fn provider_deletion_checks_voice_profiles_even_in_a_keyboard_only_build() {
+async fn provider_deletion_checks_named_and_legacy_voice_profiles() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let mock = Mock::start(vec![]).await;

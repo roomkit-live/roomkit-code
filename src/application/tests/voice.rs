@@ -120,10 +120,7 @@ async fn a_recoverable_provider_error_keeps_the_call_usable_until_a_terminal_err
             break;
         }
     }
-    assert_eq!(
-        session.state(),
-        voice_engine::voice::VoiceSessionState::Active
-    );
+    assert_eq!(session.state(), roomkit::voice::VoiceSessionState::Active);
     provider
         .simulate_transcription(
             &session,
@@ -139,7 +136,7 @@ async fn a_recoverable_provider_error_keeps_the_call_usable_until_a_terminal_err
     {
     }
     session
-        .set_state(voice_engine::voice::VoiceSessionState::Ended)
+        .set_state(roomkit::voice::VoiceSessionState::Ended)
         .unwrap();
     provider.simulate_error(&session, "connection_closed", "private test content");
     loop {
@@ -192,7 +189,7 @@ type Attached = (
     tokio::task::JoinHandle<()>,
     tokio::task::JoinHandle<std::result::Result<(), roomkit_tui_engine::AdapterError>>,
     Arc<MockRealtimeProvider>,
-    Arc<voice_engine::voice::VoiceSession>,
+    Arc<roomkit::voice::VoiceSession>,
     Arc<crate::voice::VoiceOutput>,
 );
 
@@ -240,7 +237,7 @@ async fn open(app: &Application, settings: &crate::config::Settings, argument: &
     command(&client, 1, "main", control(argument));
     let (channel, output) = audio.recv().await.unwrap();
     wait_for_indicator(&client, "listening").await;
-    let room = voice_engine::model::RoomId::new("main").unwrap();
+    let room = roomkit::model::RoomId::new("main").unwrap();
     let session = channel.get_room_sessions(&room).pop().unwrap();
     let mic = 400_i16.to_le_bytes().repeat(240);
     transport
@@ -296,17 +293,14 @@ async fn assert_transcript(app: &Application, words: &str) {
 
 async fn hang_up(
     client: &roomkit_tui::Client,
-    session: &voice_engine::voice::VoiceSession,
+    session: &roomkit::voice::VoiceSession,
     argument: &str,
 ) {
     command(client, 4, "main", control(argument));
     while !matches!(event(client).await, Event::Reply {request, error:None} if request == RequestId::new(4))
     {
     }
-    assert_eq!(
-        session.state(),
-        voice_engine::voice::VoiceSessionState::Ended
-    );
+    assert_eq!(session.state(), roomkit::voice::VoiceSessionState::Ended);
 }
 
 #[tokio::test]
@@ -388,10 +382,7 @@ async fn a_room_switch_keeps_already_finalized_speech_in_the_previous_room() {
             break;
         }
     }
-    assert_eq!(
-        session.state(),
-        voice_engine::voice::VoiceSessionState::Ended
-    );
+    assert_eq!(session.state(), roomkit::voice::VoiceSessionState::Ended);
     drop(client);
     bridge.await.unwrap();
     engine.await.unwrap().unwrap();
@@ -781,7 +772,7 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
 async fn cut_spoken_reply(
     client: &roomkit_tui::Client,
     provider: &MockRealtimeProvider,
-    session: &Arc<voice_engine::voice::VoiceSession>,
+    session: &Arc<roomkit::voice::VoiceSession>,
     output: &crate::voice::VoiceOutput,
     first: &str,
     finalized: bool,

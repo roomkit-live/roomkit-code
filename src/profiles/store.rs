@@ -235,7 +235,6 @@ pub(super) fn other_local_models(
 }
 
 /// Read the current shared connections, including edits from another terminal.
-#[cfg(feature = "voice")]
 pub(crate) fn voice_connections(
     state_dir: &Path,
 ) -> Result<std::collections::BTreeMap<String, Provider>, String> {

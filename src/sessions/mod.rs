@@ -140,13 +140,10 @@ impl CommandHandler for Sessions {
     }
 
     fn allow_while_busy(&self, name: &str) -> bool {
-        #[cfg(feature = "voice")]
-        if name == "voice" {
-            return true;
-        }
         matches!(
             name,
-            "mode"
+            "voice"
+                | "mode"
                 | "message"
                 | "rename"
                 | "tools"
@@ -217,7 +214,6 @@ impl Sessions {
         };
         let arguments = arguments.trim();
         match name.as_str() {
-            #[cfg(feature = "voice")]
             "voice" if request.operation.as_str().starts_with("voice-heard-") => {
                 crate::voice::record(self, &current, &request.operation, arguments).await
             }

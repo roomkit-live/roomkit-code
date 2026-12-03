@@ -22,7 +22,8 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "IS
 multiple-versions = "deny"
 wildcards = "deny"
 skip = [
-    { crate = "base64@0.23", reason = "jsonwebtoken 11 (roomkit-auth) still uses 0.22" },
+    { crate = "base64@0.23", reason = "jsonwebtoken and the GPT-Live tokenizer still use 0.22" },
+    { crate = "fancy-regex@=0.19.2", reason = "tiktoken-rs uses 0.19 for GPT-Live tokenization" },
     { crate = "fancy-regex@0.20", reason = "syntect 5.3 (roomkit-tui) still uses 0.16" },
     { crate = "foldhash@0.2", reason = "hashbrown 0.15, through petgraph, still uses 0.1" },
     { crate = "getrandom@0.4", reason = "ring 0.17 and jsonwebtoken 11 still use 0.2" },
@@ -34,9 +35,23 @@ skip = [
     { crate = "untrusted@0.9", reason = "aws-lc-rs (jsonwebtoken 11, roomkit-auth) still uses 0.7" },
     { crate = "windows-sys@0.61", reason = "ring 0.17 still uses 0.52; Windows only" },
     { crate = "syn@2", reason = "proc-macros only, compiled for the build and absent from the binary" },
+    { crate = "jni@=0.22.4", reason = "CPAL uses JNI 0.21 on Android" },
+    { crate = "jni-sys@=0.4.1", reason = "The Android JNI and NDK libraries used by CPAL require jni-sys 0.3" },
+    { crate = "thiserror@=2.0.21", reason = "CPAL uses JNI and NDK crates which still use thiserror 1" },
+    { crate = "thiserror-impl@=2.0.21", reason = "thiserror 1 uses its matching derive macro" },
+    { crate = "windows-sys@=0.52.0", reason = "JNI 0.21 depends on windows-sys 0.45" },
+    { crate = "windows-targets@=0.52.6", reason = "windows-sys 0.45 still uses the 0.42 target crates" },
+    { crate = "windows_aarch64_gnullvm@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    { crate = "windows_aarch64_msvc@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    { crate = "windows_i686_gnu@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    { crate = "windows_i686_msvc@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    { crate = "windows_x86_64_gnu@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    { crate = "windows_x86_64_gnullvm@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    { crate = "windows_x86_64_msvc@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
 ]
 deny = [
-    { crate = "base64@0.22", wrappers = ["jsonwebtoken"] },
+    { crate = "base64@0.22", wrappers = ["jsonwebtoken", "tiktoken-rs"] },
+    { crate = "fancy-regex@0.19", wrappers = ["tiktoken-rs"] },
     { crate = "fancy-regex@0.16", wrappers = ["syntect"] },
     { crate = "foldhash@0.1", wrappers = ["hashbrown"] },
     { crate = "getrandom@0.2", wrappers = ["ring", "jsonwebtoken"] },
@@ -47,6 +62,19 @@ deny = [
     { crate = "nix@0.31", wrappers = ["roomkit-mcp", "roomkit-acp", "zip"] },
     { crate = "untrusted@0.7", wrappers = ["aws-lc-rs"] },
     { crate = "windows-sys@0.52", wrappers = ["ring"] },
+    { crate = "jni@=0.21.1", wrappers = ["cpal"] },
+    { crate = "jni-sys@=0.3.1", wrappers = ["jni", "ndk", "ndk-sys"] },
+    { crate = "thiserror@=1.0.69", wrappers = ["jni", "ndk"] },
+    { crate = "thiserror-impl@=1.0.69", wrappers = ["thiserror"] },
+    { crate = "windows-sys@=0.45.0", wrappers = ["jni"] },
+    { crate = "windows-targets@=0.42.2", wrappers = ["windows-sys"] },
+    { crate = "windows_aarch64_gnullvm@=0.42.2", wrappers = ["windows-targets"] },
+    { crate = "windows_aarch64_msvc@=0.42.2", wrappers = ["windows-targets"] },
+    { crate = "windows_i686_gnu@=0.42.2", wrappers = ["windows-targets"] },
+    { crate = "windows_i686_msvc@=0.42.2", wrappers = ["windows-targets"] },
+    { crate = "windows_x86_64_gnu@=0.42.2", wrappers = ["windows-targets"] },
+    { crate = "windows_x86_64_gnullvm@=0.42.2", wrappers = ["windows-targets"] },
+    { crate = "windows_x86_64_msvc@=0.42.2", wrappers = ["windows-targets"] },
 ]
 
 [sources]

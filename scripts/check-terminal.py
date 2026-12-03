@@ -102,6 +102,14 @@ def scenario(project, state, base_url, resume=False, color="never"):
         assert b"Fixture inspection complete." not in captured, "Launch unexpectedly resumed the previous session"
         if not resume:
             offset = len(captured)
+            os.write(master, b"\x07")
+            wait_for(b"Choose a saved provider connection", offset)
+            os.write(master, b"/voice settings\r")
+            wait_for(b"Speaker or headphones", offset)
+            offset = len(captured)
+            os.write(master, b"\x1b")
+            wait_for("› Ask about this project…".encode(), offset)
+            offset = len(captured)
             os.write(master, b"/tools\r")
             wait_for(b"Tools available to code", offset)
             wait_for(b"31 registered", offset)
@@ -293,4 +301,4 @@ finally:
     server.server_close()
     thread.join(timeout=5)
 
-print("PTY checks passed: tools, Markdown, composer, history navigation, fresh launch, rename, new/resume/filter/cancel, empty-draft filtering, working context report, Esc interruption and continuation, double Ctrl+C, preserved draft, colors, restart and terminal restoration.")
+print("PTY checks passed: voice shortcut and settings, tools, Markdown, composer, history navigation, fresh launch, rename, new/resume/filter/cancel, empty-draft filtering, working context report, Esc interruption and continuation, double Ctrl+C, preserved draft, colors, restart and terminal restoration.")

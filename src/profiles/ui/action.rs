@@ -30,7 +30,6 @@ pub(in crate::profiles) enum Action<'a> {
     OpenProvider(&'a str),
     AddProvider,
     AddOpenAi,
-    #[cfg(feature = "voice")]
     AddVoiceProvider(uuid::Uuid),
     EditProvider(&'a str),
     AddSubscription(&'a str),
@@ -88,7 +87,6 @@ impl<'a> Action<'a> {
         Ok(match (command, action) {
             ("providers", "" | "list") => Self::Providers,
             ("providers", "open") => Self::OpenProvider(id),
-            #[cfg(feature = "voice")]
             ("providers", "add-voice") if id == "settings" => Self::AddVoiceProvider(
                 uuid::Uuid::parse_str(model).map_err(|_| "Reopen /voice settings")?,
             ),
@@ -120,7 +118,6 @@ impl<'a> Action<'a> {
     /// new one cannot skip the lease unnoticed.
     pub(in crate::profiles) fn mutates(&self) -> bool {
         match self {
-            #[cfg(feature = "voice")]
             Self::AddVoiceProvider(_) => false,
             Self::SelectAgent(_) => true,
             Self::Model(id) => !id.is_empty(),
@@ -155,7 +152,6 @@ impl Action<'_> {
             Self::Delete { command, .. } | Self::ConfirmDelete { command, .. } => command,
             Self::Effort(_) => "effort",
             Self::Model(_) => "model",
-            #[cfg(feature = "voice")]
             Self::AddVoiceProvider(_) => "providers",
             Self::Account(..)
             | Self::Providers
@@ -189,7 +185,6 @@ impl fmt::Display for Action<'_> {
             Self::Providers | Self::Agents => Ok(()),
             Self::Effort(text) | Self::Model(text) => f.write_str(text),
             Self::OpenProvider(id) | Self::OpenAgent(id) => write!(f, "open:{id}"),
-            #[cfg(feature = "voice")]
             Self::AddVoiceProvider(menu) => write!(f, "add-voice:settings:{menu}"),
             Self::AddProvider | Self::AddAgent => f.write_str("add"),
             Self::AddOpenAi => f.write_str("add-openai"),
@@ -245,7 +240,6 @@ mod tests {
             Action::OpenProvider("local"),
             Action::AddProvider,
             Action::AddOpenAi,
-            #[cfg(feature = "voice")]
             Action::AddVoiceProvider(uuid::Uuid::nil()),
             Action::EditProvider("local"),
             Action::AddSubscription("opencode-go"),
