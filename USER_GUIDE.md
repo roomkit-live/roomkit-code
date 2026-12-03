@@ -205,9 +205,10 @@ uses reverse video to keep the area visible.
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
 scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
-adds a line break. The toolbar below the reply stays on one line. Look for the mode in
-capitals, the agent in semibold and the model in monospace. The gauge beside the
-model opens the reasoning effort picker and shows the full value on hover. In a
+adds a line break. The toolbar below the reply stays on one line. Both the welcome
+screen and the reply toolbar show the mode in amber brackets, the agent in lavender
+and the model in cyan. Hover over the gauge beside the model to see the reasoning
+effort, or click it to change the setting when the model supports it. In a
 narrow window, **Conversation settings** groups mode, agent, model and effort.
 The AI reminder stays centered and voice controls stay on the right. Click the waveform or press
 **Ctrl+G** to start a call. The waveform moves while
