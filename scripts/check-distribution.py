@@ -23,18 +23,12 @@ if len(sys.argv) > 1:
     binary = Path(sys.argv[1]).resolve()
 else:
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--locked', '--no-deps', '--format-version', '1']))
-    binary = Path(metadata['target_directory']) / 'debug' / 'roomkit-code'
+    binary = Path(metadata['target_directory']) / 'release' / 'roomkit-code'
 version = subprocess.check_output([str(binary), '--version'], text=True).strip().split()[-1]
 with tempfile.TemporaryDirectory(prefix='roomkit-distribution-') as directory:
     root = Path(directory)
     fixture_binary = root / 'release-binary'
     shutil.copy2(binary, fixture_binary)
-    if len(sys.argv) == 1:
-        # Keep the local debug fixture within the installer's release size limit.
-        # An explicit release artifact goes through the installer byte-for-byte.
-        subprocess.run(['strip', str(fixture_binary)], check=True)
-        if sys.platform == 'darwin':
-            subprocess.run(['codesign', '--force', '--sign', '-', str(fixture_binary)], check=True)
     home, bin_dir, fake, project = (root / name for name in ['home', 'bin', 'fake', 'project'])
     for path in [home, fake, project]: path.mkdir()
     gh = fake / 'gh'

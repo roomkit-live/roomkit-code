@@ -93,8 +93,7 @@ clipboard-check:
 	python3 scripts/check-clipboard.py
 
 .PHONY: distribution-check
-distribution-check:
-	ROOMKIT_RELEASE_BUILD=1 cargo build --locked
+distribution-check: build
 	python3 scripts/check-distribution.py
 
 .PHONY: release-check
