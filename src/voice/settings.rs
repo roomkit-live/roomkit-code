@@ -32,12 +32,12 @@ impl Settings {
             .and_then(|id| self.agents.get(id))
             .ok_or_else(|| "Select a voice agent in /voice settings".into())
     }
-    pub fn audio(&self) -> LocalAudioOptions {
+    pub fn audio(&self, adapter: Adapter) -> LocalAudioOptions {
         LocalAudioOptions {
             input_device: self.input.clone().map(AudioDevice::Name),
             output_device: self.output.clone().map(AudioDevice::Name),
             aec: Some(Arc::new(WebRtcAecProvider::new(None))),
-            input_sample_rate: 24_000,
+            input_sample_rate: adapter.input_rate(),
             mute_mic_during_playback: false,
             ..Default::default()
         }

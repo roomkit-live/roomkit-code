@@ -2,6 +2,7 @@
 use super::settings::VoiceAgent;
 use crate::profiles::model::{Authentication, Provider};
 use crate::providers::ProviderKind;
+use roomkit_providers_gemini::live::{GeminiLiveConfig, GeminiLiveProvider};
 use roomkit_providers_openai::live::{OpenAILiveProvider, OpenAiLiveConfig};
 use roomkit_realtime::RealtimeVoiceProvider;
 use roomkit_tui::protocol::Choice;
@@ -9,24 +10,26 @@ use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) type Connections = BTreeMap<String, Provider>;
 
-/// The speech protocol a connection can serve. Text-only and subscription connections
-/// cannot open an integrator-delegated realtime session.
+/// The realtime speech protocol selected by a saved provider connection.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Adapter {
     #[default]
     GptLive,
+    GeminiLive,
 }
 
 impl Adapter {
     pub fn id(self) -> &'static str {
         match self {
             Self::GptLive => "gpt-live",
+            Self::GeminiLive => "gemini-live",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::GptLive => "GPT-Live",
+            Self::GeminiLive => "Gemini Live",
         }
     }
 
@@ -34,15 +37,31 @@ impl Adapter {
         if matches!(p.authentication, Authentication::ChatGpt { .. }) {
             return Err("ChatGPT sign-in is for coding. GPT-Live requires an API key connection.");
         }
+        if matches!(p.authentication, Authentication::Google { .. }) {
+            return Err(
+                "Google sign-in is for coding. Gemini Live requires a Gemini Developer API key.",
+            );
+        }
         if p.subscription.is_some() {
-            return Err("This coding subscription does not provide a GPT-Live API connection.");
+            return Err(
+                "This coding subscription does not provide a realtime voice API connection.",
+            );
         }
-        if !matches!(p.kind, ProviderKind::OpenAi | ProviderKind::OpenAiApi) {
-            return Err("This connection has no supported realtime voice adapter.");
-        }
+        let adapter = match p.kind {
+            ProviderKind::OpenAi | ProviderKind::OpenAiApi => Self::GptLive,
+            ProviderKind::Gemini => Self::GeminiLive,
+            _ => return Err("This connection has no supported realtime voice adapter."),
+        };
         match p.authentication {
-            Authentication::Stored { .. } | Authentication::Environment { .. } => Ok(Self::GptLive),
-            _ => Err("GPT-Live requires API key authentication on this connection."),
+            Authentication::Stored { .. } | Authentication::Environment { .. } => Ok(adapter),
+            _ => Err("Choose an API key for this connection in /providers."),
+        }
+    }
+
+    pub(super) fn input_rate(self) -> u32 {
+        match self {
+            Self::GptLive => 24_000,
+            Self::GeminiLive => 16_000,
         }
     }
 
@@ -52,6 +71,7 @@ impl Adapter {
                 .into_iter()
                 .map(|m| Choice::new(m.id.clone(), m.display_name.unwrap_or(m.id)))
                 .collect(),
+            Self::GeminiLive => vec![Choice::new("gemini-4-live", "Gemini 4 Live")],
         }
     }
 
@@ -67,6 +87,10 @@ impl Adapter {
                     Choice::new(v.id, label)
                 })
                 .collect(),
+            Self::GeminiLive => GEMINI_VOICES
+                .iter()
+                .map(|(id, tone)| Choice::new(*id, *id).with_description(*tone))
+                .collect(),
         }
     }
 
@@ -75,13 +99,19 @@ impl Adapter {
         saved: &VoiceAgent,
         p: &Provider,
     ) -> crate::Result<Arc<dyn RealtimeVoiceProvider>> {
+        p.kind.check_endpoint(&p.base_url)?;
+        p.check_credential_transport()?;
+        let key = p.authentication.key()?;
+        if key.trim().is_empty() {
+            return Err("Set an API key for the voice connection in /providers".into());
+        }
         match self {
+            Self::GeminiLive => {
+                let mut config = GeminiLiveConfig::new(key);
+                config.model.clone_from(&saved.model);
+                Ok(Arc::new(GeminiLiveProvider::new(config)?))
+            }
             Self::GptLive => {
-                p.check_credential_transport()?;
-                let key = p.authentication.key()?;
-                if key.trim().is_empty() {
-                    return Err("Set an API key for the voice connection in /providers".into());
-                }
                 let mut config = OpenAiLiveConfig::integrator(key);
                 // Keep custom endpoints and credentials on their original host and API base.
                 let mut url = url::Url::parse(&p.base_url)?;
@@ -119,3 +149,37 @@ pub(super) fn resolve<'a>(
         .ok_or("The selected voice connection was removed. Choose another in /voice settings.")?;
     Ok((Adapter::for_connection(profile)?, profile))
 }
+
+// Offline prebuilt voice catalogue shared with RoomKit’s Gemini Live Python adapter.
+const GEMINI_VOICES: &[(&str, &str)] = &[
+    ("Zephyr", "Bright"),
+    ("Puck", "Upbeat"),
+    ("Charon", "Informative"),
+    ("Kore", "Firm"),
+    ("Fenrir", "Excitable"),
+    ("Leda", "Youthful"),
+    ("Orus", "Firm"),
+    ("Aoede", "Breezy"),
+    ("Callirrhoe", "Easy-going"),
+    ("Autonoe", "Bright"),
+    ("Enceladus", "Breathy"),
+    ("Iapetus", "Clear"),
+    ("Umbriel", "Easy-going"),
+    ("Algieba", "Smooth"),
+    ("Despina", "Smooth"),
+    ("Erinome", "Clear"),
+    ("Algenib", "Gravelly"),
+    ("Rasalgethi", "Informative"),
+    ("Laomedeia", "Upbeat"),
+    ("Achernar", "Soft"),
+    ("Alnilam", "Firm"),
+    ("Schedar", "Even"),
+    ("Gacrux", "Mature"),
+    ("Pulcherrima", "Forward"),
+    ("Achird", "Friendly"),
+    ("Zubenelgenubi", "Casual"),
+    ("Vindemiatrix", "Gentle"),
+    ("Sadachbia", "Lively"),
+    ("Sadaltager", "Knowledgeable"),
+    ("Sulafat", "Warm"),
+];

@@ -36,6 +36,7 @@ pub(super) fn describe(code: &str, detail: &str) -> String {
     let message = detail.to_ascii_lowercase();
     if let Some(status) = message
         .strip_prefix("openai websocket handshake refused (")
+        .or_else(|| message.strip_prefix("gemini live websocket handshake refused ("))
         .and_then(|s| s.split([' ', ')']).next())
         .and_then(|s| s.parse::<u16>().ok())
         .filter(|s| (100..600).contains(s))
@@ -44,7 +45,7 @@ pub(super) fn describe(code: &str, detail: &str) -> String {
             401 => "Check the API key of the selected connection in /providers.",
             403 => "Check this API project's access to the selected realtime model.",
             404 | 405 | 426 => {
-                "Check that the connection's API base serves GPT-Live in /providers."
+                "Check that the connection's API base serves the selected realtime model in /providers."
             }
             429 => "Check the API project's quota and rate limits.",
             _ => "Check the realtime endpoint of the selected connection in /providers.",
@@ -53,6 +54,8 @@ pub(super) fn describe(code: &str, detail: &str) -> String {
     }
     if !code.is_empty()
         || message.starts_with("gpt-live")
+        || message.starts_with("gemini live")
+        || message.contains("api key not valid")
         || message.starts_with("provider connection failed")
     {
         return provider_report(code, &message);
@@ -154,11 +157,13 @@ fn provider_report(callback_code: &str, detail: &str) -> String {
 fn provider_reason(code: &str, message: &str) -> &'static str {
     if matches!(code, "invalid_api_key" | "authentication_error")
         || message.contains("incorrect api key")
+        || message.contains("api key not valid")
     {
         "The voice provider rejected the API key. Check the selected connection in /providers."
     } else if code == "credit_balance_exhausted" {
         "This API organization is out of credits. Add credits in its billing settings or choose a funded connection in /voice settings."
     } else if matches!(code, "insufficient_quota" | "rate_limit_exceeded")
+        || message.contains("resource_exhausted")
         || message.contains("insufficient_quota")
         || message.contains("rate_limit_exceeded")
     {
@@ -221,6 +226,16 @@ mod tests {
                 "",
                 "GPT-Live session failed to start: invalid_value: session.audio.output.voice",
                 "speaking voice",
+            ),
+            (
+                "",
+                "Gemini Live WebSocket handshake refused (401 Unauthorized)",
+                "HTTP 401",
+            ),
+            (
+                "",
+                "Gemini Live closed before setupComplete (API key not valid: private-token)",
+                "API key",
             ),
             ("rate_limit_exceeded", "private-token", "quota"),
             (

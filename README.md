@@ -135,7 +135,9 @@ connection** in the main voice settings menu and select its name. The choice
 applies to the next call. **+ Add API connection** opens the shared provider
 form and returns to voice setup after saving.
 
-GPT-Live requires an explicitly selected API connection. Use a stored key or
+Gemini Live uses an existing **Google Gemini** connection with a Gemini Developer API key.
+Choose **Gemini 4 Live** and a speaking voice such as **Kore**. GPT-Live uses an
+**OpenAI API** connection. Both use a stored key or
 the credential variable named in that connection. A custom OpenAI-compatible
 endpoint must serve the GPT-Live protocol at `<API base>/live/sessions`.
 ChatGPT subscription sign-in uses different credentials.
@@ -146,21 +148,21 @@ button starts a call from the welcome field or the far right of the toolbar belo
 a reply. Its chevron opens voice settings, and **End voice** hangs up.
 You can also type `/voice` to connect.
 Local WebRTC echo cancellation is active by default. It uses speaker playback
-to reduce echo in the microphone signal, so you can speak over GPT-Live
+to reduce echo in the microphone signal, so you can interrupt a spoken reply
 on speakers or a headset.
-Microphone audio and recent conversation text go to GPT-Live. Each finished
-utterance appears once in the conversation. GPT-Live handles small talk and
+Microphone audio and recent conversation text go to the selected voice provider. Each finished
+utterance appears once in the conversation. The voice agent handles small talk and
 delegates project requests to the selected coding agent, using
 the conversation's usual tools and approvals. Your provisional words appear in
-italics inside the composer, alongside any text you type. GPT-Live's response
+italics inside the composer, alongside any text you type. Its spoken response
 appears as it streams and keeps its place when the coding agent answers. The
 terminal uses its accent color for voice. A quiet, fixed `Voice` label at the right
 edge of the composer indicates an open voice session. In narrow terminals it
-becomes a single dot. A compact waveform beside `GPT-Live · audio` marks replies
+becomes a single dot. A compact waveform beside `Gemini Live · audio` or `GPT-Live · audio` marks replies
 played through the speaker.
-When you speak over GPT-Live, the reply is marked `interrupted`.
+When you interrupt a spoken reply, the reply is marked `interrupted`.
 Your words and the next part of the conversation follow it
-in the same room. You can ask GPT-Live to continue by voice or carry on typing.
+in the same room. You can ask the voice agent to continue by voice or carry on typing.
 Tool output stays on screen. Voice runs one delegated coding request
 at a time. Use the keyboard to steer it
 while it runs.
