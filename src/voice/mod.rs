@@ -1,4 +1,4 @@
-//! The optional terminal voice endpoint shares the existing view's command queue.
+//! The terminal voice endpoint shares the existing view's command queue.
 //! The keyboard and microphone therefore steer the same run and permission gate.
 mod audio;
 mod failure;

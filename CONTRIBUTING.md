@@ -137,10 +137,10 @@ previews to the composer. A final utterance goes through the host's submission
 hook and is recorded once. A project request starts a coding turn through the
 same host after admission. `transcript.rs` anchors each voice reply to its
 question and records playback and interruption for session resume.
-Persisted voice profiles live in `src/profiles/voice.rs`. The audio adapter and
-device menus are compiled with the `voice` feature.
+Persisted voice profiles live in `src/profiles/voice.rs`. The pinned
+`roomkit-tui` renders the composer preview and handles Ctrl+G.
 
-Run `make voice-check` for simulated calls and a launch check of the patched
-terminal. These checks use local fixtures and run without a microphone or API
-key. Linux builds need `libasound2-dev` and `pkg-config` on Debian or Ubuntu.
-Use `make voice` to listen on a physical device and check echo cancellation.
+`make check` runs simulated calls and exercises the voice shortcut in the
+standard terminal. These checks use local fixtures and work without a microphone
+or API key. Source builds on Debian and Ubuntu need `libasound2-dev` and
+`pkg-config`. Run `cargo run --locked` to try echo cancellation on a physical device.

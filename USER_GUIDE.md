@@ -16,7 +16,8 @@ To talk to your coding agent in the terminal, see [Voice conversations](#voice-c
 
 ## Run
 
-Install Rust through rustup; this checkout selects its pinned toolchain.
+Install Rust through rustup. This checkout selects its pinned toolchain.
+On Debian and Ubuntu, install `libasound2-dev` and `pkg-config` before building.
 
 ```sh
 cargo build --locked
@@ -684,7 +685,7 @@ CodeLALA v1 and Olala v1 mini use a dedicated OVH llama.cpp build. On first use,
 
 ## Voice conversations
 
-In the experimental terminal build, you can talk and type in the same
+In the terminal, you can talk and type in the same
 conversation. GPT-Live handles conversation and asks the coding agent selected
 in **/agents** to answer project questions or work on files. Select a coding
 agent there before your first call. It can use a different provider from the
@@ -692,9 +693,8 @@ voice agent.
 
 ### Start your first call
 
-1. Run `make voice` from the checkout. To open another project, run
-   `python3 scripts/try-voice.py /path/to/project`. On Debian and Ubuntu,
-   install `libasound2-dev` and `pkg-config` before building.
+1. Launch `roomkit-code` in your project, or use `roomkit-code /path/to/project`.
+   From a source checkout, `cargo run --locked -- /path/to/project` opens the same terminal.
 2. Open **/voice settings → Provider connection** and choose an existing GPT-Live
    API connection for the initial profile. To create one from this list, choose
    **+ Add API connection**. This opens the same form as **/providers → + Add
@@ -759,7 +759,7 @@ you resolve a voice issue.
 
 ## Providers and agents
 
-The terminal voice build reuses these saved API connections. Configure named
+The voice agent reuses these saved API connections. Configure named
 voice profiles and audio devices in **/voice settings**.
 See [Voice conversations](#voice-conversations).
 

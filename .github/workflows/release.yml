@@ -75,6 +75,9 @@ jobs:
         run: |
           rustup show active-toolchain
           rustup toolchain install 1.94.0 --profile minimal
+      - name: Install native audio build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       - name: Verify application and terminal on the native platform
         run: make check && make msrv
       - name: Reclaim disk space after testing both Rust toolchains

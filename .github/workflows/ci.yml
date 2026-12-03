@@ -34,6 +34,9 @@ jobs:
           python-version: '3.12'
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
+      - name: Install native audio build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       - run: make check
       - name: Exercise the remote Linux worker
         if: runner.os == 'Linux'
@@ -56,11 +59,6 @@ jobs:
       - name: Install minimum supported Rust
         run: rustup toolchain install 1.94.0 --profile minimal
       - run: make msrv
-      - name: Install native audio build dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
-      - name: Check the terminal voice build and simulated calls
-        run: make voice-check
       - name: Remove temporary credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
@@ -85,7 +83,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y at-spi2-core dbus-x11 gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers python3-gi x11-utils xauth xdotool xvfb
+          sudo apt-get install -y libasound2-dev pkg-config at-spi2-core dbus-x11 gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 mesa-vulkan-drivers python3-gi x11-utils xauth xdotool xvfb
       - run: rustup show active-toolchain
       - run: cargo fmt --manifest-path desktop/Cargo.toml --check
       - if: runner.os == 'Linux'

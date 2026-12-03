@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The experimental terminal voice build (`make voice`) supports talking and typing in the same conversation. Press Ctrl+G to start or end a call. Configure the voice agent, shared provider connection, microphone and speaker in `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
+- The standard terminal supports talking and typing in the same conversation. Press Ctrl+G to start or end a call. Configure the voice agent, shared provider connection, microphone and speaker in `/voice settings`. See [Voice conversations](USER_GUIDE.md#voice-conversations).
 
 - ACP clients can reopen a saved Code session after restarting the agent. `session/load` replays its messages and tool calls from project history.
 

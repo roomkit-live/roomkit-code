@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{provider, settings::Settings};
+use roomkit::model::{ChannelId, ParticipantId, RoomId};
+use roomkit::voice::{VoiceBackend, VoiceSessionState};
 use roomkit_providers_local_audio::LocalAudioBackend;
 use roomkit_realtime::{
     RealtimeVoiceChannel, RealtimeVoiceChannelOptions, RealtimeVoiceProvider, ReasoningBackend,
@@ -10,8 +12,6 @@ use roomkit_realtime::{
 };
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
-use voice_engine::model::{ChannelId, ParticipantId, RoomId};
-use voice_engine::voice::{VoiceBackend, VoiceSessionState};
 
 use super::output::{Output, Response};
 use crate::Result;
@@ -264,7 +264,7 @@ pub(crate) struct Call {
 }
 
 async fn serve_connected(
-    session: &voice_engine::voice::VoiceSession,
+    session: &roomkit::voice::VoiceSession,
     provider: &dyn RealtimeVoiceProvider,
     failed: &CancellationToken,
     updates: &mut mpsc::Receiver<String>,

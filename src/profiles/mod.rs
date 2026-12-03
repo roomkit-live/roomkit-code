@@ -48,7 +48,6 @@ pub(crate) use provider::GEMINI_SERVER;
 use runtime::AgentRuntime;
 use slot::AgentSlot;
 use store::{ProfileStore, Scope};
-#[cfg(feature = "voice")]
 pub(crate) use store::{profile_edit_lease, voice_connections};
 pub(crate) use worker::profile_id;
 

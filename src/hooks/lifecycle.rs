@@ -53,7 +53,6 @@ impl Lifecycle {
 
 impl Hooks {
     /// Run the same prompt policy for a spoken message saved without starting a turn.
-    #[cfg(feature = "voice")]
     pub(crate) async fn admit_transcript(
         &self,
         view: &SessionConfig,

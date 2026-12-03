@@ -47,7 +47,6 @@ mod timeouts;
 mod tool_views;
 mod turn_ends;
 mod updates;
-#[cfg(feature = "voice")]
 mod voice;
 
 use clap::Parser;

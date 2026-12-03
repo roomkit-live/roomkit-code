@@ -2,7 +2,7 @@
 use super::settings::VoiceAgent;
 use crate::profiles::model::{Authentication, Provider};
 use crate::providers::ProviderKind;
-use gpt_live::live::{OpenAILiveProvider, OpenAiLiveConfig};
+use roomkit_providers_openai::live::{OpenAILiveProvider, OpenAiLiveConfig};
 use roomkit_realtime::RealtimeVoiceProvider;
 use roomkit_tui::protocol::Choice;
 use std::{collections::BTreeMap, sync::Arc};

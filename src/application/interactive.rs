@@ -19,7 +19,10 @@ pub(crate) async fn run(
     // Listen first: a signal while the application opens still closes what
     // it opened.
     let signals = signals::listen()?;
-    let app = Application::open(&settings, settings.initial_authentication()).await?;
+    let mut app = Application::open(&settings, settings.initial_authentication()).await?;
+    app.view
+        .commands
+        .retain(|command| desktop.is_none() || command.name != "voice");
     if let Some(signal) = signals.received() {
         app.close().await?;
         return Ok(signal.exit_code());
@@ -124,7 +127,6 @@ async fn show_view(
         shutdown.abort();
         return Some(Ok(returned.map(|()| roomkit_tui::ExitReason::User)));
     }
-    #[cfg(feature = "voice")]
     let (client, voice) =
         crate::voice::connect(client, app.kit.clone(), QUEUE, settings.state_dir.clone());
     let renderers = crate::tool_views::renderers(&settings.workspace);
@@ -132,7 +134,6 @@ async fn show_view(
         roomkit_tui::run_with_observer(client, renderers, settings.ui, observer)
     });
     let returned = until_left(&mut terminal, adapter, signals).await;
-    #[cfg(feature = "voice")]
     let _ = voice.await;
     returned
 }

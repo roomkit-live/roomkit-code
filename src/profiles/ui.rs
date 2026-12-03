@@ -39,9 +39,7 @@ impl Pending {
     fn changed(&self, store: &ProfileStore) -> bool {
         match &self.target {
             Target::Agent(_) => self.revisions.agents_changed(store),
-            #[cfg(feature = "voice")]
-            Target::VoiceProvider(_) => self.revisions.providers_changed(store),
-            Target::Provider(_) | Target::Subscription { .. } => {
+            Target::VoiceProvider(_) | Target::Provider(_) | Target::Subscription { .. } => {
                 self.revisions.providers_changed(store)
             }
             Target::ReasoningBudget { .. }
@@ -54,7 +52,6 @@ impl Pending {
 #[derive(Clone)]
 enum Target {
     Provider(Option<String>),
-    #[cfg(feature = "voice")]
     VoiceProvider(uuid::Uuid),
     /// A subscription's connection with a pasted key, new or `original`.
     Subscription {
@@ -239,7 +236,6 @@ impl Profiles {
             Action::Providers => Ok(provider_choices(&state.store, &current)),
             Action::OpenProvider(id) => Ok(provider_menu(&current, id, &provider(&state, id)?)),
             Action::AddOpenAi => openai_provider_form(&mut state, &current, Target::Provider(None)),
-            #[cfg(feature = "voice")]
             Action::AddVoiceProvider(menu) => {
                 openai_provider_form(&mut state, &current, Target::VoiceProvider(menu))
             }
@@ -379,7 +375,6 @@ impl Profiles {
                     .await?;
                 created = Some(profile);
             }
-            #[cfg(feature = "voice")]
             Target::VoiceProvider(menu) => {
                 return self
                     .save_voice_connection(kit, &mut state, &next, values, *menu)
@@ -429,7 +424,6 @@ impl Profiles {
         Ok(CommandResult::Switch(Box::new(next)))
     }
 
-    #[cfg(feature = "voice")]
     async fn save_voice_connection(
         &self,
         kit: &RoomKit<SqliteStore>,
