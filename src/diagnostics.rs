@@ -399,23 +399,15 @@ fn append(path: &Path, line: &str) -> std::io::Result<()> {
 /// when missing. `storage::private_file` opens a state file to read and
 /// replace; a log is only ever added to.
 fn log_file(path: &Path) -> std::io::Result<File> {
-    if std::fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_file()) {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let file = crate::storage::open_regular(path, OpenOptions::new().append(true).create(true))?;
+    if file.metadata()?.nlink() != 1 {
         return Err(std::io::Error::other(
-            "Diagnostic log must be a regular file",
+            "Diagnostic log must have a single link",
         ));
     }
-    let mut options = OpenOptions::new();
-    options.append(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        options.mode(0o600);
-        let file = options.open(path)?;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        Ok(file)
-    }
-    #[cfg(not(unix))]
-    options.open(path)
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(file)
 }
 
 mod local;

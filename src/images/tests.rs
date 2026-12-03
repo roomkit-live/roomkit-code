@@ -104,6 +104,9 @@ fn deletion_rejects_linked_directories_and_never_follows_linked_files() -> crate
     assert!(images.erase(&room).is_err());
     std::fs::remove_file(&dir)?;
     private_directory(&dir)?;
+    for n in 0..200 {
+        std::fs::write(dir.join(format!("part-{n}")), b"image")?;
+    }
     symlink(&marker, dir.join("image.png"))?;
     images.erase(&room)?;
     assert!(!dir.exists());

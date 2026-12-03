@@ -3,7 +3,7 @@ use roomkit_tools_plans::*;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    io::Read,
+    fs::File,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -222,42 +222,48 @@ fn validate(doc: &Document, scope: &PlanScope) -> Result<(), ToolError> {
 }
 
 fn load(path: &Path, scope: &PlanScope) -> Result<Document, ToolError> {
-    private_directory(
-        path.parent()
-            .ok_or_else(|| unavailable("its file has no directory"))?,
-    )?;
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(Document {
-                version: 1,
-                room: scope.room_id.clone(),
-                agent: scope.caller_id.clone(),
-                selected: None,
-                plans: BTreeMap::new(),
-            });
-        }
-        Err(_) => return Err(unavailable("its file cannot be inspected")),
+    let parent = path
+        .parent()
+        .ok_or_else(|| unavailable("its file has no directory"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| unavailable("its file has no name"))?;
+    let directory = private_directory(parent)?;
+    let file = match directory
+        .as_ref()
+        .map(|dir| crate::storage::directory::file(dir, name, rustix::fs::OFlags::RDONLY))
+        .transpose()
+    {
+        Ok(Some(file)) => Some(file),
+        Ok(None) => None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(unavailable("its file cannot be opened")),
     };
-    if !meta.is_file() || meta.len() > MAX_BYTES {
-        return Err(unavailable("its file is not a regular file under 5 MiB"));
-    }
+    let Some(file) = file else {
+        return Ok(Document {
+            version: 1,
+            room: scope.room_id.clone(),
+            agent: scope.caller_id.clone(),
+            selected: None,
+            plans: BTreeMap::new(),
+        });
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o077 != 0 {
+        if file
+            .metadata()
+            .map_err(|_| unavailable("its file cannot be inspected"))?
+            .permissions()
+            .mode()
+            & 0o077
+            != 0
+        {
             return Err(unavailable("its file is readable by others (chmod 600)"));
         }
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(|_| unavailable("its file cannot be opened"))?
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| unavailable("its file cannot be read"))?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(unavailable("its file grew past 5 MiB"));
-    }
+    let bytes = crate::storage::read_limited(file, MAX_BYTES)
+        .map_err(|_| unavailable("its file cannot be read within 5 MiB"))?;
     let doc = serde_json::from_slice(&bytes)
         .map_err(|_| unavailable("its file does not hold plan data"))?;
     validate(&doc, scope)?;
@@ -288,25 +294,29 @@ fn save(path: &Path, doc: &Document) -> Result<(), ToolError> {
         .map_err(|_| unavailable("its file cannot be written"))
 }
 
-fn private_directory(path: &Path) -> Result<(), ToolError> {
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(_) => return Err(unavailable("its directory cannot be inspected")),
+fn private_directory(path: &Path) -> Result<Option<File>, ToolError> {
+    let directory = match crate::storage::directory::root(path) {
+        Ok(dir) => dir,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(unavailable("its directory cannot be opened")),
     };
-    if !meta.is_dir() {
-        return Err(unavailable("its directory is not a directory"));
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o077 != 0 {
+        if directory
+            .metadata()
+            .map_err(|_| unavailable("its directory cannot be inspected"))?
+            .permissions()
+            .mode()
+            & 0o077
+            != 0
+        {
             return Err(unavailable(
                 "its directory is readable by others (chmod 700)",
             ));
         }
     }
-    Ok(())
+    Ok(Some(directory))
 }
 
 impl PlanBackend for Plans {

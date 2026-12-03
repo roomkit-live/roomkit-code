@@ -25,28 +25,30 @@ fn named(path: &Path) -> String {
 
 fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
     let name = named(path);
-    let metadata = match std::fs::symlink_metadata(path) {
+    let file = match crate::storage::open_regular(path, OpenOptions::new().read(true)) {
         Ok(value) => value,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(format!("Cannot read the local settings file {name}")),
     };
-    if !metadata.is_file() || metadata.len() > 2_097_152 {
-        return Err(format!(
-            "The settings file {name} must be a regular file smaller than 2 MiB"
-        ));
-    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o077 != 0 {
+        if file
+            .metadata()
+            .map_err(|_| format!("Cannot inspect {name}"))?
+            .permissions()
+            .mode()
+            & 0o077
+            != 0
+        {
             return Err(format!(
                 "The settings file {name} must be private (chmod 600)"
             ));
         }
     }
-    std::fs::read(path)
+    crate::storage::read_limited(file, 2_097_152)
         .map(Some)
-        .map_err(|_| format!("Cannot read the local settings file {name}"))
+        .map_err(|_| format!("Cannot read the local settings file {name} within its 2 MiB limit"))
 }
 
 impl<T: Serialize + DeserializeOwned + Default> Document<T> {
@@ -92,19 +94,7 @@ impl<T: Serialize + DeserializeOwned + Default> Document<T> {
     /// Optimistic revision check under a short cross-process lock. A conflicting
     /// edit is never silently overwritten, even from another project instance.
     pub fn save(&mut self, value: T) -> Result<(), String> {
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let lock_path = self.path.with_extension("lock");
-        if std::fs::symlink_metadata(&lock_path).is_ok_and(|m| !m.is_file()) {
-            return Err("Settings lock must be a regular file".into());
-        }
-        let lock = options
-            .open(lock_path)
+        let lock = crate::storage::private_file(&self.path.with_extension("lock"))
             .map_err(|_| "Cannot open settings lock")?;
         let _lease = FileLease::exclusive(lock)
             .map_err(|_| "Settings are being edited elsewhere; retry shortly")?;

@@ -116,7 +116,14 @@ pub(super) struct Digests(HashMap<String, (Stat, [u8; 32])>);
 
 impl Digests {
     /// The file's digest, read only while `budget` allows it.
-    fn of(&mut self, path: &str, stat: Stat, file: &Path, budget: &mut u64) -> Option<[u8; 32]> {
+    fn of(
+        &mut self,
+        path: &str,
+        stat: Stat,
+        root: &std::fs::File,
+        relative: &Path,
+        budget: &mut u64,
+    ) -> Option<[u8; 32]> {
         if stat.len > DIGESTED {
             return None;
         }
@@ -128,8 +135,24 @@ impl Digests {
         {
             return Some(*digest);
         }
-        *budget = budget.checked_sub(stat.len)?;
-        let digest: [u8; 32] = Sha256::digest(std::fs::read(file).ok()?).into();
+        // Reserve the extra byte that detects growth before opening the path.
+        let remaining = budget.checked_sub(stat.len + 1)?;
+        let parent = crate::storage::directory::descend(root, relative.parent()?, false).ok()?;
+        let file = crate::storage::directory::file(
+            &parent,
+            relative.file_name()?,
+            rustix::fs::OFlags::RDONLY,
+        )
+        .ok()?;
+        if File::from_metadata(&file.metadata().ok()?).stat != stat {
+            return None;
+        }
+        *budget = remaining;
+        let bytes = crate::storage::read_limited(file, stat.len).ok()?;
+        if bytes.len() as u64 != stat.len {
+            return None;
+        }
+        let digest: [u8; 32] = Sha256::digest(bytes).into();
         self.0.insert(path.to_owned(), (stat, digest));
         Some(digest)
     }
@@ -163,12 +186,15 @@ pub(super) fn take(root: &Path, digests: &mut Digests) -> Option<Snapshot> {
             return None;
         }
     }
+    let directory = crate::storage::directory::root(root).ok()?;
     let mut budget = BUDGET;
     let files: HashMap<_, _> = found
         .into_iter()
         .map(|(path, metadata, absolute)| {
             let mut file = File::from_metadata(&metadata);
-            file.digest = digests.of(&path, file.stat, &absolute, &mut budget);
+            file.digest = absolute.strip_prefix(root).ok().and_then(|relative| {
+                digests.of(&path, file.stat, &directory, relative, &mut budget)
+            });
             (path, file)
         })
         .collect();

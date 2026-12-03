@@ -1319,7 +1319,9 @@ to show author headings for all messages instead.
 
 History lives in the platform's per-user application data directory, under
 `projects/<workspace-path-hash>/history.sqlite3`. `--state-dir` or
-`ROOMKIT_CODE_STATE_DIR` overrides that location. The canonical workspace path
+`ROOMKIT_CODE_STATE_DIR` overrides that location. Supply a directory for the
+state root and its project storage. Symbolic links at those locations are refused.
+The canonical workspace path
 determines the project identity: symlink aliases share history, moving a project
 starts a separate history. SQLite is shared by local instances; each open
 conversation has an exclusive process lock. Short locks protect initialization

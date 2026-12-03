@@ -8,7 +8,7 @@ use roomkit_core::rules::transcript::Image;
 use roomkit_tui::protocol::{ImageUpload, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS, MAX_IMAGES};
 use std::{
     future::Future,
-    io::{Cursor, Read, Write},
+    io::{Cursor, Write},
     path::{Path, PathBuf},
     pin::Pin,
     sync::Arc,
@@ -101,28 +101,18 @@ impl Images {
         {
             return None;
         }
-        let directory = self.directory(room);
-        for path in [&self.root, &directory] {
-            let metadata = std::fs::symlink_metadata(path).ok()?;
-            if !metadata.is_dir() || metadata.file_type().is_symlink() {
-                return None;
-            }
-        }
-        let path = directory.join(format!("{digest}.png"));
-        let metadata = std::fs::symlink_metadata(&path).ok()?;
-        if !metadata.is_file()
-            || metadata.file_type().is_symlink()
-            || metadata.len() > MAX_IMAGE_BYTES as u64
-        {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .ok()?
-            .take((MAX_IMAGE_BYTES + 1) as u64)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        if bytes.len() > MAX_IMAGE_BYTES || crate::digest::sha256_hex(&bytes) != digest {
+        use crate::storage::directory;
+        use rustix::fs::OFlags;
+        let root = directory::root(&self.root).ok()?;
+        let dir = directory::child(
+            &root,
+            crate::digest::sha256_hex(room.as_str()).as_ref(),
+            None,
+        )
+        .ok()?;
+        let file = directory::file(&dir, format!("{digest}.png").as_ref(), OFlags::RDONLY).ok()?;
+        let bytes = crate::storage::read_limited(file, MAX_IMAGE_BYTES as u64).ok()?;
+        if crate::digest::sha256_hex(&bytes) != digest {
             return None;
         }
         Image::new(

@@ -3,6 +3,25 @@
 use super::*;
 
 #[test]
+fn a_digest_respects_the_read_budget_and_the_observed_file_size() -> crate::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = crate::storage::directory::root(temp.path())?;
+    let name = Path::new("note");
+    let path = temp.path().join(name);
+    std::fs::write(&path, b"first")?;
+    let stat = File::from_metadata(&path.metadata()?).stat;
+    let mut digests = Digests::default();
+    let mut budget = 4;
+    assert!(digests.of("note", stat, &root, name, &mut budget).is_none());
+    assert_eq!(budget, 4);
+    std::fs::write(&path, b"longer text")?;
+    budget = 100;
+    assert!(digests.of("note", stat, &root, name, &mut budget).is_none());
+    assert!(digests.0.is_empty());
+    Ok(())
+}
+
+#[test]
 fn changed_rules_are_read_even_when_their_size_and_modification_time_are_preserved() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();

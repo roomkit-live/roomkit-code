@@ -19,11 +19,17 @@ impl Images {
             Err(Errno::NOENT) => return Ok(()),
             result => result?,
         };
+        // Finish enumeration before unlinking: deleting while reading a directory
+        // can move remaining entries behind the directory stream's cursor.
+        let mut names = Vec::new();
         for entry in Dir::read_from(&dir)? {
             let entry = entry?;
             if !matches!(entry.file_name().to_bytes(), b"." | b"..") {
-                fs::unlinkat(&dir, entry.file_name(), AtFlags::empty())?;
+                names.push(entry.file_name().to_owned());
             }
+        }
+        for name in names {
+            fs::unlinkat(&dir, name, AtFlags::empty())?;
         }
         fs::unlinkat(root, name, AtFlags::REMOVEDIR)?;
         Ok(())

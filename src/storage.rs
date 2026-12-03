@@ -13,6 +13,7 @@ use std::{
 };
 
 use fs2::FileExt;
+use rustix::fs::{Mode, OFlags};
 
 use crate::Result;
 
@@ -79,25 +80,29 @@ pub(crate) fn project_directory(state_dir: &Path, workspace: &Path) -> PathBuf {
 impl Storage {
     pub fn open(state_dir: &Path, workspace: &Path) -> Result<Self> {
         let directory = project_directory(state_dir, workspace);
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&directory)?;
-        let sessions = directory.join("session-locks");
-        builder.create(&sessions)?;
-        // An existing directory keeps its mode through create: restore it.
-        #[cfg(unix)]
-        for private in [&directory, &sessions] {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(private, std::fs::Permissions::from_mode(0o700))
-                .map_err(|error| format!("Cannot make {} private: {error}", private.display()))?;
-        }
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(state_dir)?;
+        let state = directory::root(state_dir)?;
+        let mode = Some(Mode::from_raw_mode(0o700));
+        let projects = directory::child(&state, "projects".as_ref(), mode)?;
+        let project = directory::child(
+            &projects,
+            directory.file_name().ok_or("Missing project directory")?,
+            mode,
+        )?;
+        project.set_permissions(std::fs::Permissions::from_mode(0o700))?;
+        let sessions = directory::child(&project, "session-locks".as_ref(), mode)?;
+        sessions.set_permissions(std::fs::Permissions::from_mode(0o700))?;
         let database = directory.join("history.sqlite3");
-        private_file(&database)?;
+        directory::file_with_mode(
+            &project,
+            "history.sqlite3".as_ref(),
+            OFlags::RDWR | OFlags::CREATE,
+            Mode::from_raw_mode(0o600),
+        )?;
         Ok(Self {
             database,
             sessions: Arc::new(SessionLeases {
@@ -125,7 +130,7 @@ impl Storage {
 pub(crate) const SESSION_BUSY: &str = "This conversation is open in another RoomKit Code instance. Choose another session or close that instance";
 
 pub(crate) struct SessionLeases {
-    directory: PathBuf,
+    directory: File,
     // Sessions remain open across view changes, including their hooks and jobs.
     // None means shutdown finished: no stale handler may reclaim a session.
     leases: Mutex<Option<HashMap<String, FileLease>>>,
@@ -153,10 +158,8 @@ impl SessionLeases {
                 lease: None,
             }));
         }
-        let path = self
-            .directory
-            .join(format!("{}.lock", crate::digest::sha256_hex(id.as_bytes())));
-        match FileLease::exclusive(private_file(&path)?) {
+        let name = format!("{}.lock", crate::digest::sha256_hex(id));
+        match FileLease::exclusive(self.open_lock(&name, OFlags::RDWR | OFlags::CREATE)?) {
             Ok(lease) => Ok(Some(SessionClaim {
                 id: id.into(),
                 lease: Some(lease),
@@ -180,29 +183,34 @@ impl SessionLeases {
         Ok(())
     }
 
-    fn message_lease_path(&self, id: &str) -> PathBuf {
-        self.directory
-            .join(format!("messages-{}.lock", crate::digest::sha256_hex(id)))
+    fn open_lock(&self, name: &str, flags: OFlags) -> io::Result<File> {
+        directory::file_with_mode(
+            &self.directory,
+            name.as_ref(),
+            flags,
+            Mode::from_raw_mode(0o600),
+        )
     }
 
     /// A live interactive receiver holds this for its lifetime. Older binaries and
     /// unattended launches can own a session without accepting correspondence.
     pub fn listen(&self, id: &str) -> io::Result<FileLease> {
-        FileLease::exclusive_wait(private_file(&self.message_lease_path(id))?)
+        let name = format!("messages-{}.lock", crate::digest::sha256_hex(id));
+        FileLease::exclusive_wait(self.open_lock(&name, OFlags::RDWR | OFlags::CREATE)?)
     }
 
     pub fn accepts_messages(&self, id: &str) -> io::Result<bool> {
-        let file = match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(self.message_lease_path(id))
-        {
+        self.lock_held(&format!("messages-{}.lock", crate::digest::sha256_hex(id)))
+    }
+
+    fn lock_held(&self, name: &str) -> io::Result<bool> {
+        let file = match self.open_lock(name, OFlags::RDONLY) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
             Err(e) => return Err(e),
         };
         match FileExt::try_lock_shared(&file) {
-            Ok(()) => Ok(false),
+            Ok(()) => FileExt::unlock(&file).map(|()| false),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(true),
             Err(e) => Err(e),
         }
@@ -215,7 +223,14 @@ impl SessionLeases {
     }
 
     pub fn busy(&self, id: &str) -> io::Result<bool> {
-        Ok(self.claim(id)?.is_none())
+        let held = crate::sync::lock(&self.leases);
+        let leases = held
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Application is closed"))?;
+        if leases.contains_key(id) {
+            return Ok(false);
+        }
+        self.lock_held(&format!("{}.lock", crate::digest::sha256_hex(id)))
     }
 
     pub fn close(&self) {
@@ -258,15 +273,23 @@ pub(crate) fn directory_exists(path: &Path) -> io::Result<bool> {
 
 /// Open a bounded regular input without following a final symlink or waiting on a FIFO.
 pub(crate) fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use rustix::fs::OFlags;
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32);
+    read_limited(open_regular(path, OpenOptions::new().read(true))?, limit)
+}
+
+/// Apply the file type check to the descriptor that the caller will use.
+pub(crate) fn open_regular(path: &Path, options: &mut OpenOptions) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    options
+        .mode(0o600)
+        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32);
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Expected a regular file",
+        ));
     }
-    read_limited(options.open(path)?, limit)
+    Ok(file)
 }
 
 pub(crate) fn read_limited(file: File, limit: u64) -> io::Result<Vec<u8>> {
@@ -290,26 +313,45 @@ pub(crate) fn read_limited(file: File, limit: u64) -> io::Result<Vec<u8>> {
 }
 
 pub(crate) fn private_file(path: &Path) -> std::io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
-    }
-    let file = options.open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("Expected a regular private file"));
-    }
-    Ok(file)
+    open_regular(
+        path,
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false),
+    )
 }
 
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn linked_private_directories_leave_the_target_untouched() -> Result<()> {
+        use std::os::unix::fs::symlink;
+        let state = tempfile::tempdir()?;
+        let outside = tempfile::tempdir()?;
+        let alias = state.path().join("alias");
+        symlink(outside.path(), &alias)?;
+        assert!(Storage::open(&alias.join("."), Path::new("project")).is_err());
+        let path = project_directory(state.path(), Path::new("project"));
+        std::fs::create_dir(state.path().join("projects"))?;
+        std::fs::set_permissions(outside.path(), std::fs::Permissions::from_mode(0o755))?;
+        symlink(outside.path(), &path)?;
+        assert!(Storage::open(state.path(), Path::new("project")).is_err());
+        std::fs::remove_file(&path)?;
+        std::fs::create_dir(&path)?;
+        symlink(outside.path(), path.join("session-locks"))?;
+        assert!(Storage::open(state.path(), Path::new("project")).is_err());
+        assert_eq!(
+            outside.path().metadata()?.permissions().mode() & 0o777,
+            0o755
+        );
+        assert_eq!(std::fs::read_dir(outside.path())?.count(), 0);
+        Ok(())
+    }
 
     #[test]
     fn persistence_is_private_and_lock_releases_with_owner() -> Result<()> {
@@ -335,8 +377,17 @@ mod tests {
             std::fs::metadata(&locks)?.permissions().mode() & 0o777,
             0o700
         );
+        assert!(!second.sessions.busy("absent")?);
+        assert!(!second.sessions.accepts_messages("absent")?);
+        assert_eq!(std::fs::read_dir(&locks)?.count(), 0);
+        let listening = storage.sessions.listen("one")?;
+        assert!(second.sessions.accepts_messages("one")?);
+        drop(listening);
+        assert!(!second.sessions.accepts_messages("one")?);
         let claim = storage.sessions.claim("one")?.ok_or("Missing claim")?;
         storage.sessions.keep(claim)?;
+        assert!(!storage.sessions.busy("one")?);
+        assert!(second.sessions.busy("one")?);
         assert!(second.sessions.claim("one")?.is_none());
         assert!(second.sessions.claim("two")?.is_some());
         // Model the shared open-file-description inherited during process spawn.
