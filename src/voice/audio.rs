@@ -172,7 +172,8 @@ pub(crate) struct Call {
     #[cfg(test)]
     pub(crate) channel: RealtimeVoiceChannel,
     pub(super) events: mpsc::Receiver<Heard>,
-    pub(super) preview: watch::Receiver<String>,
+    preview: watch::Receiver<String>,
+    speaking: watch::Receiver<bool>,
     pub(super) context: mpsc::Sender<String>,
     stop: CancellationToken,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -215,6 +216,16 @@ impl Call {
             events: events_tx.clone(),
         });
         let (preview_tx, preview) = watch::channel(String::new());
+        let (ended, speaking) = watch::channel(false);
+        let started = ended.clone();
+        provider.on_response_start(Arc::new(move |_| {
+            started.send_replace(true);
+            Box::pin(async { Ok(()) })
+        }));
+        provider.on_response_end(Arc::new(move |_| {
+            ended.send_replace(false);
+            Box::pin(async { Ok(()) })
+        }));
         dialogue.subscribe(&*provider, events_tx.clone(), preview_tx);
         let stop = CancellationToken::new();
         let failed = stop.child_token();
@@ -284,10 +295,33 @@ impl Call {
             channel: observed_channel,
             events,
             preview,
+            speaking,
             context,
             stop,
             task: Some(task),
         })
+    }
+
+    pub(super) fn indicator(&mut self) -> Option<String> {
+        if !self.preview.has_changed().unwrap_or(false)
+            && !self.speaking.has_changed().unwrap_or(false)
+        {
+            return None;
+        }
+        let speaking = *self.speaking.borrow_and_update();
+        let words = self.preview.borrow_and_update();
+        if !words.is_empty() {
+            let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(230))..];
+            return Some(format!("Mic › {recent}"));
+        }
+        Some(
+            if speaking {
+                "🔊 GPT-Live · speaking"
+            } else {
+                "Mic · listening"
+            }
+            .into(),
+        )
     }
 
     pub async fn close(mut self) {

@@ -327,11 +327,7 @@ impl Bridge {
 
     async fn listen(&mut self) {
         let Some(call) = &mut self.call else { return };
-        let preview = call
-            .preview
-            .has_changed()
-            .unwrap_or(false)
-            .then(|| call.preview.borrow_and_update().clone());
+        let label = call.indicator();
         let event = match call.events.try_recv() {
             Ok(event) => Some(event),
             Err(mpsc::error::TryRecvError::Disconnected) => {
@@ -339,13 +335,8 @@ impl Bridge {
             }
             Err(mpsc::error::TryRecvError::Empty) => None,
         };
-        if let Some(words) = preview {
-            if words.is_empty() {
-                self.status("Mic · listening");
-            } else {
-                let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(230))..];
-                self.status(&format!("Mic › {recent}"));
-            }
+        if let Some(label) = label {
+            self.status(&label);
         }
         match event {
             None => {}

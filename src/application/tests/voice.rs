@@ -34,12 +34,7 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
         .simulate_transcription(&session, words, user(false))
         .await
         .unwrap();
-    loop {
-        if matches!(event(&client).await, Event::BackgroundChanged {status:Some(s), ..} if s.label.contains(words))
-        {
-            break;
-        }
-    }
+    wait_for_indicator(&client, words).await;
     assert!(mock.requests.lock().unwrap().is_empty());
     provider
         .simulate_delegation(&session, "write-1", Default::default())
@@ -116,6 +111,15 @@ async fn assert_delegation_result(provider: &MockRealtimeProvider) {
     assert!(outputs[0].3);
 }
 
+async fn wait_for_indicator(client: &roomkit_tui::Client, label: &str) {
+    loop {
+        if matches!(event(client).await, Event::BackgroundChanged {status: Some(status), ..} if status.label.contains(label))
+        {
+            return;
+        }
+    }
+}
+
 fn control(arg: &str) -> Command {
     Command::Invoke {
         name: "voice".into(),
@@ -155,12 +159,7 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
     assert!(matches!(event(&client).await, Event::Snapshot(_)));
     command(&client, 1, "main", control(""));
     let channel = audio.recv().await.unwrap();
-    loop {
-        if matches!(event(&client).await, Event::BackgroundChanged {status:Some(s), ..} if s.label.contains("listening"))
-        {
-            break;
-        }
-    }
+    wait_for_indicator(&client, "listening").await;
     let room = voice_engine::model::RoomId::new("main").unwrap();
     let session = channel.get_room_sessions(&room).pop().unwrap();
     let mic = 400_i16.to_le_bytes().repeat(240);
@@ -175,11 +174,14 @@ async fn open(app: &Application, workspace: &std::path::Path) -> Attached {
             .any(|(_, data)| data.as_ref() == mic)
     );
 
+    provider.simulate_response_start(&session).await.unwrap();
+    wait_for_indicator(&client, "speaking").await;
     let speaker = 640_i16.to_le_bytes().repeat(240);
     provider
         .simulate_audio(&session, speaker.clone().into())
         .await
         .unwrap();
+    provider.simulate_response_end(&session).await.unwrap();
     tokio::time::timeout(Duration::from_secs(2), channel.drain_media(&session))
         .await
         .unwrap();
