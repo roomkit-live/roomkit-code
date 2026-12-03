@@ -5,12 +5,8 @@ use crate::remote::pool::WorkerProfile;
 use crate::remote::{AGENT, TOOLS as WORKER_TOOLS};
 
 impl State {
-    pub(super) fn is_remote(&self, id: &str) -> bool {
-        self.remote_worker && id == AGENT
-    }
-
     pub(super) fn register_remote(&self, kit: &RoomKit<SqliteStore>) -> Result<(), String> {
-        if !self.remote_worker {
+        if !self.runtime.remote_worker {
             return Ok(());
         }
         if self.agent(AGENT).is_some() {
@@ -81,7 +77,7 @@ impl WorkerAgents {
 
 impl Profiles {
     pub(crate) async fn remote_authorized(&self) -> bool {
-        self.state.lock().await.remote_worker
+        self.state.lock().await.runtime.remote_worker
     }
 
     pub(crate) async fn worker(
@@ -110,10 +106,10 @@ impl Profiles {
             ChannelId::new(AGENT).map_err(|e| e.to_string())?,
             None,
             self.policy.clone(),
-            state.instructions.clone(),
-            state.files.clone(),
-            state.compactions.clone(),
-            state.roster.clone(),
+            state.runtime.instructions.clone(),
+            state.runtime.files.clone(),
+            state.runtime.compactions.clone(),
+            state.runtime.roster.clone(),
         );
         Ok((
             slot.on_remote_executor(WorkerAgents {

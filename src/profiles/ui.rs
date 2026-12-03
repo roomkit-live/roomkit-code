@@ -280,7 +280,7 @@ impl Profiles {
             .get(&agent.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self.assemble(&agent, provider).await?;
-        state.ensure_slot(kit, id)?;
+        state.runtime.ensure_slot(kit, id)?;
         let mut next = current;
         next.agent = ChannelId::new(id).map_err(|_| "Invalid agent ID")?;
         let attached = self.attach(kit, &next, terminal).await?;
@@ -432,7 +432,7 @@ impl Profiles {
             .get(&profile.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self.assemble(&profile, provider).await?;
-        state.ensure_slot(kit, &profile.id)?;
+        state.runtime.ensure_slot(kit, &profile.id)?;
         next.agent = ChannelId::new(&profile.id).map_err(|_| "Invalid agent ID")?;
         let attached = self.attach(kit, next, terminal).await?;
         let written = state.save_agent(profile, scope);

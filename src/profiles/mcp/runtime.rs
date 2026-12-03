@@ -435,9 +435,9 @@ impl Profiles {
 
     fn invalidate_mcp(&self, state: &mut State, id: &str) {
         if !self.resources.tasks.agent_running(id) {
-            state.disable_configuration(id);
+            state.runtime.disable_configuration(id);
         }
-        state.outdated.insert(id.to_owned());
+        state.runtime.outdated.insert(id.to_owned());
     }
 
     /// Assembles the agent `shown` again on the server `id`, with the note

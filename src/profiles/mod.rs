@@ -10,6 +10,7 @@ pub(crate) mod model;
 mod model_choice;
 mod provider;
 mod reasoning;
+mod runtime;
 pub(crate) mod sidebar;
 mod skills;
 mod slot;
@@ -44,6 +45,7 @@ pub(crate) use mcp::McpTools;
 use model::{Agent, Authentication, PROJECT_SCHEMA, Project, Provider, Providers, TOOLS};
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;
+use runtime::AgentRuntime;
 use slot::AgentSlot;
 pub(crate) use worker::profile_id;
 
@@ -81,12 +83,7 @@ pub(crate) struct Profiles {
 }
 
 struct State {
-    remote_worker: bool,
-    instructions: Arc<crate::instructions::Instructions>,
-    compactions: Arc<crate::compaction::Compactions>,
-    /// The files the agents' tools change, which a slot settles as it closes.
-    files: Arc<crate::files::Files>,
-    policy: crate::permissions::Policy,
+    runtime: AgentRuntime,
     mcp: Document<mcp::Servers>,
     pending_mcp: Option<mcp::Pending>,
     executor_form: Option<executors::Pending>,
@@ -94,35 +91,9 @@ struct State {
     project: Document<Project>,
     /// Agents shared by every project, beside the shared connections.
     global: Document<Project>,
-    slots: BTreeMap<String, AgentSlot>,
-    /// The requests of every agent's `ask_user`, which each slot declares to
-    /// the engine as it registers.
-    asking: Option<roomkit::human_input::HumanInputHandler>,
-    tools: BTreeMap<String, Vec<AiTool>>,
-    /// What each configured agent's requests carry before their messages.
-    compositions: BTreeMap<String, crate::agent::Composition>,
-    /// The agents a task can be handed to, kept as the agent files change.
-    roster: Arc<crate::delegation::Roster>,
-    /// What every agent's turns are told of what came before them.
-    turn_ends: Arc<crate::turn_ends::TurnEnds>,
-    /// What serves every agent's `delegate_task`, once the engine is up.
-    delegation: Option<roomkit::tasks::DelegateHandler<SqliteStore>>,
     pending: Option<ui::Pending>,
     pending_delete: Option<deletion::Pending>,
     pending_gguf_removal: Option<ui::downloads::Removal>,
-    setup_error: Option<String>,
-    /// The model and the effort each agent runs with in the conversations
-    /// this instance opened, as each conversation keeps them: by room and
-    /// agent.
-    running: BTreeMap<(String, String), crate::sessions::Running>,
-    /// Why an agent could not be given the model and the effort a
-    /// conversation keeps for it, by room and agent: its turns there do not
-    /// start.
-    unfitted: BTreeMap<(String, String), String>,
-    /// The assembled agents whose profile or connection a reread of the
-    /// files changed: another instance wrote them, and these agents still
-    /// run on what they were assembled from.
-    outdated: std::collections::BTreeSet<String>,
     /// The price the configuration states for one server and model.
     configured_price: Option<ConfiguredPrice>,
 }
@@ -214,18 +185,21 @@ impl Profiles {
         let skill_catalogue =
             skills::Catalogue::load(settings.workspace.clone(), settings.state_dir.clone()).await?;
         let policy = crate::permissions::Policy::of_launch(settings.mode, settings.unattended);
-        let instructions = resources.instructions.clone();
-        let compactions = resources.compactions.clone();
-        let files = resources.files.clone();
-        let roster = resources.roster.clone();
-        roster.enable_pool(settings.executor_pool.is_some());
-        let turn_ends = resources.turn_ends.clone();
+        resources
+            .roster
+            .enable_pool(settings.executor_pool.is_some());
         // Nobody can answer a question in a launch nobody watches.
         let asking = (!settings.unattended)
             .then(crate::ask_user::handler)
             .transpose()
             .map_err(|error| error.to_string())?;
         let requests = asking.as_ref().map(|asking| asking.handler().clone());
+        let runtime = AgentRuntime::new(
+            &resources,
+            policy.clone(),
+            requests,
+            settings.remote_worker.is_some() || settings.executor_pool.is_some(),
+        );
         let pool = crate::remote::pool::Coordinator::for_launch(settings, &resources.tasks)
             .map_err(|e| e.to_string())?;
         let executor_inventory =
@@ -260,31 +234,16 @@ impl Profiles {
             mcp_runtime,
             reported: std::sync::Mutex::default(),
             state: Mutex::new(State {
-                remote_worker: settings.remote_worker.is_some() || settings.executor_pool.is_some(),
-                instructions,
-                compactions,
-                files,
-                policy,
+                runtime,
                 mcp,
                 pending_mcp: None,
                 executor_form: None,
                 providers,
                 project,
                 global,
-                slots: BTreeMap::new(),
-                asking: requests,
-                tools: BTreeMap::new(),
-                compositions: BTreeMap::new(),
-                roster,
-                turn_ends,
-                delegation: None,
                 pending: None,
                 pending_delete: None,
                 pending_gguf_removal: None,
-                outdated: std::collections::BTreeSet::new(),
-                setup_error: None,
-                running: BTreeMap::new(),
-                unfitted: BTreeMap::new(),
                 configured_price: settings.pricing.clone().map(|pricing| ConfiguredPrice {
                     kind: settings.provider,
                     base_url: settings.base_url.clone(),
@@ -309,7 +268,7 @@ impl Profiles {
         // over could end: no agent is served the delegation tools then.
         if !self.unattended {
             state.register_remote(kit)?;
-            state.delegation = Some(crate::delegation::handler(kit));
+            state.runtime.delegation = Some(crate::delegation::handler(kit));
             state.refresh_roster();
         }
         let id = match &conversation {
@@ -317,7 +276,7 @@ impl Profiles {
             None => state.selected().unwrap_or_else(|| "code".into()),
         };
         if conversation.is_some() && state.agent(&id).is_none() {
-            state.setup_error = Some(gone(&id));
+            state.runtime.setup_error = Some(gone(&id));
         }
         let channel = ChannelId::new(&id).map_err(|_| "Invalid agent ID")?;
         let assembled = if let Some(profile) = state.agent(&id) {
@@ -332,20 +291,17 @@ impl Profiles {
             match self.assemble(&profile, provider).await {
                 Ok(assembled) => Some(assembled),
                 Err(error) => {
-                    state.setup_error = Some(error);
+                    state.runtime.setup_error = Some(error);
                     None
                 }
             }
         } else {
             None
         };
-        let (agent, inventory) =
-            assembled.map_or((None, Inventory::default()), |(a, i)| (Some(a), i));
-        let configured = agent.is_some();
-        state.register(kit, &channel, agent)?;
-        if configured {
-            state.compositions.insert(id.clone(), inventory.composition);
-            state.tools.insert(id, inventory.tools);
+        if let Some((agent, inventory)) = assembled {
+            state.runtime.put(kit, &id, agent, inventory)?;
+        } else {
+            state.runtime.ensure_slot(kit, &id)?;
         }
         Ok(channel)
     }
@@ -379,9 +335,10 @@ impl Profiles {
         self.state
             .lock()
             .await
-            .tools
+            .runtime
+            .inventory
             .get(id)
-            .cloned()
+            .map(|inventory| inventory.tools.clone())
             .unwrap_or_default()
     }
 }

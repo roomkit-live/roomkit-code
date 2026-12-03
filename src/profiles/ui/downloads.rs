@@ -111,12 +111,18 @@ impl Profiles {
             .filter(|(agent, _)| local_providers.contains(&agent.provider))
             .map(|(agent, _)| agent.model)
             .collect();
-        models.extend(state.running.iter().filter_map(|((_, id), running)| {
+        models.extend(
             state
-                .agent(id)
-                .filter(|agent| local_providers.contains(&agent.provider))
-                .map(|_| running.model.clone())
-        }));
+                .runtime
+                .running
+                .iter()
+                .filter_map(|((_, id), running)| {
+                    state
+                        .agent(id)
+                        .filter(|agent| local_providers.contains(&agent.provider))
+                        .map(|_| running.model.clone())
+                }),
+        );
         drop(state);
         let active = self.local_models.removal_guard().await;
         crate::sync::blocking(|| {

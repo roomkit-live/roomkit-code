@@ -165,11 +165,11 @@ impl Profiles {
         let replacement = if selected {
             current.agent = ChannelId::new(next.as_deref().unwrap_or("code"))
                 .map_err(|_| "Invalid agent ID")?;
-            state.ensure_slot(kit, current.agent.as_str())?;
+            state.runtime.ensure_slot(kit, current.agent.as_str())?;
             attached = self.attach(kit, &current, terminal).await?;
-            let unfitted = next
-                .as_ref()
-                .filter(|id| !state.tools.contains_key(*id) || state.outdated.contains(*id));
+            let unfitted = next.as_ref().filter(|id| {
+                !state.runtime.inventory.contains_key(*id) || state.runtime.outdated.contains(*id)
+            });
             match unfitted.and_then(|id| state.agent(id)) {
                 Some(agent) => Some(match state.providers.value.profiles.get(&agent.provider) {
                     Some(provider) => self.assemble(&agent, provider).await,
@@ -184,9 +184,9 @@ impl Profiles {
         let removed = state.remove_agent(id, next.as_deref());
         self.saved_or_detached(kit, &current, attached, removed)
             .await?;
-        state.disable(id);
+        state.runtime.disable(id);
         if selected {
-            state.setup_error = None;
+            state.runtime.setup_error = None;
             match replacement {
                 Some(Ok((agent, tools))) => {
                     self.installed(kit, state, current.agent.as_str(), agent, tools)
@@ -195,10 +195,10 @@ impl Profiles {
                 Some(Err(error)) => {
                     let id = current.agent.as_str();
                     if !self.resources.tasks.agent_running(id) {
-                        state.disable_configuration(id);
+                        state.runtime.disable_configuration(id);
                     }
-                    state.outdated.insert(id.to_owned());
-                    state.setup_error = Some(error);
+                    state.runtime.outdated.insert(id.to_owned());
+                    state.runtime.setup_error = Some(error);
                 }
                 None => {}
             }
@@ -286,23 +286,4 @@ fn agent_deletion(
         agent.label.clone(),
         format!("{reach}Keep all conversation history. {next}"),
     ))
-}
-
-impl State {
-    /// Leaves agent `id` without a configuration: its turns are refused
-    /// until it is assembled again, as it is shown.
-    pub(super) fn disable_configuration(&mut self, id: &str) {
-        if let Some(slot) = self.slots.get(id) {
-            slot.disable();
-        }
-        self.tools.remove(id);
-        self.compositions.remove(id);
-    }
-
-    pub(super) fn disable(&mut self, id: &str) {
-        self.disable_configuration(id);
-        // What the conversations keep for it is read again when it is shown.
-        self.running.retain(|(_, agent), _| agent != id);
-        self.unfitted.retain(|(_, agent), _| agent != id);
-    }
 }

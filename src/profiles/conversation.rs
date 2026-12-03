@@ -34,6 +34,7 @@ impl State {
 
     pub(super) fn budget_override(&self, room: &str, id: &str) -> Option<u32> {
         let budget = self
+            .runtime
             .running
             .get(&(room.to_owned(), id.to_owned()))?
             .thinking_budget?;
@@ -67,7 +68,7 @@ impl State {
     /// effort the conversation keeps for it.
     pub(super) fn running_agent(&self, room: &str, id: &str) -> Option<Agent> {
         let mut agent = self.agent(id)?;
-        if let Some(running) = self.running.get(&(room.to_owned(), id.to_owned())) {
+        if let Some(running) = self.runtime.running.get(&(room.to_owned(), id.to_owned())) {
             self.apply_running(&mut agent, running);
         }
         Some(agent)
@@ -103,7 +104,7 @@ impl Profiles {
     async fn recall(&self, kit: &RoomKit<SqliteStore>, state: &mut State, view: &SessionConfig) {
         let (room, id) = (view.room.as_str(), view.agent.as_str());
         let key = (room.to_owned(), id.to_owned());
-        if self.resources.tasks.root_of(room) != room || state.running.contains_key(&key) {
+        if self.resources.tasks.root_of(room) != room || state.runtime.running.contains_key(&key) {
             return;
         }
         let Some(profile) = state.agent(id) else {
@@ -128,7 +129,7 @@ impl Profiles {
                 running
             }
         };
-        state.running.insert(key, running);
+        state.runtime.running.insert(key, running);
     }
 
     /// What `profile`'s agent runs with in `view`'s conversation, which
@@ -163,9 +164,9 @@ impl Profiles {
     pub(super) async fn fit(&self, state: &mut State, room: &str, id: &str) {
         let key = (room.to_owned(), id.to_owned());
         let prepared = self
-            .prepare_fit(state, room, id, state.running.get(&key))
+            .prepare_fit(state, room, id, state.runtime.running.get(&key))
             .await;
-        self.install_fit(state, room, id, prepared);
+        state.runtime.install_fit(room, id, prepared);
     }
 
     async fn prepare_fit(
@@ -178,7 +179,7 @@ impl Profiles {
         let Some((mut profile, running)) = state.agent(id).zip(running) else {
             return Ok(None);
         };
-        if own(&profile) == *running || !state.slots.contains_key(id) {
+        if own(&profile) == *running || !state.runtime.slots.contains_key(id) {
             return Ok(None);
         }
         state.apply_running(&mut profile, running);
@@ -194,29 +195,6 @@ impl Profiles {
         })
     }
 
-    fn install_fit(
-        &self,
-        state: &mut State,
-        room: &str,
-        id: &str,
-        prepared: Result<Option<PreparedAgent>, String>,
-    ) {
-        let Some(slot) = state.slots.get(id) else {
-            return;
-        };
-        self.resources.compactions.forget_in(room, id);
-        let key = (room.to_owned(), id.to_owned());
-        state.unfitted.remove(&key);
-        match prepared {
-            Ok(None) => slot.unfit(room),
-            Ok(Some(runtime)) => slot.fit(room, Ok(runtime.install())),
-            Err(reason) => {
-                slot.fit(room, Err(reason.clone()));
-                state.unfitted.insert(key, reason);
-            }
-        }
-    }
-
     /// Installs `runtime` as agent `id`'s own configuration, then gives the
     /// conversations this instance opened the one each keeps for it,
     /// assembled anew: what the agent's profile holds beside its model and
@@ -230,10 +208,10 @@ impl Profiles {
         inventory: Inventory,
     ) -> Result<(), String> {
         if self.resources.tasks.agent_running(id) {
-            state.outdated.insert(id.to_owned());
+            state.runtime.outdated.insert(id.to_owned());
             return Ok(());
         }
-        state.install(kit, id, runtime, inventory)?;
+        state.runtime.install(kit, id, runtime, inventory)?;
         self.refit(state, id).await;
         Ok(())
     }
@@ -242,6 +220,7 @@ impl Profiles {
     /// keeps for agent `id`, assembled anew.
     async fn refit(&self, state: &mut State, id: &str) {
         let rooms: Vec<String> = state
+            .runtime
             .running
             .keys()
             .filter(|(_, agent)| agent == id)
@@ -266,21 +245,21 @@ impl Profiles {
         current: &str,
         affected: impl Fn(&Agent) -> bool,
     ) {
-        let assembled: Vec<String> = state.tools.keys().cloned().collect();
+        let assembled: Vec<String> = state.runtime.inventory.keys().cloned().collect();
         for id in assembled {
-            if id == current || state.is_remote(&id) {
+            if id == current || state.runtime.is_remote(&id) {
                 continue;
             }
             let Some(agent) = state.agent(&id).filter(|agent| affected(agent)) else {
                 continue;
             };
             if self.resources.tasks.agent_running(&id) {
-                state.outdated.insert(id);
+                state.runtime.outdated.insert(id);
                 continue;
             }
             if self.reassembled(kit, state, &agent).await.is_err() {
-                state.disable_configuration(&id);
-                state.outdated.insert(id.clone());
+                state.runtime.disable_configuration(&id);
+                state.runtime.outdated.insert(id.clone());
                 let fields = serde_json::json!({"agent": id});
                 self.diagnostics
                     .record("agent_reinstall_failed", fields, None);
@@ -300,7 +279,7 @@ impl Profiles {
         let connection = connections.get(&agent.provider);
         let connection = connection.ok_or("The agent references an unknown connection")?;
         let (runtime, inventory) = self.assemble(agent, connection).await?;
-        state.put(kit, &agent.id, runtime, inventory)?;
+        state.runtime.put(kit, &agent.id, runtime, inventory)?;
         self.refit(state, &agent.id).await;
         Ok(())
     }
@@ -316,7 +295,7 @@ impl Profiles {
     ) -> Result<(), String> {
         state.reload_providers()?;
         state.reload_agents()?;
-        for id in std::mem::take(&mut state.outdated) {
+        for id in std::mem::take(&mut state.runtime.outdated) {
             self.catch_up(kit, state, id).await;
         }
         Ok(())
@@ -328,14 +307,14 @@ impl Profiles {
     /// files now say, stays as it was assembled and is tried at the next
     /// reread, the reason recorded.
     async fn catch_up(&self, kit: &RoomKit<SqliteStore>, state: &mut State, id: String) {
-        let Some(agent) = state.agent(&id).filter(|_| !state.is_remote(&id)) else {
+        let Some(agent) = state.agent(&id).filter(|_| !state.runtime.is_remote(&id)) else {
             return;
         };
         let busy = self.resources.tasks.agent_running(&id);
         if busy || self.reassembled(kit, state, &agent).await.is_err() {
             let fields = serde_json::json!({"agent": id, "running_a_task": busy});
             self.diagnostics.record("agent_left_outdated", fields, None);
-            state.outdated.insert(id);
+            state.runtime.outdated.insert(id);
         }
     }
 
@@ -361,6 +340,7 @@ impl Profiles {
         .await
         .map_err(|_| "Could not keep this conversation's model and effort")?;
         state
+            .runtime
             .running
             .insert((room.to_owned(), id.to_owned()), running);
         self.fit(state, room, id).await;
@@ -416,9 +396,10 @@ impl Profiles {
         .await
         .map_err(|_| "Could not keep this conversation's model and effort")?;
         state
+            .runtime
             .running
             .insert((room.to_owned(), id.to_owned()), running);
-        self.install_fit(state, room, id, Ok(prepared));
+        state.runtime.install_fit(room, id, Ok(prepared));
         let mut next = current;
         state.view(&mut next);
         Ok(CommandResult::Switch(Box::new(next)))

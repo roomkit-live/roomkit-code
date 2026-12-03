@@ -90,7 +90,11 @@ impl Profiles {
     pub(crate) async fn sidebar(&self, current: &SessionConfig) -> (SidebarSpec, bool) {
         let instructions = self.instruction_chars(current).await;
         let state = self.state.lock().await;
-        let composition = state.compositions.get(current.agent.as_str());
+        let composition = state
+            .runtime
+            .inventory
+            .get(current.agent.as_str())
+            .map(|inventory| &inventory.composition);
         let agent = state.agent(current.agent.as_str());
         let mut agent_entries = Vec::new();
         if let Some(profile) = agent {

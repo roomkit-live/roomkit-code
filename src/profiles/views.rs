@@ -68,9 +68,9 @@ impl Profiles {
         let mut state = self.state.lock().await;
         let id = agent.to_string();
         view.agent = agent;
-        state.ensure_slot(kit, &id)?;
+        state.runtime.ensure_slot(kit, &id)?;
         self.attach(kit, view, terminal).await?;
-        if !state.tools.contains_key(&id) {
+        if !state.runtime.inventory.contains_key(&id) {
             let assembled = match state.agent(&id) {
                 None => Err(gone(&id)),
                 Some(profile) => match state.providers.value.profiles.get(&profile.provider) {
@@ -83,7 +83,7 @@ impl Profiles {
                     self.installed(kit, &mut state, &id, runtime, inventory)
                         .await?;
                 }
-                Err(error) => state.setup_error = Some(error),
+                Err(error) => state.runtime.setup_error = Some(error),
             }
         }
         // With the model and the effort the conversation keeps for it.

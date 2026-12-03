@@ -8,7 +8,7 @@ impl State {
     /// Sets the roster to the agents this project can use, as the agent files
     /// read last list them; none while no agent is served `delegate_task`.
     pub(super) fn refresh_roster(&self) {
-        let mut agents: Vec<_> = match self.delegation {
+        let mut agents: Vec<_> = match self.runtime.delegation {
             Some(_) => self
                 .agents()
                 .into_iter()
@@ -16,13 +16,13 @@ impl State {
                 .collect(),
             None => Vec::new(),
         };
-        if self.remote_worker && self.delegation.is_some() {
+        if self.runtime.remote_worker && self.runtime.delegation.is_some() {
             agents.push((
                 crate::names::REMOTE_AGENT.into(),
                 crate::remote::LABEL.into(),
             ));
         }
-        self.roster.set(agents);
+        self.runtime.roster.set(agents);
     }
 }
 
@@ -42,7 +42,7 @@ impl Profiles {
         id: &str,
     ) -> Result<(), String> {
         let mut state = self.state.lock().await;
-        if state.is_remote(id) {
+        if state.runtime.is_remote(id) {
             return Ok(());
         }
         let agent = state.agent(id).ok_or("Unknown agent")?;
@@ -53,6 +53,6 @@ impl Profiles {
             .get(&agent.provider)
             .ok_or("The agent references an unknown connection")?;
         let (runtime, inventory) = self.assemble(&agent, provider).await?;
-        state.put(kit, id, runtime, inventory)
+        state.runtime.put(kit, id, runtime, inventory)
     }
 }

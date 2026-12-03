@@ -130,6 +130,7 @@ fn conversation_settings(
     profile: &Agent,
 ) -> crate::sessions::Running {
     state
+        .runtime
         .running
         .get(&(view.room.to_string(), profile.id.clone()))
         .cloned()

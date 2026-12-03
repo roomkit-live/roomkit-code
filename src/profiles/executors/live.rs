@@ -142,8 +142,8 @@ impl<'a> Change<'a> {
     ) -> Result<&'static str, String> {
         let enabled = self.next.is_some();
         let previous = self.coordinator.replace(self.next);
-        state.remote_worker = enabled;
-        state.roster.enable_pool(enabled);
+        state.runtime.remote_worker = enabled;
+        state.runtime.roster.enable_pool(enabled);
         state.refresh_roster();
         // The previous pool is closed whatever happens to the agents: an
         // agent that fails to install must not leave it open.
@@ -175,7 +175,7 @@ async fn prepare_agents(
     inventory: Option<pool::Inventory>,
 ) -> Result<Vec<(String, PreparedAgent, Inventory)>, String> {
     let mut agents = Vec::new();
-    for id in state.tools.keys() {
+    for id in state.runtime.inventory.keys() {
         let Some(profile) = state.agent(id) else {
             continue;
         };
@@ -208,7 +208,7 @@ pub(super) async fn save(
     let toggled = change
         .as_ref()
         .map(|c| c.next.is_some())
-        .filter(|&next| next != state.remote_worker);
+        .filter(|&next| next != state.runtime.remote_worker);
     if let Some(enabled) = toggled
         && let Err(error) = set_declaration(kit, enabled)
     {

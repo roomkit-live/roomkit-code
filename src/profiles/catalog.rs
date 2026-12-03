@@ -86,7 +86,7 @@ impl State {
     /// Save `agent` in `scope`, moving it out of the other one: the form's
     /// create, edit and move. A new global ID is first claimed in every project.
     pub(super) fn save_agent(&mut self, agent: Agent, scope: Scope) -> Result<(), String> {
-        if self.is_remote(&agent.id) {
+        if self.runtime.is_remote(&agent.id) {
             return Err("This agent ID is reserved by --remote-worker".into());
         }
         let saved = self.write_agent(agent, scope);
@@ -319,7 +319,7 @@ impl State {
             let connection = agent.as_ref().and_then(|a| connections.get(&a.provider));
             (id.clone(), serde_json::json!([agent, connection]))
         };
-        self.tools.keys().map(read).collect()
+        self.runtime.inventory.keys().map(read).collect()
     }
 
     /// Rereads files with `reread`, and notes the assembled agents whose
@@ -335,7 +335,7 @@ impl State {
         let changed = before
             .into_iter()
             .filter(|(id, from)| after.get(id) != Some(from));
-        self.outdated.extend(changed.map(|(id, _)| id));
+        self.runtime.outdated.extend(changed.map(|(id, _)| id));
         reread
     }
 }
