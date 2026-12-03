@@ -58,7 +58,9 @@ impl Key {
     fn mac(&self, what: &[&Value]) -> Option<Hmac<Sha256>> {
         let mut sealed = vec![json!(self.group)];
         sealed.extend(what.iter().map(|value| (*value).clone()));
-        let sealed = serde_json::to_vec(&sealed).ok()?;
+        let mut canonical = Value::Array(sealed);
+        canonical.sort_all_objects();
+        let sealed = serde_json::to_vec(&canonical).ok()?;
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.secret).ok()?;
         mac.update(&sealed);
         Some(mac)
@@ -198,6 +200,7 @@ pub(in crate::messages) struct Guard {
     /// The refusals already recorded, one bit each: a broker flooded with
     /// unsealed messages adds a line per kind to the log, not one each.
     recorded: Arc<AtomicU8>,
+    title_queries: Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>,
 }
 
 impl Guard {
@@ -206,12 +209,26 @@ impl Guard {
             key,
             diagnostics,
             recorded: Arc::default(),
+            title_queries: Arc::default(),
         }
     }
 
     /// The seal of a message this session sends, if it has a key.
     pub(super) fn seal(&self, id: &EventId, mail: &Value) -> crate::Result<Option<String>> {
         self.key.as_ref().map(|key| key.seal(id, mail)).transpose()
+    }
+
+    pub(super) fn fresh_title(&self, id: &EventId, issued: u64, now: u64) -> bool {
+        if now.abs_diff(issued) > 30 {
+            return false;
+        }
+        let mut seen = crate::sync::lock(&self.title_queries);
+        seen.retain(|_, expires| *expires >= now);
+        if seen.len() >= 4096 || seen.contains_key(id.as_str()) {
+            return false;
+        }
+        seen.insert(id.to_string(), issued.saturating_add(30));
+        true
     }
 
     /// Check a directory query or reply without reporting a mail delivery failure.

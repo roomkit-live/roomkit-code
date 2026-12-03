@@ -3,7 +3,7 @@ use super::{Kit, Network};
 use crate::messages::{
     Messages,
     record::{Kind, Mail},
-    reply::Acknowledgement,
+    reply::{Acknowledgement, Unreachable},
 };
 use roomkit::{
     ConversationStore,
@@ -14,9 +14,9 @@ const PENDING: &str = "roomkit_code:pending_session_responses:v1";
 
 impl Network {
     // The caller holds the response lock while changing the room's pending set.
-    pub(super) async fn remove_pending(&self, kit: &Kit, id: &EventId) -> crate::Result<()> {
+    pub(super) async fn remove_pending(&self, kit: &Kit, id: &str) -> crate::Result<()> {
         let mut entries = self.pending_responses(kit).await?;
-        entries.remove(id.as_str());
+        entries.remove(id);
         self.save_pending(kit, entries).await
     }
 
@@ -46,10 +46,18 @@ impl Network {
     ) -> crate::Result<()> {
         let pending = self.pending_responses(kit).await?;
         for (raw, value) in pending {
-            let id = EventId::new(raw)?;
+            let Ok(id) = EventId::new(&raw) else {
+                let _guard = self.responses.lock().await;
+                self.remove_pending(kit, &raw).await?;
+                continue;
+            };
             if let Err(error) = self.retry_response(kit, &id, value).await {
                 let text = format!("Could not confirm the response to {id} after restart: {error}");
                 messages.interrupted(kit, &self.room, &id, &text).await?;
+                if error.is::<Unreachable>() {
+                    let _guard = self.responses.lock().await;
+                    self.remove_pending(kit, id.as_str()).await?;
+                }
             }
         }
         Ok(())
@@ -68,16 +76,26 @@ impl Network {
         if room.organization_id.is_some()
             || !crate::messages::writable(kit, &self.room, None).await?
         {
-            return Err("The original session no longer admits network correspondence".into());
+            return Err(Unreachable.into());
         }
-        let response: Mail = serde_json::from_value(value)?;
+        let response: Mail = serde_json::from_value(value).map_err(|_| Unreachable)?;
         if !matches!(&response.kind, Kind::Reply(original) | Kind::Notice(original) if original == id)
         {
-            return Err("Invalid pending response".into());
+            return Err(Unreachable.into());
         }
         let (_, original) =
             crate::messages::reply::original(kit, &self.room, id.to_string()).await?;
-        let route = original.remote.ok_or("Missing original return route")?;
+        let route = original.remote.ok_or(Unreachable)?;
+        // A replacement address for the same room proves that the original
+        // ephemeral mailbox has expired. A broker outage is retryable.
+        let peers = self.contacts().await?;
+        let peer_room = super::room_of(&route.from).ok_or(Unreachable)?;
+        if !self.owns_endpoint(kit, &response.from, &route.to).await?
+            || (!peers.iter().any(|(id, _)| id == &route.from)
+                && peers.iter().any(|(_, room)| room == &peer_room))
+        {
+            return Err(Unreachable.into());
+        }
         match self.reply(kit, &route, &response).await? {
             Acknowledgement::Saved => Ok(()),
             Acknowledgement::LocalWritePending => {
@@ -90,7 +108,7 @@ impl Network {
         let _guard = self.responses.lock().await;
         if self.receipt(kit, id).await?.is_some_and(|r| r.sent) {
             // Confirmation reached disk just before the process stopped.
-            self.remove_pending(kit, id).await?;
+            self.remove_pending(kit, id.as_str()).await?;
             return Ok(true);
         }
         Ok(false)

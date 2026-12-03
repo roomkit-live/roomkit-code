@@ -117,7 +117,7 @@ impl Network {
                 Some(fields.into_iter().collect()),
             )
             .await?;
-        self.remove_pending(kit, original).await
+        self.remove_pending(kit, original.as_str()).await
     }
 }
 

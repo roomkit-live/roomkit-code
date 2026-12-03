@@ -112,10 +112,15 @@ pub(super) async fn group_contacts(net: &Network) -> Result<Vec<Contact>, String
     let mut names = net.titles(&peers).await;
     Ok(peers
         .into_iter()
-        .map(|(id, room)| Contact {
-            name: names.remove(&id).unwrap_or_else(|| room.to_string()),
-            room,
-            remote: Some(id),
+        .filter_map(|(id, room)| {
+            let name = names
+                .remove(&id)
+                .or_else(|| (!net.requires_peer_proof()).then(|| room.to_string()))?;
+            Some(Contact {
+                name,
+                room,
+                remote: Some(id),
+            })
         })
         .collect())
 }

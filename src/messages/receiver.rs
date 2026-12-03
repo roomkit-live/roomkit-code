@@ -100,9 +100,7 @@ impl Messages {
         posts: &mut Posts,
         diagnostics: &std::sync::Arc<crate::diagnostics::Diagnostics>,
     ) -> crate::Result<()> {
-        let local_only = self
-            .network_unavailable
-            .load(std::sync::atomic::Ordering::Acquire);
+        let local_only = !self.is_group_endpoint(room);
         let mut cursor = Cursor::load(kit, room, local_only).await?;
         let mut delay = Duration::from_millis(750);
         loop {

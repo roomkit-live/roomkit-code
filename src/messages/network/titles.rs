@@ -15,6 +15,7 @@ const PREFIX: &str = "session-title-";
 #[serde(deny_unknown_fields)]
 struct Query {
     id: EventId,
+    issued: u64,
     seal: Option<String>,
 }
 
@@ -25,8 +26,15 @@ struct Reply {
     seal: Option<String>,
 }
 
-fn request(channel: &ChannelId) -> Value {
-    json!([VERB, "request", channel])
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn request(channel: &ChannelId, issued: u64) -> Value {
+    json!([VERB, "request", channel, issued])
 }
 
 fn response(channel: &ChannelId, title: &Option<String>) -> Value {
@@ -46,7 +54,12 @@ pub(super) async fn answer(
         .as_str()
         .strip_prefix(PREFIX)
         .is_some_and(|s| digest(s, 32))
-        || !guard.authentic(&query.id, &request(channel), query.seal.as_deref())
+        || !guard.authentic(
+            &query.id,
+            &request(channel, query.issued),
+            query.seal.as_deref(),
+        )
+        || !guard.fresh_title(&query.id, query.issued, now())
     {
         return Err("Invalid session title request".into());
     }
@@ -58,10 +71,12 @@ pub(super) async fn answer(
 impl Network {
     async fn peer_title(&self, channel: &ChannelId, room: RoomId) -> Option<String> {
         let id = EventId::new(format!("{PREFIX}{}", uuid::Uuid::new_v4().simple())).ok()?;
-        let seal = self.guard.seal(&id, &request(channel)).ok()?;
-        let mut call = ChannelCall::new(channel.clone(), room, VERB);
+        let issued = now();
+        let seal = self.guard.seal(&id, &request(channel, issued)).ok()?;
+        let mut call = ChannelCall::new(channel.clone(), room.clone(), VERB);
         call.arguments = serde_json::from_value(json!(Query {
             id: id.clone(),
+            issued,
             seal
         }))
         .ok()?;
@@ -80,10 +95,19 @@ impl Network {
         {
             return None;
         }
-        crate::sessions::names::parse(&reply.title?).ok()
+        Some(
+            reply
+                .title
+                .and_then(|title| crate::sessions::names::parse(&title).ok())
+                .unwrap_or_else(|| room.to_string()),
+        )
     }
 
-    /// Discovery decides availability; a missing or slow title never removes that peer.
+    pub(in crate::messages) fn requires_peer_proof(&self) -> bool {
+        self.guard.sealed()
+    }
+
+    /// Challenge each mailbox and collect the names of responding peers.
     pub(in crate::messages) async fn titles(
         &self,
         peers: &[(ChannelId, RoomId)],
