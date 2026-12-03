@@ -1,6 +1,5 @@
 //! User connections and project agent composition, independent of terminal widgets.
 mod assembly;
-mod catalog;
 mod conversation;
 mod deletion;
 mod discovery;
@@ -15,7 +14,6 @@ mod runtime;
 pub(crate) mod sidebar;
 mod skills;
 mod slot;
-mod startup;
 mod state;
 mod store;
 mod subscription_form;
@@ -34,7 +32,6 @@ use roomkit_tui_engine::SessionConfig;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 
-use crate::storage::document::Document;
 use crate::{
     agent::{CodeAgent, Inventory, PreparedAgent},
     config::Settings,
@@ -43,12 +40,13 @@ use crate::{
 #[cfg(test)]
 pub(crate) use discovery::SUBSCRIPTION_SERVER;
 pub(crate) use mcp::McpTools;
-use model::{Agent, Authentication, PROJECT_SCHEMA, Project, Provider, Providers, TOOLS};
+use model::{Agent, Authentication, Provider, TOOLS};
 use pending::PendingUi;
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;
 use runtime::AgentRuntime;
 use slot::AgentSlot;
+use store::{ProfileStore, Scope};
 pub(crate) use worker::profile_id;
 
 pub(crate) struct Profiles {
@@ -85,11 +83,7 @@ pub(crate) struct Profiles {
 
 struct State {
     runtime: AgentRuntime,
-    mcp: Document<mcp::Servers>,
-    providers: Document<Providers>,
-    project: Document<Project>,
-    /// Agents shared by every project, beside the shared connections.
-    global: Document<Project>,
+    store: ProfileStore,
     pending: Option<PendingUi>,
     /// The price the configuration states for one server and model.
     configured_price: Option<ConfiguredPrice>,
@@ -169,15 +163,18 @@ impl Profiles {
             settings.debug,
         )
         .map_err(|_| "Cannot open the private diagnostic log")?;
-        let startup::Documents {
-            mcp,
-            providers,
-            project,
-            global,
-        } = startup::load(settings, storage, authentication).await?;
+        let store = ProfileStore::load(settings, storage, authentication).await?;
         let resources = match resources {
             Some(resources) => resources,
-            None => startup::workspace_tools(settings, storage).await?,
+            None => crate::agent::Resources::new(
+                &settings.workspace,
+                storage.database.parent().ok_or("Missing state directory")?,
+                &settings.state_dir,
+                &settings.inherit_env,
+                settings.unattended,
+            )
+            .await
+            .map_err(|_| "Could not initialize workspace tools")?,
         };
         let skills =
             skills::Service::open(settings.workspace.clone(), settings.state_dir.clone()).await?;
@@ -228,12 +225,8 @@ impl Profiles {
             reported: std::sync::Mutex::default(),
             state: Mutex::new(State {
                 runtime,
-                mcp,
-                providers,
-                project,
-                global,
+                store,
                 pending: None,
-
                 configured_price: settings.pricing.clone().map(|pricing| ConfiguredPrice {
                     kind: settings.provider,
                     base_url: settings.base_url.clone(),
@@ -263,18 +256,16 @@ impl Profiles {
         }
         let id = match &conversation {
             Some(agent) => agent.to_string(),
-            None => state.selected().unwrap_or_else(|| "code".into()),
+            None => state.store.selected().unwrap_or_else(|| "code".into()),
         };
-        if conversation.is_some() && state.agent(&id).is_none() {
+        if conversation.is_some() && state.store.agent(&id).is_none() {
             state.runtime.setup_error = Some(gone(&id));
         }
         let channel = ChannelId::new(&id).map_err(|_| "Invalid agent ID")?;
-        let assembled = if let Some(profile) = state.agent(&id) {
+        let assembled = if let Some(profile) = state.store.agent(&id) {
             let provider = state
-                .providers
-                .value
-                .profiles
-                .get(&profile.provider)
+                .store
+                .provider(&profile.provider)
                 .ok_or("Agent references an unknown provider")?;
             // A missing environment credential should not prevent opening its
             // settings. The view disables messages until configuration succeeds.
@@ -303,14 +294,15 @@ impl Profiles {
     /// The name of the connection agent `id` runs on.
     pub async fn provider_label(&self, id: &str) -> Option<String> {
         let state = self.state.lock().await;
-        let agent = state.agent(id)?;
-        Some(state.provider_label(&agent).to_owned())
+        let agent = state.store.agent(id)?;
+        Some(state.store.provider_label(&agent).to_owned())
     }
 
     pub(crate) async fn plan_agents(&self) -> Vec<String> {
         self.state
             .lock()
             .await
+            .store
             .agents()
             .into_iter()
             .map(|(agent, _)| agent.id)

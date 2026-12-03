@@ -441,12 +441,13 @@ impl Profiles {
         let mut state = self.state.lock().await;
         let shown = current.agent.as_str();
         let affected: Vec<_> = state
+            .store
             .agents()
             .into_iter()
             .filter(|(agent, _)| agent.id == shown || agent.mcp.contains_key(id))
             .map(|(agent, _)| agent.id)
             .collect();
-        let reload = store::edit_lease(&self.state_dir).and_then(|lease| {
+        let reload = state.store.edit_lease().and_then(|lease| {
             state.reload_agents()?;
             state.reload_providers()?;
             Ok(lease)
@@ -488,7 +489,7 @@ impl Profiles {
         id: &str,
         activate: bool,
     ) -> Result<Option<String>, String> {
-        let Some(mut profile) = state.agent(shown) else {
+        let Some(mut profile) = state.store.agent(shown) else {
             return Ok(activate.then(||format!("MCP server {id} connected. Configure an agent with /agents, then choose its tools in /mcp.")));
         };
         let selects = activate && !profile.mcp.contains_key(id);
@@ -500,10 +501,8 @@ impl Profiles {
         let changed = selects && profile.mcp.contains_key(id);
         profile.validate()?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+            .store
+            .provider(&profile.provider)
             .ok_or("Unknown provider")?;
         let (agent, tools) = self.assemble(&profile, provider).await?;
         if changed {

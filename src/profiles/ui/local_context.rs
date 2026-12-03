@@ -20,7 +20,10 @@ impl Profiles {
         state: &mut State,
         current: &SessionConfig,
     ) -> Result<CommandResult, String> {
-        let agent = state.agent(current.agent.as_str()).ok_or("Unknown agent")?;
+        let agent = state
+            .store
+            .agent(current.agent.as_str())
+            .ok_or("Unknown agent")?;
         let field = field(
             "context",
             "Context capacity",
@@ -59,8 +62,10 @@ impl Profiles {
     ) -> Result<(), String> {
         state.reload_agents()?;
         state.reload_providers()?;
-        let mut agent = state.agent(id).ok_or("Unknown agent")?;
-        if id != view.agent.as_str() || agent.provider != provider || !state.uses_llama_cpp(&agent)
+        let mut agent = state.store.agent(id).ok_or("Unknown agent")?;
+        if id != view.agent.as_str()
+            || agent.provider != provider
+            || !state.store.uses_llama_cpp(&agent)
         {
             return Err("The local agent changed. Reopen /model.".into());
         }

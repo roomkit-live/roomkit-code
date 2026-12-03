@@ -73,7 +73,7 @@ impl Profiles {
     /// and the compaction takes it as its ceiling. The
     /// same model keeps its capacity.
     pub(super) fn switch(&self, state: &State, agent: &mut Agent, model: &str) {
-        if agent.model != model && !state.uses_llama_cpp(agent) {
+        if agent.model != model && !state.store.uses_llama_cpp(agent) {
             agent.context_window = self.reported(&agent.provider, model);
         }
         agent.model = model.into();
@@ -122,7 +122,7 @@ impl Profiles {
         current: SessionConfig,
         connection: &str,
     ) -> Result<CommandResult, String> {
-        let connections = &state.providers.value.profiles;
+        let connections = &state.store.providers().profiles;
         let only = if connections.len() == 1 {
             connections.keys().next().map(String::as_str)
         } else {
@@ -161,12 +161,10 @@ impl Profiles {
         current: SessionConfig,
         id: &str,
     ) -> Result<CommandResult, String> {
-        let agent = state.agent(id).ok_or("Unknown agent")?;
+        let agent = state.store.agent(id).ok_or("Unknown agent")?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?
             .clone();
         // A listing reads a server: the other profile commands do not wait on it.
@@ -235,10 +233,8 @@ impl Profiles {
             .running_agent(current.room.as_str(), current.agent.as_str())
             .ok_or("Configure an agent with /agents first")?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?
             .clone();
         // A listing reads a server: the other profile commands do not wait on it.

@@ -10,20 +10,12 @@ pub(super) fn connection_form(
     id: Option<&str>,
 ) -> Result<CommandResult, String> {
     let existing = match id {
-        Some(id) => Some(
-            state
-                .providers
-                .value
-                .profiles
-                .get(id)
-                .ok_or("Unknown provider")?
-                .clone(),
-        ),
+        Some(id) => Some(state.store.provider(id).ok_or("Unknown provider")?.clone()),
         None => None,
     };
     let Some(existing) = existing else {
-        state.providers.value.check_room()?;
-        let form = provider_form(None, state, uuid::Uuid::new_v4().to_string());
+        state.store.providers().check_room()?;
+        let form = provider_form(None, &state.store, uuid::Uuid::new_v4().to_string());
         return Ok(open_form(state, current, form, Target::Provider(None)));
     };
     if let Some((service, _)) = existing.authentication.account() {
@@ -39,7 +31,7 @@ pub(super) fn connection_form(
             },
         ),
         None => (
-            provider_form(Some(&existing), state, form_id),
+            provider_form(Some(&existing), &state.store, form_id),
             Target::Provider(Some(existing.id.clone())),
         ),
     };
@@ -56,7 +48,7 @@ pub(super) fn subscription_form(
     let subscription = super::subscriptions::find(id)
         .filter(|s| matches!(s.credential, super::subscriptions::Credential::Key { .. }))
         .ok_or("Unknown subscription")?;
-    state.providers.value.check_room()?;
+    state.store.providers().check_room()?;
     let target = Target::Subscription {
         subscription,
         original: None,
@@ -74,14 +66,14 @@ pub(super) fn new_agent_form(
     (provider, model, reported): (&str, &str, Option<u64>),
     typed: bool,
 ) -> Result<CommandResult, String> {
-    if !state.providers.value.profiles.contains_key(provider)
+    if !state.store.providers().profiles.contains_key(provider)
         || model.is_empty() != typed
         || !(model.is_empty() || listable(model))
     {
         return Err("Invalid provider/model selection".into());
     }
     let on = Some((provider, model, reported));
-    let form = agent_form(None, state, uuid::Uuid::new_v4().to_string(), on)?;
+    let form = agent_form(None, &state.store, uuid::Uuid::new_v4().to_string(), on)?;
     Ok(open_form(state, current, form, Target::Agent(None)))
 }
 
@@ -92,7 +84,12 @@ pub(super) fn edit_agent_form(
     existing: Option<&Agent>,
 ) -> Result<CommandResult, String> {
     let target = Target::Agent(existing.map(|agent| agent.id.clone()));
-    let form = agent_form(existing, state, uuid::Uuid::new_v4().to_string(), None)?;
+    let form = agent_form(
+        existing,
+        &state.store,
+        uuid::Uuid::new_v4().to_string(),
+        None,
+    )?;
     Ok(open_form(state, current, form, target))
 }
 
@@ -145,13 +142,15 @@ fn provider_type(kind: ProviderKind) -> FormField {
     )
 }
 
-pub(super) fn provider_form(existing: Option<&Provider>, state: &State, id: String) -> FormSpec {
+pub(super) fn provider_form(
+    existing: Option<&Provider>,
+    store: &ProfileStore,
+    id: String,
+) -> FormSpec {
     let default = Provider {
         subscription: None,
         kind: ProviderKind::OpenAi,
-        id: next_id("provider", |id| {
-            state.providers.value.profiles.contains_key(id)
-        }),
+        id: next_id("provider", |id| store.providers().profiles.contains_key(id)),
         label: "New provider".into(),
         base_url: String::new(),
         authentication: Authentication::None,
@@ -238,22 +237,22 @@ pub(super) fn provider_form(existing: Option<&Provider>, state: &State, id: Stri
 
 pub(super) fn agent_form(
     existing: Option<&Agent>,
-    state: &State,
+    store: &ProfileStore,
     id: String,
     preset: Option<(&str, &str, Option<u64>)>,
 ) -> Result<FormSpec, String> {
-    if state.providers.value.profiles.is_empty() {
+    if store.providers().profiles.is_empty() {
         return Err("Add a connection with /providers first".into());
     }
     // Only a new agent's default ID avoids other projects' IDs.
     let elsewhere = if existing.is_none() {
-        state.other_ids()
+        store.other_ids()
     } else {
         Vec::new()
     };
     let default = Agent {
         id: next_id("agent", |id| {
-            state.scope(id).is_some() || elsewhere.iter().any(|used| used == id)
+            store.scope(id).is_some() || elsewhere.iter().any(|used| used == id)
         }),
         label: "New agent".into(),
         provider: preset.map_or("", |p| p.0).into(),
@@ -293,9 +292,8 @@ pub(super) fn agent_form(
             "Connection shared with other agents",
             true,
             FieldKind::Choice {
-                choices: state
-                    .providers
-                    .value
+                choices: store
+                    .providers()
                     .profiles
                     .values()
                     .map(|p| choice(&p.id, &p.label, ""))
@@ -319,9 +317,9 @@ pub(super) fn agent_form(
             FieldKind::Text,
         ),
     ];
-    fields.extend(generation_fields(a, state));
+    fields.extend(generation_fields(a, store));
     let scope = existing
-        .and_then(|agent| state.scope(&agent.id))
+        .and_then(|agent| store.scope(&agent.id))
         .unwrap_or(Scope::Global);
     fields.extend(agent_settings_fields(a, scope));
 
@@ -383,21 +381,20 @@ fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
     ]
 }
 
-fn generation_fields(a: &Agent, state: &State) -> Vec<FormField> {
+fn generation_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
     let mut fields = vec![field(
         "output",
         "Output budget (advanced)",
         a.max_output_tokens
             .map_or_else(String::new, |n| n.to_string()),
-        output_budget_help(a, state),
+        output_budget_help(a, store),
         false,
         FieldKind::Text,
     )];
-    if state.uses_llama_cpp(a)
+    if store.uses_llama_cpp(a)
         || (a.provider.is_empty()
-            && state
-                .providers
-                .value
+            && store
+                .providers()
                 .profiles
                 .values()
                 .any(|provider| provider.kind == ProviderKind::LlamaCpp))
@@ -422,8 +419,8 @@ fn generation_fields(a: &Agent, state: &State) -> Vec<FormField> {
     fields
 }
 
-fn output_budget_help(agent: &Agent, state: &State) -> &'static str {
-    if state.uses_llama_cpp(agent) {
+fn output_budget_help(agent: &Agent, store: &ProfileStore) -> &'static str {
+    if store.uses_llama_cpp(agent) {
         "Empty uses the llama.cpp default of 1024 tokens per generation, including reasoning"
     } else {
         "Empty = Auto (includes reasoning); enter a token count only to set a fixed limit"

@@ -6,14 +6,18 @@
 //! Moves between the two files write the destination first: a failure in
 //! between leaves the agent in both, and the project's copy wins.
 
-use super::*;
-use model::Extension;
+use super::{ProfileStore, startup};
+use crate::{
+    profiles::model::{Agent, Extension, PROJECT_SCHEMA, Project},
+    storage::document::Document,
+};
+use std::collections::BTreeMap;
 
 /// Agents per file, and visible to one project.
 pub(super) const MAX_AGENTS: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Scope {
+pub(in crate::profiles) enum Scope {
     /// Shared by every project.
     Global,
     /// This project only.
@@ -21,7 +25,7 @@ pub(super) enum Scope {
 }
 
 impl Scope {
-    pub(super) fn value(self) -> &'static str {
+    pub(in crate::profiles) fn value(self) -> &'static str {
         match self {
             Self::Global => "global",
             Self::Project => "project",
@@ -29,9 +33,9 @@ impl Scope {
     }
 }
 
-impl State {
+impl ProfileStore {
     /// Where agent `id` is defined; the project's copy wins over a global one.
-    pub(super) fn scope(&self, id: &str) -> Option<Scope> {
+    pub(in crate::profiles) fn scope(&self, id: &str) -> Option<Scope> {
         if self.project.value.agents.contains_key(id) {
             Some(Scope::Project)
         } else if self.global.value.agents.contains_key(id) {
@@ -43,7 +47,7 @@ impl State {
 
     /// Agent `id` as this project runs it: a project agent, or a global one with
     /// this project's MCP servers and skills.
-    pub(super) fn agent(&self, id: &str) -> Option<Agent> {
+    pub(in crate::profiles) fn agent(&self, id: &str) -> Option<Agent> {
         if let Some(agent) = self.project.value.agents.get(id) {
             return Some(agent.clone());
         }
@@ -56,7 +60,7 @@ impl State {
     }
 
     /// Every agent this project can select with its scope, by ID.
-    pub(super) fn agents(&self) -> Vec<(Agent, Scope)> {
+    pub(in crate::profiles) fn agents(&self) -> Vec<(Agent, Scope)> {
         let mut ids: Vec<&String> = self
             .project
             .value
@@ -74,7 +78,7 @@ impl State {
     /// The agent this project opens with: its own selection, otherwise the
     /// global agent used last, otherwise the first it can use, so a new
     /// project starts ready whenever an agent exists.
-    pub(super) fn selected(&self) -> Option<String> {
+    pub(in crate::profiles) fn selected(&self) -> Option<String> {
         let own = self.project.value.selected.as_ref();
         let last = self.global.value.selected.as_ref();
         own.filter(|id| self.scope(id).is_some())
@@ -85,20 +89,15 @@ impl State {
 
     /// Save `agent` in `scope`, moving it out of the other one: the form's
     /// create, edit and move. A new global ID is first claimed in every project.
-    pub(super) fn save_agent(&mut self, agent: Agent, scope: Scope) -> Result<(), String> {
-        if self.runtime.is_remote(&agent.id) {
-            return Err("This agent ID is reserved by --remote-worker".into());
-        }
-        let saved = self.write_agent(agent, scope);
-        // Even a failed move may have written one file.
-        self.refresh_roster();
-        saved
-    }
-
-    fn write_agent(&mut self, agent: Agent, scope: Scope) -> Result<(), String> {
+    pub(in crate::profiles) fn save_agent(
+        &mut self,
+        agent: Agent,
+        scope: Scope,
+    ) -> Result<(), String> {
         if !self.global.is_current()? || !self.project.is_current()? {
             return Err("Profiles changed in another instance; reopen the form".into());
         }
+        agent.validate()?;
         let id = agent.id.clone();
         match scope {
             Scope::Global => self.write_global(agent, true),
@@ -121,15 +120,14 @@ impl State {
 
     /// Save a change to agent `agent.id` where it is defined, touching no other
     /// file: effort, MCP servers and skills.
-    pub(super) fn update_agent(&mut self, agent: Agent) -> Result<(), String> {
-        let updated = match self.scope(&agent.id).ok_or("Unknown agent")? {
+    pub(in crate::profiles) fn update_agent(&mut self, agent: Agent) -> Result<(), String> {
+        agent.validate()?;
+        match self.scope(&agent.id).ok_or("Unknown agent")? {
             Scope::Global => self.write_global(agent, false),
             Scope::Project => self
                 .with_project_agent(agent)
                 .and_then(|project| self.project.save(project)),
-        };
-        self.refresh_roster();
-        updated
+        }
     }
 
     /// The shared definition in the global file, then this project's MCP
@@ -190,7 +188,7 @@ impl State {
     }
 
     /// Open agent `id` in this project, and remember a global one for new projects.
-    pub(super) fn select_agent(&mut self, id: &str) -> Result<(), String> {
+    pub(in crate::profiles) fn select_agent(&mut self, id: &str) -> Result<(), String> {
         let scope = self.scope(id).ok_or("Unknown agent")?;
         let mut project = self.project.value.clone();
         project.selected = Some(id.into());
@@ -207,13 +205,11 @@ impl State {
     /// project. When this project opened with it, by its own selection or
     /// for want of one, it opens with `next`; else it keeps the agent it
     /// opens with, whichever the view shows.
-    pub(super) fn remove_agent(&mut self, id: &str, next: Option<&str>) -> Result<(), String> {
-        let removed = self.delete_agent(id, next);
-        self.refresh_roster();
-        removed
-    }
-
-    fn delete_agent(&mut self, id: &str, next: Option<&str>) -> Result<(), String> {
+    pub(in crate::profiles) fn remove_agent(
+        &mut self,
+        id: &str,
+        next: Option<&str>,
+    ) -> Result<(), String> {
         let scope = self.scope(id).ok_or("Unknown agent")?;
         let opened_with = self.selected().as_deref() == Some(id);
         let mut project = self.project.value.clone();
@@ -236,7 +232,7 @@ impl State {
 
     /// Refuse `id` as a new global agent when another project has its own
     /// agent with that ID: the form checks it before anything is attached.
-    pub(super) fn check_global_id(&self, id: &str) -> Result<(), String> {
+    pub(in crate::profiles) fn check_global_id(&self, id: &str) -> Result<(), String> {
         refuse_shared(&self.other_projects()?, id)
     }
 
@@ -262,7 +258,7 @@ impl State {
     }
 
     /// IDs other projects' own agents use, for a new agent's default ID.
-    pub(super) fn other_ids(&self) -> Vec<String> {
+    pub(in crate::profiles) fn other_ids(&self) -> Vec<String> {
         self.other_projects()
             .unwrap_or_default()
             .into_iter()
@@ -274,17 +270,13 @@ impl State {
     /// unreadable one refuses the change rather than missing a conflict.
     fn other_projects(&self) -> Result<Vec<Document<Project>>, String> {
         let current = self.project.path();
-        let root = current
-            .parent()
-            .and_then(std::path::Path::parent)
-            .ok_or("Invalid profile location")?;
-        let mut documents = project_files(root)?;
+        let mut documents = project_files(self.projects_root()?)?;
         documents.retain(|document| document.path() != current);
         Ok(documents)
     }
 
     /// Reread both agent files before a form or a change.
-    pub(super) fn reload_agents(&mut self) -> Result<(), String> {
+    pub(in crate::profiles) fn reload_agents(&mut self) -> Result<(), String> {
         let project: Document<Project> = Document::load(self.project.path().to_owned())?;
         let global: Document<Project> = Document::load(self.global.path().to_owned())?;
         for doc in [&project, &global] {
@@ -293,50 +285,15 @@ impl State {
             }
             startup::validate_project(&doc.value)?;
         }
-        self.noting_changes(|state| {
-            state.project = project;
-            state.global = global;
-            Ok(())
-        })?;
-        self.refresh_roster();
+        self.project = project;
+        self.global = global;
         Ok(())
     }
-    pub(super) fn reload_providers(&mut self) -> Result<(), String> {
+    pub(in crate::profiles) fn reload_providers(&mut self) -> Result<(), String> {
         let providers = Document::load(self.providers.path().to_owned())?;
         startup::validate_providers(&providers.value)?;
-        self.noting_changes(|state| {
-            state.providers = providers;
-            Ok(())
-        })
-    }
-
-    /// What each assembled agent is assembled from, as the files read now:
-    /// its profile and its connection's.
-    fn assembled_from(&self) -> BTreeMap<String, serde_json::Value> {
-        let read = |id: &String| {
-            let agent = self.agent(id);
-            let connections = &self.providers.value.profiles;
-            let connection = agent.as_ref().and_then(|a| connections.get(&a.provider));
-            (id.clone(), serde_json::json!([agent, connection]))
-        };
-        self.runtime.inventory.keys().map(read).collect()
-    }
-
-    /// Rereads files with `reread`, and notes the assembled agents whose
-    /// profile or connection the reread changed: what this instance writes
-    /// it holds already, so another one wrote them.
-    fn noting_changes(
-        &mut self,
-        reread: impl FnOnce(&mut Self) -> Result<(), String>,
-    ) -> Result<(), String> {
-        let before = self.assembled_from();
-        let reread = reread(self);
-        let after = self.assembled_from();
-        let changed = before
-            .into_iter()
-            .filter(|(id, from)| after.get(id) != Some(from));
-        self.runtime.outdated.extend(changed.map(|(id, _)| id));
-        reread
+        self.providers = providers;
+        Ok(())
     }
 }
 

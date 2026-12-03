@@ -16,10 +16,8 @@ impl Profiles {
         let state = self.state.lock().await;
         let mut profile = state.running_agent(room, id).ok_or("Unknown title agent")?;
         let connection = state
-            .providers
-            .value
-            .profiles
-            .get(&profile.provider)
+            .store
+            .provider(&profile.provider)
             .ok_or("Unknown title connection")?;
         profile.reasoning_effort = None;
         const TITLE_TOKEN_LIMIT: u32 = 512;

@@ -13,10 +13,8 @@ impl Profiles {
         state.reload_providers()?;
         state.pending = None;
         let saved = state
-            .providers
-            .value
-            .profiles
-            .get(&format!("google-{account}"))
+            .store
+            .provider(&format!("google-{account}"))
             .and_then(|p| match &p.authentication {
                 Authentication::Google {
                     account: id,
@@ -65,14 +63,14 @@ impl Profiles {
             .find(|a| a.id == account && a.connected)
             .ok_or("Sign in to this Google account with /providers")?;
         let id = format!("google-{account}");
-        if let Some(existing) = state.providers.value.profiles.get(&id) {
+        if let Some(existing) = state.store.provider(&id) {
             if existing.authentication.account()
                 != Some((crate::accounts::Service::Google, account))
             {
                 return Err("Another connection already uses this Google connection ID".into());
             }
         } else {
-            state.providers.value.check_room()?;
+            state.store.providers().check_room()?;
         }
         let kind = ProviderKind::Gemini;
         let label = entry

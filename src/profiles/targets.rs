@@ -10,6 +10,7 @@ impl State {
     pub(super) fn refresh_roster(&self) {
         let mut agents: Vec<_> = match self.runtime.delegation {
             Some(_) => self
+                .store
                 .agents()
                 .into_iter()
                 .map(|(agent, _)| (agent.id, agent.label))
@@ -45,12 +46,10 @@ impl Profiles {
         if state.runtime.is_remote(id) {
             return Ok(());
         }
-        let agent = state.agent(id).ok_or("Unknown agent")?;
+        let agent = state.store.agent(id).ok_or("Unknown agent")?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("The agent references an unknown connection")?;
         let (runtime, inventory) = self.assemble(&agent, provider).await?;
         state.runtime.put(kit, id, runtime, inventory)

@@ -162,6 +162,21 @@ impl Server {
         }
         self.transport.validate()
     }
+    /// Check credential transport before saving a new or edited server.
+    pub(in crate::profiles) fn check_credential_transport(&self) -> Result<(), String> {
+        if let Transport::Http {
+            url,
+            bearer_env,
+            headers,
+        } = &self.transport
+            && (bearer_env.is_some() || !headers.is_empty())
+            && crate::http_client::plaintext_to_remote(url)
+        {
+            return Err(crate::http_client::PLAINTEXT_CREDENTIAL.into());
+        }
+        Ok(())
+    }
+
     /// The server as configured, its tools served under `mcp__<id>__<tool>`,
     /// not connected yet; its credentials are read from the host's
     /// environment now.

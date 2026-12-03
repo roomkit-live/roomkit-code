@@ -495,7 +495,7 @@ impl Profiles {
         // holds the cross-process edit lease.
         let _lease = action
             .mutates()
-            .then(|| store::edit_lease(&self.state_dir))
+            .then(|| state.store.edit_lease())
             .transpose()?;
         // A skill edit invalidates the forms already issued.
         if !matches!(action, Action::Close) {
@@ -503,10 +503,8 @@ impl Profiles {
         }
         state.reload_agents()?;
         state.reload_providers()?;
-        if state.providers.value.schema != 1 {
-            return Err("Unsupported profile file version".into());
-        }
         let mut agent = state
+            .store
             .agent(current.agent.as_str())
             .ok_or("Configure an agent with /agents first")?
             .clone();
@@ -559,10 +557,8 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let next = self.skills.discover().await?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?;
         let (runtime, tools) = self
             .assemble_from(

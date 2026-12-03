@@ -13,10 +13,8 @@ impl Profiles {
     ) -> Result<(), String> {
         agent.validate()?;
         let provider = state
-            .providers
-            .value
-            .profiles
-            .get(&agent.provider)
+            .store
+            .provider(&agent.provider)
             .ok_or("Unknown provider")?;
         let (prepared, inventory) = self.assemble(agent, provider).await?;
         state.update_agent(agent.clone())?;

@@ -111,7 +111,7 @@ pub(super) fn agent_menu(current: &SessionConfig, id: &str, agent: &Agent) -> Co
 }
 
 pub(in crate::profiles) fn provider_choices(
-    state: &State,
+    store: &ProfileStore,
     current: &SessionConfig,
 ) -> CommandResult {
     let mut entries = vec![choice(
@@ -128,7 +128,7 @@ pub(in crate::profiles) fn provider_choices(
         "Sign in with Google",
         "Use Gemini with a Google account and a Cloud quota project",
     ));
-    entries.extend(state.providers.value.profiles.values().map(|p| {
+    entries.extend(store.providers().profiles.values().map(|p| {
         choice(
             Action::OpenProvider(&p.id).to_string(),
             &p.label,
@@ -142,13 +142,13 @@ pub(in crate::profiles) fn provider_choices(
         entries,
     )
 }
-pub(super) fn agent_choices(state: &State, current: &SessionConfig) -> CommandResult {
+pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> CommandResult {
     let mut entries = vec![choice(
         "new",
         "+ Add agent",
         "Choose its connection and model, then its instructions and tools",
     )];
-    for (agent, scope) in state.agents() {
+    for (agent, scope) in store.agents() {
         entries.push(choice(
             Action::OpenAgent(&agent.id).to_string(),
             format!(

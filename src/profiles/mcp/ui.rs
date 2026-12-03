@@ -28,7 +28,7 @@ pub(super) async fn list(
     runtime: &Service,
 ) -> CommandResult {
     let connections = runtime.connections.lock().await;
-    let agent = state.agent(current.agent.as_str());
+    let agent = state.store.agent(current.agent.as_str());
     let mut actions = vec![
         choice(
             Action::Add.to_string(),
@@ -41,7 +41,7 @@ pub(super) async fn list(
             "Configure a Streamable HTTP endpoint and optional credentials",
         ),
     ];
-    for id in state.mcp.value.servers.keys() {
+    for id in state.store.servers().servers.keys() {
         let status = connections.get(id).map_or("Disconnected", |c| c.status());
         let selected = agent
             .as_ref()
@@ -98,7 +98,7 @@ pub(super) async fn detail(
     let live = connection
         .and_then(|c| c.server.as_ref())
         .filter(|s| s.connected());
-    let agent = state.agent(current.agent.as_str());
+    let agent = state.store.agent(current.agent.as_str());
     let selected = agent.as_ref().and_then(|a| a.mcp.get(&config.id));
     let shown = Shown {
         id: &config.id,
@@ -409,30 +409,17 @@ pub(super) fn save(
             .map_err(|_| "Invalid connection timeout")?,
     };
     server.validate()?;
-    // Checked as a server is saved, not as saved ones are read.
-    if let Transport::Http {
-        url,
-        bearer_env,
-        headers,
-    } = &server.transport
-        && (bearer_env.is_some() || !headers.is_empty())
-        && crate::http_client::plaintext_to_remote(url)
-    {
-        return Err(crate::http_client::PLAINTEXT_CREDENTIAL.into());
-    }
+    server.check_credential_transport()?;
     if id.as_ref().is_some_and(|id| id != &server.id) {
         return Err("An existing server ID cannot be renamed".into());
     }
-    if id.is_none() && state.mcp.value.servers.contains_key(&server.id) {
+    if id.is_none() && state.store.servers().servers.contains_key(&server.id) {
         return Err("This MCP server ID already exists".into());
     }
     // Resolve credentials before saving: invalid fields leave both the form and
     // any live connection intact. Network work starts after command admission.
     let connector = server.connection(workspace)?;
-    let mut config = state.mcp.value.clone();
-    config.servers.insert(server.id.clone(), server.clone());
-    config.validate()?;
-    state.mcp.save(config)?;
+    state.store.save_server(server.clone())?;
     state.pending = None;
     Ok((server, connector))
 }
@@ -443,6 +430,7 @@ pub(super) fn confirm_delete(
     server: &Server,
 ) -> Result<CommandResult, String> {
     if state
+        .store
         .agents()
         .iter()
         .any(|(a, _)| a.mcp.get(&server.id).is_some_and(|names| !names.is_empty()))
@@ -491,34 +479,7 @@ pub(super) fn delete(
         return Err("This deletion confirmation is stale".into());
     }
     state.reload_agents()?;
-    if state
-        .agents()
-        .iter()
-        .any(|(a, _)| a.mcp.get(id).is_some_and(|names| !names.is_empty()))
-    {
-        return Err("This server is still selected by an agent".into());
-    }
-    // Empty entries remember an explicit disabled selection while a server
-    // exists. Remove those markers along with its configuration, for project
-    // agents and for this project's choices of global agents.
-    let mut project = state.project.value.clone();
-    let mut changed = false;
-    for agent in project.agents.values_mut() {
-        changed |= agent.mcp.remove(id).is_some();
-    }
-    for extension in project.extensions.values_mut() {
-        changed |= extension.mcp.remove(id).is_some();
-    }
-    if !state.project.is_current()? || !state.mcp.is_current()? {
-        return Err("MCP settings changed; reopen the confirmation".into());
-    }
-    let mut config = state.mcp.value.clone();
-    config.servers.remove(id);
-    if changed {
-        state.mcp.save_pair(config, &mut state.project, project)?;
-    } else {
-        state.mcp.save(config)?;
-    }
+    state.store.remove_server(id)?;
     state.pending = None;
     Ok(CommandResult::Events(vec![Event::Notice {
         conversation: current.room.as_str().into(),
