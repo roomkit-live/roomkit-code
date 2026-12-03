@@ -114,11 +114,18 @@ pub(in crate::profiles) fn provider_choices(
     store: &ProfileStore,
     current: &SessionConfig,
 ) -> CommandResult {
-    let mut entries = vec![choice(
-        Action::AddProvider.to_string(),
-        "+ Add provider",
-        "Gemini, OpenRouter, Anthropic, OpenAI-compatible or local llama.cpp",
-    )];
+    let mut entries = vec![
+        choice(
+            Action::AddProvider.to_string(),
+            "+ Add provider",
+            "Gemini, OpenRouter, Anthropic, OpenAI-compatible or local llama.cpp",
+        ),
+        choice(
+            Action::AddOpenAi.to_string(),
+            "+ Add OpenAI API",
+            "Connect directly to OpenAI with your API key",
+        ),
+    ];
     entries.extend(super::subscriptions::ALL.iter().map(|subscription| {
         let offer = &subscription.offer;
         choice(offer.action, offer.label, offer.description)

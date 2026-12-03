@@ -171,6 +171,16 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         drawn = screen()
         assert "RoomKit Code · Start a conversation" in drawn and "Configure a connection" in drawn, drawn
         command("/providers", b"Providers")
+        send("+ Add OpenAI API")
+        offset = send(b"\r")
+        wait_for(b"OpenAI API connection", offset)
+        send(secret)
+        offset = send(b"\t" * 4)
+        wait_for(b"https://api.openai.com/v1", offset)
+        assert secret.encode() not in captured, "OpenAI shortcut did not focus the masked key"
+        offset = send(b"\x1b")
+        wait_for(b"Tab commands", offset)
+        command("/providers", b"Providers")
         # Account discovery is a local menu, not an implicit network login.
         send("Sign in with ChatGPT")
         offset = send(b"\r")

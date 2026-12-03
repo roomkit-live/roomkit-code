@@ -51,6 +51,41 @@ impl Lifecycle {
     }
 }
 
+impl Hooks {
+    /// Run the same prompt policy for a spoken message saved without starting a turn.
+    #[cfg(feature = "voice")]
+    pub(crate) async fn admit_transcript(
+        &self,
+        view: &SessionConfig,
+        op: &OperationId,
+        text: &str,
+    ) -> Result<(), Rejection> {
+        if self.closing.load(Ordering::Acquire) {
+            return Err(Rejection::unavailable("Application is closing"));
+        }
+        if !self.state().catalogue.problems.is_empty() {
+            return Err(Rejection::refused(super::CONFIGURATION_ERRORS));
+        }
+        let session = self.session(view);
+        self.open_session(&session, view.agent.as_str()).await;
+        let mut context = self.context(&session, view.agent.as_str(), Some(op.as_str()));
+        self.check_prompt(&mut context, text).await
+    }
+
+    async fn check_prompt(&self, context: &mut Context, text: &str) -> Result<(), Rejection> {
+        // Only text is exposed to command hooks. Images stay in their protected store.
+        context.payload["prompt"] = json!(text);
+        context.payload["roomkit"]["origin"] = json!("user");
+        match self
+            .dispatch(HookEvent::UserPromptSubmit, "", context)
+            .await
+        {
+            Decision::Deny(reason) => Err(Rejection::refused(reason)),
+            _ => Ok(()),
+        }
+    }
+}
+
 impl SessionLifecycle for Lifecycle {
     fn attached(&self, view: &SessionConfig) {
         if self.0.closing.load(Ordering::Acquire) {
@@ -74,18 +109,9 @@ impl SessionLifecycle for Lifecycle {
             let Some(mut context) = self.open_turn(view, operation).await? else {
                 return Ok(());
             };
-            // Images stay in their protected attachment store. No image bytes or
-            // storage references are exposed implicitly to command hooks.
-            context.payload["prompt"] = json!(prompt_text(content));
-            context.payload["roomkit"]["origin"] = json!("user");
-            match self
-                .0
-                .dispatch(HookEvent::UserPromptSubmit, "", &context)
+            self.0
+                .check_prompt(&mut context, &prompt_text(content))
                 .await
-            {
-                Decision::Deny(reason) => Err(Rejection::refused(reason)),
-                _ => Ok(()),
-            }
         })
     }
 

@@ -56,6 +56,11 @@ jobs:
       - name: Install minimum supported Rust
         run: rustup toolchain install 1.94.0 --profile minimal
       - run: make msrv
+      - name: Install native audio build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+      - name: Check the terminal voice build and simulated calls
+        run: make voice-check
       - name: Remove temporary credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"

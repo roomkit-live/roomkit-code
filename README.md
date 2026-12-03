@@ -113,6 +113,63 @@ are governed by your provider account; RoomKit Code does not include inference.
 The [user guide](USER_GUIDE.md) covers modes, configuration, images, shell commands,
 MCP, skills, hooks and both interfaces.
 
+### Try a voice conversation in the terminal
+
+Run the voice build from the checkout. On Debian and Ubuntu, install
+`libasound2-dev` and `pkg-config` first.
+
+```sh
+make voice
+```
+
+Open `/voice settings` → **Voice agents**. Choose **+ Add voice agent**, pick a
+connection from `/providers`, then a realtime model and a speaking voice. Name
+the profile and press Ctrl+S to save and select it. Open an existing profile to
+edit it or select it for the next call. The previous voice configuration
+appears as the initial GPT-Live profile.
+
+Choose **Microphone** and **Speaker or headphones** in the main voice settings
+menu. Each can follow the system default. Devices apply across voice agents
+and projects on this machine.
+
+To link the active voice agent to an existing connection, open **Provider
+connection** in the main voice settings menu and select its name. The choice
+applies to the next call. **+ Add API connection** opens the shared provider
+form and returns to voice setup after saving.
+
+GPT-Live requires an explicitly selected API connection. Use a stored key or
+the credential variable named in that connection. A custom OpenAI-compatible
+endpoint must serve the GPT-Live protocol at `<API base>/live/sessions`.
+ChatGPT subscription sign-in uses different credentials.
+
+Press **Ctrl+G** in the terminal to connect the selected microphone and speaker.
+Press it again to end the voice session. The shortcut keeps your current draft.
+You can also type `/voice` to connect.
+Local WebRTC echo cancellation is active by default. It uses speaker playback
+to reduce echo in the microphone signal, so you can speak over GPT-Live
+on speakers or a headset.
+Microphone audio and recent conversation text go to GPT-Live. Each finished
+utterance appears once in the conversation. GPT-Live handles small talk and
+delegates project requests to the selected coding agent, using
+the conversation's usual tools and approvals. Your provisional words appear in
+italics inside the composer, alongside any text you type. GPT-Live's response
+appears as it streams and keeps its place when the coding agent answers. The
+terminal uses its accent color for voice. A quiet, fixed `Voice` label at the right
+edge of the composer indicates an open voice session. In narrow terminals it
+becomes a single dot. A compact waveform beside `GPT-Live · audio` marks replies
+played through the speaker.
+When you speak over GPT-Live, the reply is marked `interrupted`.
+Your words and the next part of the conversation follow it
+in the same room. You can ask GPT-Live to continue by voice or carry on typing.
+Tool output stays on screen. The first trial runs one delegated coding request
+at a time. Use the keyboard to steer it
+while it runs.
+
+Use `/voice stop` to hang up. A running coding turn continues in the conversation.
+Switching conversations also closes the microphone. For another project, run
+`python3 scripts/try-voice.py /path/to/project`. The launcher builds the pinned
+terminal UI with this branch's composer patch in Cargo's target directory.
+
 ### Use RoomKit Code in an ACP editor
 
 Configure the editor to launch `roomkit-code` with `["--acp"]`. Each thread

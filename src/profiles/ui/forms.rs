@@ -38,6 +38,33 @@ pub(super) fn connection_form(
     Ok(open_form(state, current, form, target))
 }
 
+/// Open the official endpoint with the address and authentication already set.
+pub(super) fn openai_provider_form(
+    state: &mut State,
+    current: &SessionConfig,
+    target: Target,
+) -> Result<CommandResult, String> {
+    state.store.providers().check_room()?;
+    let preset = Provider {
+        id: next_id("openai", |id| state.store.provider(id).is_some()),
+        label: "OpenAI API".into(),
+        kind: ProviderKind::OpenAiApi,
+        subscription: None,
+        base_url: ProviderKind::OpenAiApi.default_url().into(),
+        authentication: Authentication::Stored { key: String::new() },
+        timeout_seconds: 600,
+    };
+    let mut form = provider_form(
+        Some(&preset),
+        &state.store,
+        uuid::Uuid::new_v4().to_string(),
+    )
+    .with_description("Enter your OpenAI API key and save with Ctrl+S.");
+    form.title = "OpenAI API connection".into();
+    form.fields.sort_by_key(|field| field.name != "key");
+    Ok(open_form(state, current, form, target))
+}
+
 /// Opens the form of a new connection to subscription `id`, one whose
 /// credential is a pasted key.
 pub(super) fn subscription_form(
@@ -134,6 +161,11 @@ fn provider_type(kind: ProviderKind) -> FormField {
         FieldKind::Choice {
             choices: vec![
                 choice("openai", "OpenAI-compatible", "Chat Completions"),
+                choice(
+                    "openai-api",
+                    "OpenAI API",
+                    ProviderKind::OpenAiApi.default_url(),
+                ),
                 choice("anthropic", "Anthropic", "Native Messages API"),
                 choice("gemini", "Google Gemini", "Gemini Developer API"),
                 choice("openrouter", "OpenRouter", "OpenRouter Chat Completions"),
@@ -190,7 +222,7 @@ pub(super) fn provider_form(
                 "url",
                 "API base URL",
                 &p.base_url,
-                "Leave empty for Gemini, local llama.cpp or the default Anthropic or OpenRouter endpoint. Include /v1 for OpenAI-compatible servers when required.",
+                "OpenAI API, Gemini, Anthropic and OpenRouter have default endpoints. For OpenAI-compatible servers, enter the API base URL. Leave empty for local llama.cpp.",
                 false,
                 FieldKind::Text,
             ),

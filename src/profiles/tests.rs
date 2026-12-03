@@ -53,7 +53,11 @@ fn a_model_is_priced_by_the_catalogue_else_the_configuration() {
 #[test]
 fn hosted_provider_profiles_require_their_own_api_credentials() {
     use crate::providers::ProviderKind;
-    for kind in [ProviderKind::Gemini, ProviderKind::OpenRouter] {
+    for kind in [
+        ProviderKind::OpenAiApi,
+        ProviderKind::Gemini,
+        ProviderKind::OpenRouter,
+    ] {
         let mut profile = Provider {
             kind,
             base_url: kind.default_url().into(),

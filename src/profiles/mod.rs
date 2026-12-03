@@ -21,6 +21,7 @@ mod subscriptions;
 mod targets;
 mod ui;
 mod views;
+pub(crate) mod voice;
 mod worker;
 
 use roomkit::model::{Access, ChannelId};
@@ -38,7 +39,7 @@ use crate::{
     storage::Storage,
 };
 #[cfg(test)]
-pub(crate) use discovery::SUBSCRIPTION_SERVER;
+pub(crate) use discovery::FIXED_ENDPOINT_SERVER;
 pub(crate) use mcp::McpTools;
 use model::{Agent, Authentication, Provider, TOOLS};
 use pending::PendingUi;
@@ -47,6 +48,8 @@ pub(crate) use provider::GEMINI_SERVER;
 use runtime::AgentRuntime;
 use slot::AgentSlot;
 use store::{ProfileStore, Scope};
+#[cfg(feature = "voice")]
+pub(crate) use store::{profile_edit_lease, voice_connections};
 pub(crate) use worker::profile_id;
 
 pub(crate) struct Profiles {

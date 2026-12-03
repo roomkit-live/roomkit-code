@@ -3,6 +3,44 @@ use super::*;
 use crate::providers::ProviderKind;
 use axum::{http::HeaderMap, routing::get};
 
+#[tokio::test]
+async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoint() {
+    use roomkit_tui_engine::CommandResult;
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let result = crate::profiles::FIXED_ENDPOINT_SERVER
+        .scope(
+            mock.base_url.clone(),
+            submit_profile(&app, "providers", "add-openai", &[("key", "fixture-key")]),
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(result, CommandResult::Events(ref events) if serde_json::to_string(events).unwrap().contains("discovered-model"))
+    );
+    let doc: Value =
+        serde_json::from_slice(&std::fs::read(state.path().join("connections.json")).unwrap())
+            .unwrap();
+    let saved = &doc["profiles"]["openai-1"];
+    assert_eq!(saved["kind"], "openai-api");
+    assert_eq!(saved["base_url"], "https://api.openai.com/v1");
+    assert_eq!(saved["authentication"]["kind"], "stored");
+    let error = submit_profile(
+        &app,
+        "providers",
+        "edit:openai-1",
+        &[("url", &mock.base_url)],
+    )
+    .await
+    .err()
+    .unwrap();
+    assert!(error.to_string().contains("OpenAI-compatible"));
+    app.close().await.unwrap();
+}
+
 async fn choose_and_run(kind: ProviderKind, url: &str, model: &str) {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

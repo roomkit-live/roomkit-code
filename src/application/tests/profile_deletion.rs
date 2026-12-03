@@ -177,6 +177,36 @@ async fn provider_deletion_rechecks_references_created_in_another_project_during
 }
 
 #[tokio::test]
+async fn provider_deletion_checks_voice_profiles_even_in_a_keyboard_only_build() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    add_connection(&app, &[("id", "studio"), ("url", &mock.base_url)]).await;
+    let token = confirmation(&app, "providers", "studio").await;
+    let path = state.path().join("voice.json");
+    let named =
+        json!({"selected": null, "agents": {"review": {"name":"Reviewer", "connection":"studio"}}});
+    let mut file = crate::storage::private_file(&path).unwrap();
+    serde_json::to_writer(&mut file, &named).unwrap();
+    let error = invoke(&app, "providers", &token)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("Reviewer"), "{error}");
+    std::fs::write(&path, r#"{"connection":"studio"}"#).unwrap();
+    let error = invoke(&app, "providers", "delete studio")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("voice agent"), "{error}");
+    std::fs::write(path, r#"{"selected":null,"agents":{}}"#).unwrap();
+    remove(&mut app, "providers", "studio").await;
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn cancelled_stale_or_cross_room_confirmation_never_deletes_a_profile() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

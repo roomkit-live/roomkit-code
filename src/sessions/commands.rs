@@ -7,6 +7,12 @@ use super::*;
 )]
 pub(crate) fn commands() -> Vec<CommandSpec> {
     [
+        #[cfg(feature = "voice")]
+        (
+            "voice",
+            "Talk using your microphone and speakers or headset",
+            "[start|stop|toggle|settings]",
+        ),
         (
             "update",
             "Check releases, install an update or restore the previous version",

@@ -12,6 +12,7 @@ activity timing, mouse selection, configurable appearance and SQLite history.
 Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
 installs both interfaces. Run `roomkit-code` for the terminal or `roomkit-code --gui`
 for the desktop. See [Desktop interface](#desktop-interface) for window controls.
+To talk to your coding agent in the terminal, see [Voice conversations](#voice-conversations).
 
 ## Run
 
@@ -27,6 +28,11 @@ cargo run --locked -- /path/to/project
 
 You can also launch without a URL/model and configure everything using
 **/providers**, then **/agents**. Messages are disabled until an agent is ready.
+
+For the official OpenAI API, choose **/providers → + Add OpenAI API**, paste
+the project API key and press **Ctrl+S**. This connection uses
+`https://api.openai.com/v1`. To use a custom server, choose **+ Add provider**
+and select **OpenAI-compatible**.
 
 For Anthropic, choose **Anthropic** as the provider type in **/providers**,
 then select a model in **/agents**. An empty API base uses
@@ -676,7 +682,86 @@ reported finish reason, and output usage when available.
 
 CodeLALA v1 and Olala v1 mini use a dedicated OVH llama.cpp build. On first use, Code builds a pinned source revision with Git, CMake and a C++ compiler. Linux builds use CUDA when its toolkit and an NVIDIA device are available. The executable lives under the user's RoomKit Code data directory in `runtimes/ovh-llama.cpp/<revision>/bin/`. Code launches it by absolute path. To supply a compatible build yourself, set `ROOMKIT_LLAMA_BINARY` to the absolute path of its `llama-server`.
 
+## Voice conversations
+
+In the experimental terminal build, you can talk and type in the same
+conversation. GPT-Live handles conversation and asks the coding agent selected
+in **/agents** to answer project questions or work on files. Select a coding
+agent there before your first call. It can use a different provider from the
+voice agent.
+
+### Start your first call
+
+1. Run `make voice` from the checkout. To open another project, run
+   `python3 scripts/try-voice.py /path/to/project`. On Debian and Ubuntu,
+   install `libasound2-dev` and `pkg-config` before building.
+2. Open **/voice settings → Provider connection** and choose an existing GPT-Live
+   API connection for the initial profile. To create one from this list, choose
+   **+ Add API connection**. This opens the same form as **/providers → + Add
+   OpenAI API**, with the official API address filled in. Enter your key, press
+   **Ctrl+S**, then choose **Use** followed by your connection's name. If an
+   older profile used **Automatic**, select a connection once to keep using it.
+3. In **/voice settings**, choose **Microphone** and **Speaker or headphones**,
+   or leave each on **System default**. Allow the terminal to use your microphone
+   if your operating system asks. Local WebRTC echo cancellation uses the speaker
+   output as a reference, so you can interrupt a reply while using speakers.
+4. Press **Ctrl+G** to start talking. The same shortcut ends the call and keeps
+   your typed draft. You can also enter **/voice** to start and **/voice stop**
+   to hang up.
+
+### Choose a voice agent
+
+Open **/voice settings → Voice agents → + Add voice agent**. Choose the saved
+provider connection, realtime model and speaking voice, then name the profile
+and press **Ctrl+S**. This selects it for your next call. Open an existing
+profile to change its settings or choose **Select agent**. Profiles and audio
+devices are shared across projects on this machine.
+
+GPT-Live is the supported voice adapter. A saved connection supplies its
+stored API key or the environment variable explicitly named in that connection.
+If your coding agent uses ChatGPT sign-in, keep that profile and select an
+API key connection for the voice agent. A custom
+OpenAI-compatible server used for voice must serve GPT-Live at
+`<API base>/live/sessions`.
+
+### Talk, type and interrupt
+
+Your provisional words appear in italics in the composer. When the provider
+finalizes the utterance, the transcript appears as your message. You can type
+while the microphone is open. Voice replies stream into the conversation.
+The waveform and **GPT-Live · audio** label identify replies played through
+the speaker. When you speak over a reply, its transcript is marked
+**interrupted**. After an interruption, you can ask the voice agent to continue.
+
+For example, say “Write a Hello World in Rust.” The coding agent works in
+the current room with its usual tools, permissions and approvals. Code,
+commands and tool output appear in the transcript. GPT-Live can acknowledge
+the request and speak a short summary. There is one delegated coding request
+at a time. To steer that request while it runs, type a correction in the same
+conversation. Hanging up leaves the coding turn and any approval on screen.
+Switching the conversation or the selected coding agent closes the microphone.
+
+### What is shared and what to check
+
+The voice provider receives microphone audio and recent conversation text.
+Opening a call includes up to 16 recent messages, with up to 1,500 characters
+of message text each. During the call, typed messages and coding results also
+provide context. Finished transcripts are saved in the room history so you
+can resume by keyboard. The project's `UserPromptSubmit` hook can decline a
+spoken submission before it reaches that history or starts coding work.
+
+If the call cannot start, the notice identifies the selected model and voice
+when the realtime service reports an error. For authentication or credit
+errors, check the selected connection and its API project's billing. For an
+unavailable input or output device, select a connected device or **System
+default**. Settings changes apply to the next call. You can keep typing while
+you resolve a voice issue.
+
 ## Providers and agents
+
+The terminal voice build reuses these saved API connections. Configure named
+voice profiles and audio devices in **/voice settings**.
+See [Voice conversations](#voice-conversations).
 
 **/providers** manages connections shared across your projects. Add a name, provider type, API
 base URL, timeout and authentication: no key, a stored key, or a named environment
@@ -1767,8 +1852,8 @@ or `/providers delete <id>`. Cancel is selected first.
 Deleting an agent removes its configuration while keeping conversations. Deleting
 the active agent selects the first remaining profile, or returns to setup if none
 remain. An explicitly empty project is not repopulated from launch options.
-A provider cannot be deleted while any saved project's agent references it;
-change those agents' provider or delete them first. References are checked again
+To delete a provider, first change the connection of every coding or voice
+agent that uses it, or delete those profiles. References are checked again
 at confirmation, under a shared profile edit lock. Stored API keys are removed
 with their provider. For ChatGPT and Google accounts, delete the connection in
 the provider menu and revoke account access with **Sign out** in the account menu.

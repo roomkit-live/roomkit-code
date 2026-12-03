@@ -13,7 +13,18 @@ repository = "https://github.com/roomkit-live/roomkit-code"
 publish = false
 include = ["build.rs", "src/**", "Cargo.toml", "Cargo.lock", "README.md", "USER_GUIDE.md", "LICENSE"]
 
+[features]
+voice = ["dep:cpal", "dep:voice-engine", "dep:roomkit-realtime", "dep:gpt-live", "dep:roomkit-providers-local-audio"]
+
 [dependencies]
+# The optional audio endpoint uses the realtime ABI. The TUI and workspace tools
+# stay on their shared engine ABI until their upstream pins move together.
+cpal = { version = "0.17.3", default-features = false, optional = true }
+voice-engine = { package = "roomkit", git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb", optional = true }
+roomkit-realtime = { git = "https://github.com/roomkit-live/roomkit-rs", rev = "c7db711132003866bed137aa5402b7f1178ccffb", optional = true }
+gpt-live = { package = "roomkit-providers-openai", git = "https://github.com/roomkit-live/roomkit-providers", rev = "b7dcf659ce28c42317b9073a7a4a6960d3938c71", features = ["live"], optional = true }
+roomkit-providers-local-audio = { git = "https://github.com/roomkit-live/roomkit-providers", rev = "b7dcf659ce28c42317b9073a7a4a6960d3938c71", features = ["webrtc-aec"], optional = true }
+
 # Match the ACP v1 schema of the RoomKit client used for interoperability tests.
 agent-client-protocol = { version = "~5.0.0", features = ["stdio"] }
 roomkit-hooks = { path = "crates/roomkit-hooks", version = "0.1.0" }

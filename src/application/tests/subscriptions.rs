@@ -1,6 +1,6 @@
 //! A subscription with a pasted key, connected and edited from /providers.
 use super::*;
-use crate::profiles::SUBSCRIPTION_SERVER;
+use crate::profiles::FIXED_ENDPOINT_SERVER;
 use crate::profiles::model::{Authentication, Provider};
 use roomkit_tui::protocol::{FormSpec, FormValues};
 use roomkit_tui_engine::CommandResult;
@@ -130,7 +130,7 @@ fn saved(settings: &Settings, id: &str) -> Value {
 #[tokio::test]
 async fn opencode_go_connects_with_a_pasted_key_and_edits_without_retyping_it() {
     let catalogue = Catalogue::start().await;
-    SUBSCRIPTION_SERVER
+    FIXED_ENDPOINT_SERVER
         .scope(catalogue.url.clone(), connect_and_edit(&catalogue))
         .await;
 }
