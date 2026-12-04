@@ -24,6 +24,7 @@ mod images;
 mod instructions;
 mod local_models;
 mod logo;
+mod machines;
 mod messages;
 pub use messages::is_session_correspondence;
 mod names;
@@ -98,7 +99,7 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     if updates::cli(&cli, desktop.is_some()).await? {
         return Ok(ExitCode::SUCCESS);
     }
-    if cli.check_computer {
+    if cli.check_computer.is_some() {
         config::check_computer(&cli).await?;
         println!("Cua Driver responded to computer_list_windows.");
         return Ok(ExitCode::SUCCESS);

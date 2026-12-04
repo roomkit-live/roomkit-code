@@ -1480,14 +1480,37 @@ returns visible window titles, application names and window IDs. The second
 takes a window ID from the same desktop and returns its accessibility tree.
 With **Image input** enabled on a vision-capable model, the agent can also set
 `include_screenshot` to `true` to receive a PNG of that window. Ask and Plan
-request approval for each observation. Yolo runs selected tools directly.
+request approval for each observation.
 
-By default, each observation runs `cua-driver mcp` on the machine hosting
-Code. Install Cua Driver there and grant it access to the desktop you want to
-observe. To use a running Cua Space, point the launcher at the driver inside
-the Space. For example, for a Docker-hosted desktop whose user is `cua` and
-whose desktop environment wrapper and driver are installed as shown, put this
-in the TOML file passed to `--config` and substitute your container name.
+Open **/machines** in the terminal or desktop app to connect a desktop. A local
+Cua Driver installation appears as **This computer**. Detection looks for the
+executable without starting it or reading windows. **Connect a Cua Space**
+accepts a name such as `local:ubuntu` for a Linux Cua desktop with the driver
+installed. **Add a custom Cua launcher** accepts an executable and its argument
+list for other setups. Choose **Only this conversation** or **Save to Machines**.
+Saved connections are private settings on the host.
+
+With the desktop tools enabled, you can also ask the agent to observe a window
+before choosing a machine. If one desktop is available, its name appears in the
+first approval. With several, picking one approves that call. Under **Other**,
+enter a saved machine name or `space:local:ubuntu` for a one-off connection.
+The selection applies to that agent in that conversation for the current launch.
+Ask and Plan show the selected desktop again on each observation. Yolo asks for
+the first desktop choice and then runs observations directly. Change or clear
+the selection in **/machines**. Shell commands and file tools use the agent's
+workspace.
+
+Select **Test connection** on a machine to make a real window-list request.
+You can also test a saved connection by name from the command line.
+
+```sh
+roomkit-code --check-computer "Ubuntu demo"
+```
+
+Unattended launches use the local driver or the explicit `[computer]` launcher
+in the TOML file passed to `--config`. This also supports existing interactive
+launchers. For example, a Docker guest with user `cua` can use the following
+configuration after substituting the container name.
 
 ```toml
 [computer]
@@ -1495,22 +1518,9 @@ command = "docker"
 args = ["exec", "-i", "-u", "cua", "my-space", "/opt/cua/desktop/desktop-env.sh", "cua-driver", "mcp", "--direct"]
 ```
 
-Code passes the argument list directly to the launcher with the host process's
-environment. A text-only agent can ask “Which window is open, and which file is
-selected?” using the two tools together.
-
-Run both commands on the same host to test the connection before opening a conversation.
-
-```sh
-roomkit-code --check-computer --config desktop.toml
-roomkit-code --gui --config desktop.toml
-```
-
-For the local default driver, omit `--config desktop.toml` from both commands.
-The check makes a real window-list request and reports whether the driver
-answered. Window titles stay private. If the launcher is missing, check its
-installation or the path in `[computer].command`. If a Space launcher starts
-but cannot connect, check that the Space is running and its driver serves MCP.
+Run `roomkit-code --check-computer --config desktop.toml` to test that launcher,
+or `roomkit-code --check-computer` to test the local default. The check reports
+whether the driver answered and keeps the window titles private.
 
 ## Compact tool discovery (experimental)
 

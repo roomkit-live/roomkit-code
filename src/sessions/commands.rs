@@ -52,6 +52,11 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             "Browse the local model library and install models",
             "",
         ),
+        (
+            "machines",
+            "Connect, test or select a desktop for this agent",
+            "[add|launcher]",
+        ),
         ("downloads", "Manage background model downloads", ""),
         (
             "model",

@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct DesktopDriver {
     driver: CuaDriver,
     launcher: String,
+    pub(crate) explicit: bool,
 }
 
 impl DesktopDriver {
@@ -25,7 +26,16 @@ impl DesktopDriver {
         Self {
             driver: CuaDriver::new(command, args),
             launcher,
+            explicit: true,
         }
+    }
+
+    pub(crate) fn space(reference: &str) -> Result<Self, String> {
+        Ok(Self {
+            driver: CuaDriver::for_space(reference).map_err(|e| e.to_string())?,
+            launcher: "cua".into(),
+            explicit: true,
+        })
     }
 
     /// Use the same MCP request as the agent. Discard the window titles locally.
@@ -43,16 +53,16 @@ impl DesktopDriver {
         let message = match source.kind() {
             ErrorKind::NotFound => format!(
                 "Cua Driver could not start because launcher '{launcher}' or its interpreter was not found. \
-                 Install the launcher on the host or set [computer].command to its executable path. \
-                 For a Cua Space, start RoomKit Code with --config <file> pointing to the Space's launcher."
+                 Install the launcher on the host, or open /machines to select a Space or configure the launcher path. \
+                 For a TOML launch, check [computer].command in the file passed to --config."
             ),
             ErrorKind::PermissionDenied => format!(
                 "The host denied permission to execute Cua launcher '{launcher}'. \
-                 Check its executable permissions and the path in [computer].command."
+                 Check its executable permissions and the launcher path in /machines or [computer].command."
             ),
             _ => format!(
                 "Unable to {operation} using launcher '{launcher}'. \
-                 Check [computer].command and args in the file passed to --config. \
+                 Check the launcher in /machines or in the file passed to --config. \
                  Verify the launcher serves Cua Driver over MCP stdio on the intended desktop. \
                  For a Space, check that it is running and reachable."
             ),
@@ -60,12 +70,27 @@ impl DesktopDriver {
         // The RoomKit adapter shares this message with the model and tool card.
         // Raw transport errors, host paths and launcher arguments stay private.
         ToolError::UnsupportedResource(format!(
-            "{message} Test the connection with roomkit-code --check-computer using the same configuration."
+            "{message} Use Test connection in /machines. For a saved machine use roomkit-code --check-computer <name>, or pass the same --config as the launch."
         ))
     }
 }
 
+impl Default for DesktopDriver {
+    fn default() -> Self {
+        Self {
+            driver: CuaDriver::detect_local()
+                .unwrap_or_else(|| CuaDriver::new("cua-driver".into(), vec!["mcp".into()])),
+            launcher: "cua-driver".into(),
+            explicit: false,
+        }
+    }
+}
+
 impl ComputerBackend for DesktopDriver {
+    fn is_available(&self) -> bool {
+        self.driver.is_available()
+    }
+
     fn list_windows<'a>(
         &'a self,
         input: ComputerListWindowsInput,

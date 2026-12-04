@@ -15,7 +15,7 @@ pub(super) struct FileConfig {
     pub(super) integrations: Integrations,
     pub(super) updates: UpdateOptions,
     pub(super) shell: ShellOptions,
-    pub(super) computer: ComputerOptions,
+    pub(super) computer: Option<ComputerOptions>,
 }
 
 /// The host chooses the driver command once for all agents in this launch.

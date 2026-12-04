@@ -223,7 +223,7 @@ pub(super) async fn native_tools(
         Arc::new(DocsSearch::new(DocsSearchTool::new(docs.clone()))),
         Arc::new(DocsRead::new(DocsReadTool::new(docs.clone()))),
     ];
-    tools.extend(computer::tools(&resources.computer, vision));
+    tools.extend(computer::tools(resources.computer.clone(), vision));
     tools.extend(modes.tools());
     Ok(tools
         .into_iter()

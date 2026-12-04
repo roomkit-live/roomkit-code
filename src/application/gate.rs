@@ -96,6 +96,24 @@ async fn decide(
                 .roster
                 .label(event.channel_id.as_str())
         });
+    if matches!(
+        event.name.as_str(),
+        crate::names::COMPUTER_LIST_WINDOWS | crate::names::COMPUTER_INSPECT_WINDOW
+    ) {
+        return gate
+            .profiles
+            .resources
+            .computer
+            .authorize(
+                policy,
+                channel,
+                event,
+                review,
+                asker,
+                gate.profiles.asking.as_ref().map(|h| h.handler()),
+            )
+            .await;
+    }
     policy.gate_with_review(channel, event, review, asker).await
 }
 

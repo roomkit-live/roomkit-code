@@ -91,7 +91,7 @@ fn show(
     policy: &Policy,
     event: &PendingInputEvent,
 ) -> std::result::Result<(), String> {
-    if event.tool_name != ASK_USER {
+    if event.tool_name != ASK_USER && event.tool_name != crate::machines::PICK {
         return Ok(());
     }
     if policy.delegated(&event.room_id) {
@@ -101,7 +101,14 @@ fn show(
                 .into(),
         );
     }
-    let items = questions(&event.arguments)?;
+    let items = if event.tool_name == crate::machines::PICK {
+        vec![
+            serde_json::from_value(event.arguments.get("item").cloned().unwrap_or_default())
+                .map_err(|_| "Invalid desktop access request.")?,
+        ]
+    } else {
+        questions(&event.arguments)?
+    };
     let (Ok(room), Ok(agent)) = (
         RoomId::new(&event.room_id),
         ChannelId::new(&event.channel_id),

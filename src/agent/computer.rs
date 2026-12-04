@@ -8,9 +8,9 @@ use roomkit_tools_computer_use::{
 };
 use roomkit_tools_roomkit::{ComputerInspectWindow, ComputerListWindows};
 
-pub(super) fn tools(backend: &Arc<dyn ComputerBackend>, vision: bool) -> [Arc<dyn Tool>; 2] {
+pub(super) fn tools(backend: Arc<dyn ComputerBackend>, vision: bool) -> [Arc<dyn Tool>; 2] {
     let list = ComputerListWindows::new(ComputerListWindowsTool::new(backend.clone()));
-    let inspect = ComputerInspectWindow::new(ComputerInspectWindowTool::new(backend.clone()));
+    let inspect = ComputerInspectWindow::new(ComputerInspectWindowTool::new(backend));
     [
         Arc::new(list),
         if vision {

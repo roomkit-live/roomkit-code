@@ -136,7 +136,7 @@ impl CommandHandler for Sessions {
     }
 
     fn allow_form_while_busy(&self, name: &str) -> bool {
-        matches!(name, "message" | "models")
+        matches!(name, "message" | "models" | "machines")
     }
 
     fn allow_while_busy(&self, name: &str) -> bool {
@@ -151,6 +151,7 @@ impl CommandHandler for Sessions {
                 | "models"
                 | "processes"
                 | "tasks"
+                | "machines"
                 | "executors"
                 | "back"
                 | "files"
@@ -195,6 +196,14 @@ impl Sessions {
         };
         match name {
             "message" => return crate::messages::command::handle(self, current, request).await,
+            "machines" => {
+                return self
+                    .profiles
+                    .resources
+                    .computer
+                    .panel(&current, request)
+                    .await;
+            }
             "executors" => return self.profiles.executors(&self.kit, request, &current).await,
             "mcp" => {
                 let result = self.profiles.mcp(&self.kit, request, current).await;

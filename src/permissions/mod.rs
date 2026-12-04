@@ -264,7 +264,7 @@ impl Policy {
 
     /// The card for `event`, named after the agent that asks when it is a
     /// delegated one's, which any view of its conversation answers.
-    fn card(
+    pub(crate) fn card(
         &self,
         event: &ToolCallEvent,
         label: &str,

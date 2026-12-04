@@ -105,7 +105,11 @@ impl Settings {
             gui: cli.gui,
             auto_title: !cli.no_auto_title && cli.prompt.is_none(),
             memory: file.memory.checked()?,
-            computer: file.computer.driver()?,
+            computer: file
+                .computer
+                .map(|options| options.driver())
+                .transpose()?
+                .unwrap_or_default(),
             update_check: file.updates.check && !cli.no_update_check,
             compact_tools: cli.compact_tools,
             require_tool_intent: cli
@@ -145,7 +149,17 @@ impl Settings {
 }
 
 pub(crate) async fn check_computer(cli: &Cli) -> Result<()> {
-    read_file(cli)?.computer.driver()?.check().await
+    if let Some(Some(name)) = &cli.check_computer {
+        let (_, state_dir) = locations(cli)?;
+        return crate::machines::check_saved(&state_dir, name).await;
+    }
+    read_file(cli)?
+        .computer
+        .map(|options| options.driver())
+        .transpose()?
+        .unwrap_or_default()
+        .check()
+        .await
 }
 
 /// The `--config` file as it reads, or the defaults without one.

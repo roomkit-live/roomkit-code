@@ -26,7 +26,7 @@ pub(crate) struct Resources {
     pub outputs: OutputStore,
     pub search: WebSearchTool,
     pub fetch: WebFetchTool,
-    pub(super) computer: Arc<dyn roomkit_tools_computer_use::ComputerBackend>,
+    pub(crate) computer: Arc<crate::machines::Machines>,
     /// The agents a task can be handed to, which the profiles keep current.
     pub roster: Arc<crate::delegation::Roster>,
     /// What the status line says of each conversation's latest task.
@@ -92,7 +92,7 @@ impl Resources {
             outputs,
             search: WebSearchTool::new(Arc::new(ExaSearch::new(SearchHttpConfig::default())?))
                 .with_limits(search_limits)?,
-            computer: Arc::new(settings.computer.clone()),
+            computer: Arc::new(crate::machines::Machines::new(settings)),
             fetch: WebFetchTool::new().with_limits(fetch_limits)?,
             roster: Arc::default(),
             tasks: Arc::default(),

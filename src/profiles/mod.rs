@@ -65,7 +65,7 @@ pub(crate) struct Profiles {
     /// An unattended launch in Plan mode, which keeps the plan tools.
     planning: bool,
     /// What serves every agent's `ask_user`, in an attended launch.
-    asking: Option<roomkit_ai::HumanInputToolHandler>,
+    pub(crate) asking: Option<roomkit_ai::HumanInputToolHandler>,
     workspace: PathBuf,
     state_dir: PathBuf,
     pub(crate) diagnostics: Arc<crate::diagnostics::Diagnostics>,
