@@ -46,7 +46,7 @@ impl Machines {
                 };
                 let card = match policy.card(
                     &event,
-                    "Choose the desktop for this observation",
+                    "Choose the desktop for this tool call",
                     review,
                     asker,
                 ) {
@@ -57,7 +57,7 @@ impl Machines {
                     Ok(t) => t,
                     Err(e) => return block(e),
                 };
-                return self.bind(scope, event, picked, generation);
+                return self.bind(policy, scope, event, picked, generation);
             }
         };
         let Some(target) = target else {
@@ -67,10 +67,12 @@ impl Machines {
             || review.is_some()
             || (first && !self.launch.explicit && !self.unattended);
         if must_ask {
-            let label = format!(
-                "Desktop observation on {} by {} · shares window titles, accessibility text or requested pixels",
-                target.label, event.channel_id
-            );
+            let purpose = if event.name == crate::names::COMPUTER_ACT {
+                "Desktop input · applies the shown action to the window"
+            } else {
+                "Desktop observation · shares window titles, accessibility text or requested pixels"
+            };
+            let label = format!("{purpose} on {} by {}", target.label, event.channel_id);
             let mut card = match policy.card(&event, &label, review, asker) {
                 Ok(card) => card,
                 Err(e) => return block(e),
@@ -83,16 +85,20 @@ impl Machines {
                 );
             }
         }
-        self.bind(scope, event, target, generation)
+        self.bind(policy, scope, event, target, generation)
     }
 
     fn bind(
         &self,
+        policy: &Policy,
         scope: super::Scope,
         event: ToolCallEvent,
         target: Target,
         generation: u64,
     ) -> Verdict {
+        if policy.plan_blocks(&event) {
+            return block("The conversation entered Plan mode. Desktop input was declined.");
+        }
         if let Err(e) = self.valid(&target) {
             return block(e);
         }

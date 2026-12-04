@@ -98,7 +98,9 @@ async fn decide(
         });
     if matches!(
         event.name.as_str(),
-        crate::names::COMPUTER_LIST_WINDOWS | crate::names::COMPUTER_INSPECT_WINDOW
+        crate::names::COMPUTER_ACT
+            | crate::names::COMPUTER_LIST_WINDOWS
+            | crate::names::COMPUTER_INSPECT_WINDOW
     ) {
         return gate
             .profiles

@@ -20,6 +20,7 @@ pub(crate) const REMOTE_AGENT: &str = "remote-linux";
 pub(crate) const ASK_USER: &str = "ask_user";
 
 /// Optional tools that observe the configured desktop.
+pub(crate) const COMPUTER_ACT: &str = "computer_act";
 pub(crate) const COMPUTER_LIST_WINDOWS: &str = "computer_list_windows";
 pub(crate) const COMPUTER_INSPECT_WINDOW: &str = "computer_inspect_window";
 

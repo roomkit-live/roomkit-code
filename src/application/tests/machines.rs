@@ -1,28 +1,38 @@
 use super::*;
-use crate::names::{COMPUTER_INSPECT_WINDOW as INSPECT, COMPUTER_LIST_WINDOWS as LIST};
+use crate::names::{
+    COMPUTER_ACT as ACT, COMPUTER_INSPECT_WINDOW as INSPECT, COMPUTER_LIST_WINDOWS as LIST,
+};
 use roomkit_tui::protocol::{Decision, QuestionAnswer};
 
-// Exercise the picker and the subsequent approval through the same events both views use.
-#[tokio::test]
-async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
-    let project = tempfile::tempdir().unwrap();
-    let state = tempfile::tempdir().unwrap();
-    let trace = state.path().join("calls");
-    let document = state.path().join("machines.json");
+fn save_desktop_fixture(state: &std::path::Path) -> std::path::PathBuf {
+    let trace = state.join("calls");
+    let document = state.join("machines.json");
     let args = json!([
         "-c",
         include_str!("mcp_server.py"),
         "desktop",
-        state.path().join("pid"),
+        state.join("pid"),
         trace
     ]);
     crate::storage::document::Document::<Value>::load(document).unwrap().save(json!({
         "first":{"backend":"cua_launcher","label":"Unused desktop","command":"/bin/false","args":[]},
         "second":{"backend":"cua_launcher","label":"Ubuntu demo","command":"python3","args":args}
     })).unwrap();
+    trace
+}
+
+// Exercise the picker and the subsequent approval through the same events both views use.
+#[tokio::test]
+async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let trace = save_desktop_fixture(state.path());
+    let key = json!({"window_id":"12:34", "action":{"type":"press_key","key":"7"}});
     let mock = Mock::start(vec![
         (LIST, json!({})),
+        (ACT, key.clone()),
         (INSPECT, json!({"window_id":"12:34"})),
+        (ACT, key),
     ])
     .await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
@@ -31,7 +41,7 @@ async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
         &mut app,
         "agents",
         "edit:code",
-        &[("tools", &format!("{LIST},{INSPECT}"))],
+        &[("tools", &format!("{LIST},{INSPECT},{ACT}"))],
     )
     .await;
     let (client, host) = connection(NonZeroUsize::new(256).unwrap());
@@ -73,28 +83,37 @@ async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
             answers: Some(vec![QuestionAnswer::new(vec![picked.label.clone()])]),
         },
     );
-    let card = approval(&client).await;
-    assert!(
-        card.title.contains(INSPECT) && card.title.contains("Ubuntu demo"),
-        "{}",
-        card.title
-    );
+    let action = approval(&client).await;
+    assert!(action.title.contains(ACT) && action.title.contains("Ubuntu demo"));
+    assert!(action.detail.contains("press_key") && action.detail.contains("12:34"));
     assert_eq!(std::fs::read_to_string(&trace).unwrap(), "list_windows\n");
-    command(
-        &client,
-        3,
-        "main",
-        Command::Decide {
-            permission: card.id,
-            decision: Decision::Deny,
-        },
-    );
+    let decide = |seq, permission, decision| {
+        command(
+            &client,
+            seq,
+            "main",
+            Command::Decide {
+                permission,
+                decision,
+            },
+        )
+    };
+    decide(3, action.id, Decision::Allow);
+    let inspect = approval(&client).await;
+    assert!(inspect.title.contains(INSPECT) && inspect.title.contains("Ubuntu demo"));
+    decide(4, inspect.id, Decision::Deny);
+    let pending = approval(&client).await;
+    app.policy.set("main", "plan").unwrap();
+    decide(5, pending.id, Decision::Allow);
     loop {
         if matches!(event(&client).await, Event::OperationFinished { .. }) {
             break;
         }
     }
-    assert_eq!(std::fs::read_to_string(trace).unwrap(), "list_windows\n");
+    assert_eq!(
+        std::fs::read_to_string(trace).unwrap(),
+        "list_windows\npress_key\n"
+    );
     drop(client);
     serving.await.unwrap().unwrap();
     app.close().await.unwrap();

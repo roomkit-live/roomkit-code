@@ -90,6 +90,7 @@ fn usage(tool: &AiTool) -> &'static str {
         SEND_MESSAGE => "Reply to an incoming session message",
         ASK_PEER | ANSWER_PEER => "Consult a sibling task",
         CARGO_TEST => "Test the assigned Git revision",
+        crate::names::COMPUTER_ACT => "Operate a listed window on the selected desktop",
         crate::names::COMPUTER_LIST_WINDOWS | crate::names::COMPUTER_INSPECT_WINDOW => {
             "Observe desktop windows"
         }

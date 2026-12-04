@@ -182,7 +182,7 @@ fn details(room: &str, target: &Target) -> Event {
         uuid::Uuid::new_v4().to_string(),
         "machines",
         &target.label,
-        "The desktop tools observe this machine. Shell and file tools continue to use the agent's workspace.",
+        "Enabled desktop tools can observe or operate this machine. Shell and file tools continue to use the agent's workspace.",
     )
     .with_actions(actions)
     .with_dismiss("list");

@@ -4,15 +4,17 @@ use std::sync::Arc;
 use roomkit::model::Metadata;
 use roomkit_ai::{AiTool, Tool, ToolError, ToolFuture};
 use roomkit_tools_computer_use::{
-    ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool,
+    ComputerActTool, ComputerBackend, ComputerInspectWindowTool, ComputerListWindowsTool,
 };
-use roomkit_tools_roomkit::{ComputerInspectWindow, ComputerListWindows};
+use roomkit_tools_roomkit::{ComputerAct, ComputerInspectWindow, ComputerListWindows};
 
-pub(super) fn tools(backend: Arc<dyn ComputerBackend>, vision: bool) -> [Arc<dyn Tool>; 2] {
+pub(super) fn tools(backend: Arc<dyn ComputerBackend>, vision: bool) -> [Arc<dyn Tool>; 3] {
+    let act = ComputerAct::new(ComputerActTool::new(backend.clone()));
     let list = ComputerListWindows::new(ComputerListWindowsTool::new(backend.clone()));
     let inspect = ComputerInspectWindow::new(ComputerInspectWindowTool::new(backend));
     [
         Arc::new(list),
+        Arc::new(act),
         if vision {
             Arc::new(inspect)
         } else {

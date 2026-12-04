@@ -52,6 +52,9 @@ for line in sys.stdin:
                 assert args == {"on_screen_only": True}
                 data = {"windows": [{"pid": 12, "window_id": 34, "title": "Notes", "app_name": "Editor"}]}
                 result = {"structuredContent": data, "content": []}
+            elif name == "press_key":
+                assert args == {"pid": 12, "window_id": 34, "key": "7", "modifiers": []}
+                result = {"structuredContent": {"summary": "Key sent.", "effect": "unverifiable"}, "content": []}
             else:
                 assert name == "get_window_state"
                 assert args["pid"] == 12 and args["window_id"] == 34 and args["include_accessibility_tree"]

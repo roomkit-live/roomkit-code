@@ -2,8 +2,9 @@
 use std::{io::ErrorKind, path::Path};
 
 use roomkit_tools_computer_use::{
-    ComputerBackend, ComputerFuture, ComputerInspectWindowInput, ComputerInspectWindowResult,
-    ComputerListWindowsInput, ComputerListWindowsResult, CuaDriver,
+    ComputerActInput, ComputerActResult, ComputerBackend, ComputerFuture,
+    ComputerInspectWindowInput, ComputerInspectWindowResult, ComputerListWindowsInput,
+    ComputerListWindowsResult, CuaDriver,
 };
 use roomkit_tools_core::ToolError;
 use tokio_util::sync::CancellationToken;
@@ -89,6 +90,19 @@ impl Default for DesktopDriver {
 impl ComputerBackend for DesktopDriver {
     fn is_available(&self) -> bool {
         self.driver.is_available()
+    }
+
+    fn act<'a>(
+        &'a self,
+        input: ComputerActInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerActResult> {
+        Box::pin(async move {
+            self.driver
+                .act(input, cancel)
+                .await
+                .map_err(|e| self.explain(e))
+        })
     }
 
     fn list_windows<'a>(

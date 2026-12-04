@@ -40,19 +40,19 @@ roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com
 roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "43f35497918c8fab1b0205060ebffc580e439348" }
 roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "56fb24048b2987f1f76d41c38718ec630ef37931" }
 roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "56fb24048b2987f1f76d41c38718ec630ef37931" }
-roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-code = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-computer-use = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-fs = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-process = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-roomkit = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090", features = ["plans", "docs", "memory", "computer-use"] }
-roomkit-tools-plans = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
+roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-code = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-computer-use = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-fs = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-process = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-roomkit = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486", features = ["plans", "docs", "memory", "computer-use"] }
+roomkit-tools-plans = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
 # The application's own guide is served from local files only.
-roomkit-tools-docs = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090", features = ["files"] }
-roomkit-tools-core = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-agents = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-web = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090" }
-roomkit-tools-search = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "2438294027f42eb2a99a1730f5f2d72d18986090", default-features = false, features = ["exa"] }
+roomkit-tools-docs = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486", features = ["files"] }
+roomkit-tools-core = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-agents = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-web = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486" }
+roomkit-tools-search = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d70ecd0029f299d0463198384da2169d6ee0d486", default-features = false, features = ["exa"] }
 redis = { version = "1.8.2", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }

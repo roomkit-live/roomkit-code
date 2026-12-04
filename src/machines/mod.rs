@@ -1,9 +1,19 @@
 //! Desktop connections belong to the host. Each grant belongs to one agent in one room.
-use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Mutex,
+};
 
 use crate::{computer::DesktopDriver, config::Settings, storage::document::Document, sync::lock};
-use roomkit_tools_computer_use::ComputerBackend;
+use roomkit_tools_computer_use::{
+    ComputerActInput, ComputerActResult, ComputerBackend, ComputerFuture,
+    ComputerInspectWindowInput, ComputerInspectWindowResult, ComputerListWindowsInput,
+    ComputerListWindowsResult,
+};
+use roomkit_tools_core::ToolError;
 use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
 
 mod access;
 pub(crate) use access::PICK;
@@ -14,11 +24,13 @@ type Tickets = BTreeMap<(Scope, String), (String, u64, std::time::Instant)>;
 #[derive(Clone, Default)]
 struct Selection {
     generation: u64,
+    windows: BTreeSet<String>,
     target: Option<Target>,
 }
 impl Selection {
     fn set(&mut self, target: Option<Target>) {
         self.generation += 1;
+        self.windows.clear();
         self.target = target;
     }
 }
@@ -170,7 +182,7 @@ impl Machines {
         lock(&self.grants).entry(scope).or_default().set(target);
     }
 
-    fn driver_for_call(&self) -> Result<DesktopDriver, String> {
+    fn driver_for_call(&self, window: Option<&str>) -> Result<(DesktopDriver, Scope, u64), String> {
         let caller =
             roomkit_ai::current_tool_call().ok_or("Desktop access needs a conversation.")?;
         let scope = (
@@ -187,14 +199,17 @@ impl Machines {
         );
         let (id, generation, _) = lock(&self.tickets)
             .remove(&(scope.clone(), caller.tool_call_id.clone()))
-            .ok_or("Desktop observation requires approval for this call.")?;
+            .ok_or("Desktop access requires approval for this call.")?;
         let selection = self.selection(&scope);
         let target = selection
             .target
             .filter(|t| selection.generation == generation && t.id == id)
             .ok_or("The desktop selection changed. Request access again.")?;
         self.valid(&target)?;
-        Ok(target.driver)
+        if window.is_some_and(|id| !selection.windows.contains(id)) {
+            return Err("List or inspect the window on the currently selected machine before sending input.".into());
+        }
+        Ok((target.driver, scope, generation))
     }
 }
 
@@ -220,34 +235,64 @@ impl std::fmt::Debug for Machines {
 }
 
 impl ComputerBackend for Machines {
-    fn list_windows<'a>(
+    fn act<'a>(
         &'a self,
-        input: roomkit_tools_computer_use::ComputerListWindowsInput,
-        cancel: &'a tokio_util::sync::CancellationToken,
-    ) -> roomkit_tools_computer_use::ComputerFuture<
-        'a,
-        roomkit_tools_computer_use::ComputerListWindowsResult,
-    > {
+        input: ComputerActInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerActResult> {
         Box::pin(async move {
-            self.driver_for_call()
-                .map_err(roomkit_tools_core::ToolError::AccessRefused)?
-                .list_windows(input, cancel)
-                .await
+            let (driver, _, _) = self
+                .driver_for_call(Some(&input.window_id))
+                .map_err(ToolError::AccessRefused)?;
+            driver.act(input, cancel).await
         })
     }
+
+    fn list_windows<'a>(
+        &'a self,
+        input: ComputerListWindowsInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerListWindowsResult> {
+        Box::pin(async move {
+            let (driver, scope, generation) = self
+                .driver_for_call(None)
+                .map_err(ToolError::AccessRefused)?;
+            let output = driver.list_windows(input, cancel).await?;
+            if let Some(selection) = lock(&self.grants).get_mut(&scope)
+                && selection.generation == generation
+            {
+                selection.windows = output
+                    .data
+                    .windows
+                    .iter()
+                    .map(|w| w.window_id.clone())
+                    .collect();
+            }
+            Ok(output)
+        })
+    }
+
     fn inspect_window<'a>(
         &'a self,
-        input: roomkit_tools_computer_use::ComputerInspectWindowInput,
-        cancel: &'a tokio_util::sync::CancellationToken,
-    ) -> roomkit_tools_computer_use::ComputerFuture<
-        'a,
-        roomkit_tools_computer_use::ComputerInspectWindowResult,
-    > {
+        input: ComputerInspectWindowInput,
+        cancel: &'a CancellationToken,
+    ) -> ComputerFuture<'a, ComputerInspectWindowResult> {
         Box::pin(async move {
-            self.driver_for_call()
-                .map_err(roomkit_tools_core::ToolError::AccessRefused)?
-                .inspect_window(input, cancel)
-                .await
+            let (driver, scope, generation) = self
+                .driver_for_call(None)
+                .map_err(ToolError::AccessRefused)?;
+            let output = driver.inspect_window(input, cancel).await?;
+            if let Some(selection) = lock(&self.grants).get_mut(&scope)
+                && selection.generation == generation
+            {
+                if selection.windows.len() >= 256
+                    && !selection.windows.contains(&output.data.window_id)
+                {
+                    selection.windows.clear();
+                }
+                selection.windows.insert(output.data.window_id.clone());
+            }
+            Ok(output)
         })
     }
 }

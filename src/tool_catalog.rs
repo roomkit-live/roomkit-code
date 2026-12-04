@@ -105,6 +105,15 @@ const STANDARD: &[Entry] = &[
 
 const OPTIONAL: &[Entry] = &[
     (
+        crate::names::COMPUTER_ACT,
+        "Operate a desktop window",
+        DESKTOP,
+        Rule {
+            label: "Desktop input · changes the selected window using the shown arguments",
+            ..MUTATION
+        },
+    ),
+    (
         crate::names::COMPUTER_LIST_WINDOWS,
         "List desktop windows",
         DESKTOP,

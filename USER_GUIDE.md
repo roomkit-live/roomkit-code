@@ -1472,15 +1472,29 @@ existing conversation in that mode, which it then keeps. A launch without the
 terminal interface uses its own mode and leaves the conversation's as it was.
 Project files never implicitly select a mode.
 
-## Desktop observation with Cua Driver
+## Desktop control with Cua Driver
 
 In **/agents → Edit agent → Tools**, select
-`computer_list_windows`, `computer_inspect_window`, or both. The first
+`computer_list_windows` and `computer_inspect_window` to observe a desktop. The first
 returns visible window titles, application names and window IDs. The second
 takes a window ID from the same desktop and returns its accessibility tree.
 With **Image input** enabled on a vision-capable model, the agent can also set
 `include_screenshot` to `true` to receive a PNG of that window. Ask and Plan
 request approval for each observation.
+
+To operate a window, also enable **Operate a desktop window** (`computer_act`).
+List or inspect the window on the selected machine first. Ask mode shows the
+machine, window and exact action for approval. Plan mode blocks input. Yolo
+uses the selected machine directly. Switching machines clears observed handles.
+
+For a calculator, ask “Use the desktop tools to enter 7 × 6 in the calculator
+and verify the result.” The agent can send single keys or shortcuts, insert
+literal text, click a named accessibility row, click or drag at window-local
+pixel coordinates, and move or resize a window. It can request the normal
+close shortcut of an application. Inspect after input to confirm the result.
+On a Cua Space, a human can watch the full desktop live using
+`cua sb view <space> --view-only`, including when the agent uses a text model.
+The shell still runs in the agent's workspace.
 
 Open **/machines** in the terminal or desktop app to connect a desktop. A local
 Cua Driver installation appears as **This computer**. Detection looks for the
