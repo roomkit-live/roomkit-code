@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The agent profile editor includes sampling and thinking settings for each llama.cpp GGUF. On desktop, open **Edit agent → Model → Advanced GGUF settings**.
+
 - Local llama.cpp agents can receive pasted images and window screenshots. The provider connection can also select a local `llama-server` executable. Enabling **Image input** selects the matching GGUF vision projector and downloads it on first use for Hub models.
 
 - **Search Hugging Face** is a live search in the terminal and the desktop. Results follow the typing, show download counts, and open with Up, Down and Enter. A typed `owner/repository` comes first, and **Back to search** in a repository's file list returns to the search. It replaces the form and its **Save** button.

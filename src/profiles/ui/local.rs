@@ -47,7 +47,7 @@ impl Destination {
         }
     }
 
-    pub(super) fn generation_choice(&self) -> Choice {
+    fn generation_choice(&self) -> Choice {
         choice(
             self.arg("generation", ""),
             "GGUF generation settings",

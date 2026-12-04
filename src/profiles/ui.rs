@@ -301,12 +301,7 @@ impl Profiles {
             }
             Action::OpenAgent(id) => {
                 let agent = state.store.agent(id).ok_or("Unknown agent")?;
-                Ok(agent_menu(
-                    &current,
-                    id,
-                    &agent,
-                    state.store.uses_llama_cpp(&agent),
-                ))
+                Ok(agent_menu(&current, id, &agent))
             }
             Action::AddAgent => edit_agent_form(&self.uzu, &mut state, &current, None).await,
             Action::EditAgent(id) => {
@@ -433,8 +428,9 @@ impl Profiles {
                     .await?;
             }
             Target::Agent(original) => {
-                let original = original.as_deref();
-                self.save_agent_form(kit, terminal, &mut state, &mut next, (original, values))
+                let gguf = generation::profile_model(&pending.form, values);
+                let edit = (original.as_deref(), values, gguf.as_deref());
+                self.save_agent_form(kit, terminal, &mut state, &mut next, edit)
                     .await?;
             }
         }
@@ -508,14 +504,14 @@ impl Profiles {
         terminal: &ChannelId,
         state: &mut State,
         next: &mut SessionConfig,
-        (original, values): (Option<&str>, &FormValues),
+        (original, values, gguf): (Option<&str>, &FormValues, Option<&str>),
     ) -> Result<(), String> {
         // A provider may have been deleted while this form was open.
         state.reload_providers()?;
         let before = original
             .and_then(|id| state.store.agent(id))
             .map(|agent| conversation::own(&agent));
-        let (profile, scope) = parse_agent(values, original, &state.store)?;
+        let (profile, scope) = parse_agent(values, original, gguf, &state.store)?;
         let saved = conversation::own(&profile);
         let provider = state
             .store

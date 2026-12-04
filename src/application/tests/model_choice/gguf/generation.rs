@@ -18,7 +18,7 @@ async fn gguf_generation_settings_follow_the_model_and_survive_reopen() {
         ("reasoning_effort", "high"),
         ("preserve_thinking", "false"),
     ];
-    edit_profile(&mut app, "agents", agent_action, &changes).await;
+    edit_profile(&mut app, "agents", "edit:code", &changes).await;
     assert_eq!(
         app.view.model.as_ref().unwrap().effort.as_deref(),
         Some("high")
@@ -77,9 +77,37 @@ async fn gguf_generation_settings_follow_the_model_and_survive_reopen() {
             )
         })
         .collect();
-    edit_profile(&mut app, "agents", agent_action, &clear).await;
+    edit_profile(&mut app, "agents", "edit:code", &clear).await;
     let cleared = opened(&invoke(&app, "agents", agent_action).await);
     assert_eq!(cleared["min_p"], "");
     assert_eq!(cleared["preserve_thinking"], "default");
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn agent_form_keeps_sampling_bound_to_the_gguf_it_opened_with() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mut app = open_local(root.path(), state.path()).await;
+    std::fs::write(root.path().join("other.gguf"), b"fixture").unwrap();
+
+    edit_profile(&mut app, "agents", "edit:code", &[("top_k", "20")]).await;
+    // The picker opens the agent editor on the unsaved selection.
+    let pick = "use-model:code:other.gguf";
+    assert_eq!(opened(&invoke(&app, "agents", pick).await)["top_k"], "");
+    edit_profile(&mut app, "agents", pick, &[("top_k", "40")]).await;
+    // Typing a different model in the open editor keeps its previous sampling values.
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[("model", "initial.gguf"), ("top_k", "32")],
+    )
+    .await;
+    assert_eq!(
+        opened(&invoke(&app, "agents", "edit:code").await)["top_k"],
+        "20"
+    );
+    assert_eq!(opened(&invoke(&app, "agents", pick).await)["top_k"], "32");
     app.close().await.unwrap();
 }

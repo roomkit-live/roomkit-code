@@ -544,6 +544,7 @@ async fn an_agent_changes_its_model_from_its_connections_list_in_its_form() {
     // The agent's own form opens with that model, its other settings kept.
     let mut form = opened(&invoke(&app, "agents", "use-model:code:discovered-model").await);
     let mut edited = opened(&invoke(&app, "agents", "edit:code").await);
+    assert!(!edited.contains_key("temperature"));
     // The capacity its server reported comes with the model: the agent
     // compacts under that model's window, not the one it replaces.
     assert_eq!(

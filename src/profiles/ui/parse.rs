@@ -97,6 +97,7 @@ pub(super) fn parse_provider(
 pub(super) fn parse_agent(
     values: &FormValues,
     original: Option<&str>,
+    gguf: Option<&str>,
     store: &ProfileStore,
 ) -> Result<(Agent, Scope), String> {
     let id = value(values, "id").trim();
@@ -160,6 +161,9 @@ pub(super) fn parse_agent(
         .is_some_and(|p| p.kind == ProviderKind::Uzu)
     {
         profile.vision = false;
+    }
+    if let Some(model) = gguf.filter(|_| store.uses_llama_cpp(&profile)) {
+        generation::apply(&mut profile, model, values)?;
     }
     profile.validate()?;
     Ok((profile, scope))

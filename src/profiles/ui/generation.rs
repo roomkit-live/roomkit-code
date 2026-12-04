@@ -41,12 +41,35 @@ pub(super) fn form(
         _ => return Err("Select an agent and a GGUF first".into()),
     }
     .ok_or("Unknown local agent")?;
+    let spec = FormSpec::new(
+        uuid::Uuid::new_v4().to_string(),
+        dest.command(),
+        format!("{} · GGUF generation settings", agent.label),
+        fields(&agent),
+    )
+    .with_description(format!(
+        "Settings for {}. Leave a number empty to keep its default.",
+        agent.model
+    ));
+    Ok(open_form(
+        state,
+        view,
+        spec,
+        Target::Generation {
+            agent: agent.id,
+            provider: agent.provider,
+            model: agent.model,
+        },
+    ))
+}
+
+pub(super) fn fields(agent: &Agent) -> Vec<FormField> {
     let saved = agent
         .llama_generation
         .get(&agent.model)
         .cloned()
         .unwrap_or_default();
-    let fields = vec![
+    vec![
         number(
             "temperature",
             "Temperature",
@@ -105,27 +128,7 @@ pub(super) fn form(
             saved.preserve_thinking,
             "Ask the chat template to retain earlier reasoning in the prompt.",
         ),
-    ];
-    let spec = FormSpec::new(
-        uuid::Uuid::new_v4().to_string(),
-        dest.command(),
-        format!("{} · GGUF generation settings", agent.label),
-        fields,
-    )
-    .with_description(format!(
-        "Settings for {}. Leave a number empty to keep its default.",
-        agent.model
-    ));
-    Ok(open_form(
-        state,
-        view,
-        spec,
-        Target::Generation {
-            agent: agent.id,
-            provider: agent.provider,
-            model: agent.model,
-        },
-    ))
+    ]
 }
 
 fn numeric<T: std::str::FromStr>(values: &FormValues, name: &str) -> Result<Option<T>, String> {
@@ -179,11 +182,37 @@ pub(super) fn edit(
     if profile.provider != provider || !state.store.uses_llama_cpp(&profile) {
         return Err("The local connection changed. Reopen the GGUF generation settings.".into());
     }
+    apply(&mut profile, model, values)?;
+    Ok(profile)
+}
+
+/// Bind the editor to the GGUF whose settings were displayed, including a picker
+/// selection that has not yet been saved. A blank model is a new, typed selection.
+pub(super) fn profile_model(form: &FormSpec, values: &FormValues) -> Option<String> {
+    values.get("temperature")?;
+    let initial = |name: &str| {
+        form.fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.value.as_str())
+    };
+    if initial("provider")? != value(values, "provider") {
+        return None;
+    }
+    let model = initial("model")?;
+    Some(if model.is_empty() {
+        value(values, "model").trim().to_owned()
+    } else {
+        model.to_owned()
+    })
+}
+
+pub(super) fn apply(profile: &mut Agent, model: &str, values: &FormValues) -> Result<(), String> {
     let settings = read(values)?;
     if settings == Default::default() {
         profile.llama_generation.remove(model);
     } else {
         profile.llama_generation.insert(model.into(), settings);
     }
-    Ok(profile)
+    Ok(())
 }

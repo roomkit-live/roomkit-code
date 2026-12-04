@@ -747,7 +747,7 @@ that reasoning be disabled. For a new project the same settings are available as
 
 ### Sampling and thinking for a GGUF
 
-Open **/model → GGUF generation settings** to edit the current conversation's model, or **/agents → your agent → GGUF generation settings** for its default model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
+In the desktop app, open **Agents → your agent → Edit agent → Model → Advanced GGUF settings**. In the terminal, the same fields are in **/agents → your agent → Edit agent**. Use **/model → GGUF generation settings** for the current conversation's model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
 
 Qwen4-35B-A3B recommends these two configurations. Enter the values for the mode you want. Changing effort alone keeps the sampling values you entered. [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B#api-usage)
 

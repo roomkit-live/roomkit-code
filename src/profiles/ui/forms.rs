@@ -359,12 +359,16 @@ async fn agent_form(
     };
     let a = existing.unwrap_or(&default);
     let mut fields = agent_identity_fields(a, store);
+    let llama_cpp = store.uses_llama_cpp(a);
+    if llama_cpp {
+        fields.extend(generation::fields(a));
+    }
     fields.extend(generation_fields(a, store, caps.as_ref()));
     let scope = existing
         .and_then(|agent| store.scope(&agent.id))
         .unwrap_or(Scope::Global);
     fields.extend(
-        agent_settings_fields(a, scope, store.uses_llama_cpp(a))
+        agent_settings_fields(a, scope, llama_cpp)
             .into_iter()
             .filter(|f| !uzu || f.name != "vision"),
     );
@@ -418,7 +422,11 @@ fn agent_identity_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
             "model",
             "Model",
             &a.model,
-            "Exact served model ID; /providers offers connection testing and discovery",
+            if store.uses_llama_cpp(a) && !a.model.is_empty() {
+                "GGUF settings below apply to the model shown when this form opened. Use Change model to select another GGUF and edit its settings."
+            } else {
+                "Exact served model ID; /providers offers connection testing and discovery"
+            },
             true,
             FieldKind::Text,
         ),
