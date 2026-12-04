@@ -2,14 +2,14 @@
 //! offers.
 use super::*;
 
-pub(super) fn effort_choices() -> Vec<Choice> {
+pub(super) fn effort_choices(levels: &[&str]) -> Vec<Choice> {
     std::iter::once(choice(
         "default",
         "Provider default",
         "Let the model use its default effort",
     ))
     .chain(
-        model::EFFORTS
+        levels
             .iter()
             .map(|e| choice(*e, *e, "Choose a level supported by this model")),
     )
@@ -82,8 +82,13 @@ pub(super) fn provider_menu(
 }
 
 /// What an agent's entry in `/agents` offers.
-pub(super) fn agent_menu(current: &SessionConfig, id: &str, agent: &Agent) -> CommandResult {
-    let entries = vec![
+pub(super) fn agent_menu(
+    current: &SessionConfig,
+    id: &str,
+    agent: &Agent,
+    llama_cpp: bool,
+) -> CommandResult {
+    let mut entries = vec![
         choice(
             Action::SelectAgent(id).to_string(),
             "Select agent",
@@ -99,16 +104,19 @@ pub(super) fn agent_menu(current: &SessionConfig, id: &str, agent: &Agent) -> Co
             "Edit agent",
             "Provider, model, effort, instructions and tools",
         ),
-        choice(
-            Action::Delete {
-                command: "agents",
-                id,
-            }
-            .to_string(),
-            "Delete agent",
-            "Remove this profile; keep conversation history",
-        ),
     ];
+    if llama_cpp {
+        entries.push(local::Destination::Edit(id.into()).generation_choice());
+    }
+    entries.push(choice(
+        Action::Delete {
+            command: "agents",
+            id,
+        }
+        .to_string(),
+        "Delete agent",
+        "Remove this profile; keep conversation history",
+    ));
     choices(current, "agents", &agent.label, entries)
 }
 

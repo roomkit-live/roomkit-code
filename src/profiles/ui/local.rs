@@ -47,6 +47,14 @@ impl Destination {
         }
     }
 
+    pub(super) fn generation_choice(&self) -> Choice {
+        choice(
+            self.arg("generation", ""),
+            "GGUF generation settings",
+            "Sampling and thinking settings for this agent and model",
+        )
+    }
+
     fn arg(&self, verb: &str, rest: &str) -> String {
         self.source_arg("gguf", verb, rest)
     }
@@ -128,6 +136,7 @@ impl Destination {
                 "Agent context capacity",
                 "Set the token window for this agent’s local models",
             ));
+            entries.push(self.generation_choice());
         }
         for file in crate::sync::blocking(|| Cache::locate().map(|c| c.models()))? {
             entries.push(choice(
@@ -277,6 +286,12 @@ impl Profiles {
                 Some(dest.check(&state, &current, ProviderKind::LlamaCpp)?)
             };
             state.pending = None;
+            if verb == "generation" {
+                if self.resources.tasks.root_of(current.room.as_str()) != current.room.as_str() {
+                    return Err("Return to the parent conversation before editing agents".into());
+                }
+                return generation::form(&mut state, &current, &dest);
+            }
             if verb == "context" && matches!(dest, Destination::Current) {
                 return self.local_context_form(&mut state, &current);
             }

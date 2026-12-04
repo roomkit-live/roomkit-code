@@ -88,7 +88,7 @@ pub(crate) struct Cli {
     #[arg(long)]
     pub thinking_budget: Option<u32>,
     /// Initial reasoning effort; the provider's default when omitted.
-    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::profiles::model::EFFORTS))]
+    #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(crate::profiles::model::LLAMA_EFFORTS))]
     pub reasoning_effort: Option<String>,
     /// Open or create a named conversation; without this, start a new session.
     #[arg(long)]

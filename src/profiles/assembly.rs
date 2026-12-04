@@ -90,6 +90,11 @@ impl Profiles {
             profile.thinking_budget,
             profile.max_output_tokens,
         )?;
+        if profile.reasoning_effort.as_deref() == Some("off")
+            && provider.kind != crate::providers::ProviderKind::LlamaCpp
+        {
+            return Err("The off reasoning effort requires a llama.cpp connection".into());
+        }
         provider.validate()?;
         let provider_instance = self.generation_provider(profile, provider).await?;
         if provider.kind == crate::providers::ProviderKind::Uzu {

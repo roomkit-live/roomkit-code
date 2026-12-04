@@ -2,7 +2,9 @@
 pub(crate) mod cache;
 mod downloads;
 mod effort;
+mod generation;
 pub(crate) use effort::EffortLevels;
+pub(crate) use generation::Generation;
 pub(crate) mod hub;
 mod label;
 pub(crate) mod mirai;
@@ -75,6 +77,12 @@ impl LocalModels {
     ) -> Result<Local, String> {
         let model = runtime::resolve(&profile.model, workspace)?;
         let mut config = LlamaCppConfig::new(model);
+        let generation = profile
+            .llama_generation
+            .get(&profile.model)
+            .cloned()
+            .unwrap_or_default();
+        generation.configure_server(&mut config);
         let projector = if profile.vision {
             let projector = projector::Projector::resolve(Path::new(&config.model)).await?;
             config.extra_args.extend([
@@ -96,12 +104,10 @@ impl LocalModels {
             .map_err(|_| "Invalid context size")?
             .unwrap_or(DEFAULT_CONTEXT);
         config.timeout = std::time::Duration::from_secs(connection.timeout_seconds);
-        let report = observation::Reporter::new(
-            diagnostics,
-            &profile.id,
-            config.context_size,
-            profile.max_output_tokens.unwrap_or(config.max_tokens),
-        );
+        let max_tokens = profile.max_output_tokens.unwrap_or(config.max_tokens);
+        let timeout = config.timeout;
+        let report =
+            observation::Reporter::new(diagnostics, &profile.id, config.context_size, max_tokens);
         let key = serde_json::to_string(&config).map_err(|e| e.to_string())?;
         let mut servers = crate::sync::lock(&self.servers);
         servers.retain(|_, server| server.strong_count() > 0);
@@ -116,7 +122,8 @@ impl LocalModels {
         Ok(Local {
             active: self.active.clone(),
             report,
-            max_tokens: profile.max_output_tokens,
+            wire: Arc::new(generation.wire(&server, max_tokens, timeout)?),
+            generation,
             model: profile.model.clone(),
             stop: self.stop.clone(),
             inner: server,

@@ -349,6 +349,7 @@ async fn agent_form(
         context_window: preset.and_then(|p| p.2),
         max_output_tokens: None,
         thinking_budget: None,
+        llama_generation: BTreeMap::new(),
         instructions: String::new(),
         tools: if caps.as_ref().is_some_and(|c| !c.tools()) {
             Vec::new()
@@ -518,16 +519,22 @@ fn generation_fields(
             false, FieldKind::Text,
         ));
     }
+    let levels = model::efforts(
+        store
+            .provider(&a.provider)
+            .map(|p| p.kind)
+            .unwrap_or_default(),
+    );
     let saved = a.reasoning_effort.as_deref().unwrap_or("default");
     let selected = caps.map_or(saved, |caps| caps.effort_value(saved).unwrap_or("default"));
     fields.push(field(
         "effort",
         "Reasoning effort",
         selected,
-        "Model-specific; default omits the parameter. Also available through /effort",
+        "Default uses the model setting. Also available through /effort",
         true,
         FieldKind::Choice {
-            choices: caps.map_or_else(effort_choices, super::effort::mirai_choices),
+            choices: caps.map_or_else(|| effort_choices(levels), super::effort::mirai_choices),
         },
     ));
     fields

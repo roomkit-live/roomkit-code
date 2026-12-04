@@ -98,6 +98,8 @@ pub(crate) struct Agent {
     /// llama.cpp reasoning tokens within the total generation budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking_budget: Option<u32>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub llama_generation: BTreeMap<String, crate::local_models::Generation>,
     pub instructions: String,
     pub tools: Vec<String>,
 }
@@ -384,7 +386,28 @@ fn valid_google_project(id: &str) -> bool {
 }
 
 impl Agent {
+    /// Display the effective local effort, including the selected GGUF's default.
+    pub(super) fn local_effort(&self) -> Option<&str> {
+        self.reasoning_effort.as_deref().or_else(|| {
+            let settings = self.llama_generation.get(&self.model)?;
+            if self.thinking_budget == Some(0) {
+                return None;
+            }
+            settings
+                .reasoning_effort
+                .as_deref()
+                .or_else(|| (settings.enable_thinking == Some(false)).then_some("off"))
+                .filter(|level| *level != "off" || self.thinking_budget.is_none())
+        })
+    }
+
     pub fn validate(&self) -> Result<(), String> {
+        for (model, settings) in &self.llama_generation {
+            if !text(model, 256) {
+                return Err("Invalid model ID in llama.cpp generation settings".into());
+            }
+            settings.validate()?;
+        }
         if self.mcp.len() > 32
             || self.mcp.values().map(Vec::len).sum::<usize>() > 64
             || self.mcp.iter().any(|(id, names)| {
@@ -425,7 +448,7 @@ impl Agent {
         if self
             .reasoning_effort
             .as_deref()
-            .is_some_and(|e| !EFFORTS.contains(&e))
+            .is_some_and(|e| !LLAMA_EFFORTS.contains(&e))
         {
             return Err("Choose a supported reasoning effort or provider default".into());
         }
@@ -467,6 +490,17 @@ impl Agent {
 }
 
 pub(crate) const EFFORTS: &[&str] = &["minimal", "low", "medium", "high", "xhigh", "max"];
+
+pub(crate) const LLAMA_EFFORTS: &[&str] =
+    &["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+pub(crate) fn efforts(provider: crate::providers::ProviderKind) -> &'static [&'static str] {
+    if provider == crate::providers::ProviderKind::LlamaCpp {
+        LLAMA_EFFORTS
+    } else {
+        EFFORTS
+    }
+}
 
 #[cfg(test)]
 mod tests {

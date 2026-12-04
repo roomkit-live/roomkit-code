@@ -745,6 +745,26 @@ budgets. Leave the field empty to use the server default, or enter `0` to reques
 that reasoning be disabled. For a new project the same settings are available as
 `--thinking-budget` and `--max-output-tokens`.
 
+### Sampling and thinking for a GGUF
+
+Open **/model → GGUF generation settings** to edit the current conversation's model, or **/agents → your agent → GGUF generation settings** for its default model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
+
+Qwen4-35B-A3B recommends these two configurations. Enter the values for the mode you want. Changing effort alone keeps the sampling values you entered. [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B#api-usage)
+
+| Setting | Thinking | Non-thinking |
+| --- | --- | --- |
+| Model reasoning effort | `high` | `off` |
+| Temperature | 1.0 | 0.7 |
+| Top P | 0.95 | 0.80 |
+| Top K | 20 | 20 |
+| Min P | 0.0 | 0.0 |
+| Presence penalty | 0.0 | 1.5 |
+| Repetition penalty | 1.0 | 1.0 |
+
+Qwen4 also accepts `low` and `xhigh`. **Preserve thinking** controls whether its template keeps earlier assistant reasoning supplied in the prompt. An effort explicitly set on the agent or in the conversation overrides the GGUF's effort. Use `/effort off` to turn thinking off for the current conversation on a model with a thinking switch. Other templates and llama.cpp builds may support different controls.
+
+For a new project, use `[provider.llama_generation]` in the TOML passed to `--config`. The example configuration lists the field names. Existing agents use their saved settings.
+
 An incomplete local generation leaves an explanation in its conversation.
 **/diagnostics** records the requested reasoning limit, total output budget,
 reported finish reason, and output usage when available.
@@ -1984,8 +2004,9 @@ both conversation overrides on llama.cpp.
 Use `/effort` to select the reasoning effort the active agent runs with in the
 conversation you are in, which keeps it; **Reasoning effort** in `/agents` sets
 the agent's own, which a new conversation starts with. It applies to subsequent
-requests, including tool rounds. `default` leaves the parameter out; other levels
-must be supported by the chosen model. On OpenAI's own endpoint, some models take
+requests, including tool rounds. `default` uses the effort in the GGUF generation
+settings when one is configured, and otherwise uses the provider default. Choose
+a level supported by the model. On OpenAI's own endpoint, some models take
 the effort RoomKit's catalogue states on a turn with tools, whatever this setting
 says. Changing effort keeps the current session. For a new project,
 `--reasoning-effort` or `[provider] reasoning_effort` sets the first agent's

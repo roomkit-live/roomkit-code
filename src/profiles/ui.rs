@@ -38,7 +38,7 @@ impl Pending {
     // editor is open. A full-profile edit still belongs to the old revision.
     fn changed(&self, store: &ProfileStore) -> bool {
         match &self.target {
-            Target::Agent(_) => self.revisions.agents_changed(store),
+            Target::Agent(_) | Target::Generation { .. } => self.revisions.agents_changed(store),
             Target::VoiceProvider(_) | Target::Provider(_) | Target::Subscription { .. } => {
                 self.revisions.providers_changed(store)
             }
@@ -62,6 +62,11 @@ enum Target {
         account: String,
     },
     ReasoningBudget {
+        agent: String,
+        provider: String,
+        model: String,
+    },
+    Generation {
         agent: String,
         provider: String,
         model: String,
@@ -110,6 +115,7 @@ mod action;
 pub(super) mod downloads;
 mod effort;
 mod forms;
+mod generation;
 mod google;
 pub(in crate::profiles) mod local;
 mod local_context;
@@ -295,7 +301,12 @@ impl Profiles {
             }
             Action::OpenAgent(id) => {
                 let agent = state.store.agent(id).ok_or("Unknown agent")?;
-                Ok(agent_menu(&current, id, &agent))
+                Ok(agent_menu(
+                    &current,
+                    id,
+                    &agent,
+                    state.store.uses_llama_cpp(&agent),
+                ))
             }
             Action::AddAgent => edit_agent_form(&self.uzu, &mut state, &current, None).await,
             Action::EditAgent(id) => {
@@ -371,6 +382,14 @@ impl Profiles {
                     .await?;
                 state.pending = None;
                 return Ok(result);
+            }
+            Target::Generation {
+                agent,
+                provider,
+                model,
+            } => {
+                let profile = generation::edit(&mut state, agent, provider, model, values)?;
+                self.update_configuration(kit, &mut state, &profile).await?;
             }
             Target::LocalContext { agent, provider } => {
                 self.save_local_context(

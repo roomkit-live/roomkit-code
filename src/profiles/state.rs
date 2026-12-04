@@ -27,11 +27,16 @@ impl State {
             view.can_attach_images =
                 served && profile.vision && kind != crate::providers::ProviderKind::Uzu;
             // Match the engine's usage identity, including Responses over OAuth.
+            let effort = if kind == crate::providers::ProviderKind::LlamaCpp {
+                profile.local_effort()
+            } else {
+                profile.reasoning_effort.as_deref()
+            };
             let mut model = ModelInfo::new(kind.info().engine_name, &profile.model)
-                .with_effort(profile.reasoning_effort.as_deref().unwrap_or("default"));
+                .with_effort(effort.unwrap_or("default"));
             if kind == crate::providers::ProviderKind::LlamaCpp {
                 if let Some(n) = profile.thinking_budget {
-                    let effort = profile.reasoning_effort.as_ref().map_or_else(
+                    let effort = effort.map_or_else(
                         || format!("{n} tokens"),
                         |level| format!("{level} · {n} tokens"),
                     );

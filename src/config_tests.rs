@@ -750,3 +750,50 @@ fn hosted_provider_launches_use_the_same_protocol_and_endpoint_as_saved_profiles
     .unwrap();
     assert!(Settings::load(&cli).is_err());
 }
+
+#[test]
+fn gguf_generation_toml_preserves_zero_and_checks_the_selected_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cli = cli(root.path());
+    cli.base_url = None;
+    let path = root.path().join("gguf.toml");
+    cli.config = Some(path.clone());
+    let config = r#"[provider]
+kind = "llamacpp"
+model = "fixture.gguf"
+[provider.llama_generation]
+temperature = 0.7
+top_p = 0.80
+top_k = 20
+min_p = 0.0
+presence_penalty = 1.5
+repetition_penalty = 1.0
+reasoning_effort = "off"
+preserve_thinking = false
+"#;
+    std::fs::write(&path, config).unwrap();
+    // The fixture CLI overrides the startup model, but the table still belongs to fixture.gguf.
+    let settings = Settings::load(&cli).unwrap();
+    assert_eq!(settings.model, "fixture");
+    assert!(!settings.llama_generation.contains_key("fixture"));
+    let generation = &settings.llama_generation["fixture.gguf"];
+    assert_eq!(generation.min_p, Some(0.0));
+    assert_eq!(generation.preserve_thinking, Some(false));
+    assert_eq!(generation.reasoning_effort.as_deref(), Some("off"));
+    std::fs::write(&path, config.replace("0.80", "nan")).unwrap();
+    assert!(
+        Settings::load(&cli)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("Top P")
+    );
+    std::fs::write(&path, config.replace("llamacpp", "anthropic")).unwrap();
+    assert!(
+        Settings::load(&cli)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("require a llama.cpp")
+    );
+}

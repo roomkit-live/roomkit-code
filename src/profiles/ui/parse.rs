@@ -135,6 +135,10 @@ pub(super) fn parse_agent(
                 )?)
             },
             thinking_budget: local_thinking_budget(store, values)?,
+            llama_generation: original
+                .and_then(|id| store.agent(id))
+                .map(|a| a.llama_generation)
+                .unwrap_or_default(),
             instructions: value(values, "instructions").into(),
             mcp: original
                 .and_then(|id| store.agent(id))

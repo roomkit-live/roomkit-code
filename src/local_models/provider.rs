@@ -10,7 +10,8 @@ use std::{future::poll_fn, path::PathBuf, sync::Arc};
 pub(crate) struct Local {
     pub(super) report: super::observation::Reporter,
     pub(super) active: super::ActiveServer,
-    pub(super) max_tokens: Option<u32>,
+    pub(super) wire: Arc<roomkit_providers_openai::OpenAi>,
+    pub(super) generation: super::Generation,
     pub(super) stop: tokio_util::sync::CancellationToken,
     pub(crate) model: String,
     pub(crate) inner: Arc<LlamaCpp>,
@@ -134,17 +135,6 @@ impl Local {
         Ok(active.downgrade())
     }
 
-    fn request<'a>(&self, request: &'a AiContext) -> std::borrow::Cow<'a, AiContext> {
-        if request.max_tokens.unwrap_or(0) == 0
-            && let Some(max) = self.max_tokens
-        {
-            let mut request = request.clone();
-            request.max_tokens = Some(max);
-            return std::borrow::Cow::Owned(request);
-        }
-        std::borrow::Cow::Borrowed(request)
-    }
-
     pub async fn list_models(&self) -> Result<Vec<ModelInfo>, ProviderError> {
         let _server = self.acquire().await?;
         self.inner.list_models().await
@@ -152,8 +142,9 @@ impl Local {
 
     pub async fn generate(&self, context: &AiContext) -> Result<AiResponse, ProviderError> {
         let _server = self.acquire().await?;
-        let request = self.request(context);
-        let response = self.inner.generate(&request).await?;
+        self.inner.start().await?;
+        let request = self.generation.request(context);
+        let response = self.wire.generate(&request).await?;
         self.report.whole(&request, &response);
         Ok(response)
     }
@@ -161,8 +152,9 @@ impl Local {
     pub fn generate_structured_stream<'a>(&'a self, context: &'a AiContext) -> ProviderStream<'a> {
         Box::pin(async_stream::try_stream! {
             let _server = self.acquire().await?;
-            let request = self.request(context);
-            let mut stream = self.inner.generate_structured_stream(&request);
+            self.inner.start().await?;
+            let request = self.generation.request(context);
+            let mut stream = self.wire.generate_structured_stream(&request);
             let mut observed = super::observation::Output::default();
             while let Some(part) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
                 let event = part?;
@@ -213,6 +205,8 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Health).s
         std::fs::write(&weights, b"fixture").unwrap();
         let mut cfg = roomkit_providers_llamacpp::LlamaCppConfig::new(weights.to_str().unwrap());
         cfg.binary = Some(binary);
+        let server = Arc::new(LlamaCpp::new(cfg.clone()).unwrap());
+        let generation = super::super::Generation::default();
         let first = Local {
             report: super::super::observation::Reporter::new(
                 crate::diagnostics::Diagnostics::open(dir.path().join("diagnostics.jsonl"), false)
@@ -222,9 +216,14 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Health).s
                 cfg.max_tokens,
             ),
             active: Default::default(),
-            max_tokens: None,
+            wire: Arc::new(
+                generation
+                    .wire(&server, cfg.max_tokens, cfg.timeout)
+                    .unwrap(),
+            ),
+            generation,
             model: cfg.model.clone(),
-            inner: Arc::new(LlamaCpp::new(cfg.clone()).unwrap()),
+            inner: server,
             fork: None,
             projector: None,
             stop: Default::default(),

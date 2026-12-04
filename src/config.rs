@@ -1,6 +1,6 @@
 //! Explicit application configuration; repository files are never auto-loaded.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use roomkit_tui::UiOptions;
 
@@ -42,6 +42,7 @@ pub(crate) struct Settings {
     pub provider_timeout_seconds: u64,
     pub context_window: Option<u64>,
     pub max_output_tokens: Option<u32>,
+    pub llama_generation: BTreeMap<String, crate::local_models::Generation>,
     pub thinking_budget: Option<u32>,
     /// The reasoning effort a project's first agent starts with.
     pub reasoning_effort: Option<String>,
@@ -137,6 +138,7 @@ impl Settings {
             provider_timeout_seconds: first.timeout_seconds,
             context_window: first.context_window,
             max_output_tokens: first.max_output_tokens,
+            llama_generation: first.llama_generation,
             thinking_budget: first.thinking_budget,
             reasoning_effort: first.reasoning_effort,
             pricing: first.pricing,
@@ -192,6 +194,7 @@ struct FirstAgent {
     timeout_seconds: u64,
     context_window: Option<u64>,
     max_output_tokens: Option<u32>,
+    llama_generation: BTreeMap<String, crate::local_models::Generation>,
     thinking_budget: Option<u32>,
     reasoning_effort: Option<String>,
     pricing: Option<roomkit_ai::ModelPricing>,
@@ -213,7 +216,8 @@ impl FirstAgent {
             check_base_url(&base_url)?;
             provider.check_endpoint(&base_url)?;
         }
-        let mut model = given(&cli.model, file.model);
+        let configured_model = stated(file.model);
+        let mut model = given(&cli.model, configured_model.clone());
         if provider == crate::providers::ProviderKind::Uzu {
             crate::providers::uzu::check_platform()?;
             if model.is_empty() {
@@ -250,16 +254,13 @@ impl FirstAgent {
         if context_window == Some(0) {
             return Err("context window must be a positive token count".into());
         }
+        let levels = crate::profiles::model::efforts(provider);
         let reasoning_effort = cli.reasoning_effort.clone().or(file.reasoning_effort);
         if reasoning_effort
             .as_deref()
-            .is_some_and(|effort| !crate::profiles::model::EFFORTS.contains(&effort))
+            .is_some_and(|effort| !levels.contains(&effort))
         {
-            return Err(format!(
-                "reasoning effort must be one of {}",
-                crate::profiles::model::EFFORTS.join(", ")
-            )
-            .into());
+            return Err(format!("reasoning effort must be one of {}", levels.join(", ")).into());
         }
         let max_output_tokens = cli.max_output_tokens.or(file.max_output_tokens);
         if max_output_tokens == Some(0) {
@@ -271,7 +272,22 @@ impl FirstAgent {
             thinking_budget,
             max_output_tokens,
         )?;
+        let mut llama_generation = BTreeMap::new();
+        if file.llama_generation != Default::default() {
+            if provider != crate::providers::ProviderKind::LlamaCpp || model.is_empty() {
+                return Err(
+                    "GGUF generation settings require a llama.cpp connection and model".into(),
+                );
+            }
+            file.llama_generation.validate()?;
+            // A command-line model override must not inherit a different GGUF's settings.
+            llama_generation.insert(
+                configured_model.unwrap_or_else(|| model.clone()),
+                file.llama_generation,
+            );
+        }
         Ok(Self {
+            llama_generation,
             thinking_budget,
             provider,
             base_url,

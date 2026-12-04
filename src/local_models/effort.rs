@@ -67,7 +67,7 @@ async fn reported_levels(url: &str) -> Option<EffortLevels> {
     if !caps.supports_reasoning_effort {
         return Some(EffortLevels::BudgetOnly);
     }
-    let levels = crate::profiles::model::EFFORTS
+    let levels = crate::profiles::model::LLAMA_EFFORTS
         .iter()
         .filter(|known| {
             caps.reasoning_effort_levels

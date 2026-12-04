@@ -28,7 +28,7 @@ impl Profiles {
             profile.provider.as_str(),
             profile.model.as_str(),
         );
-        if argument == "default" {
+        if ["default", "off"].contains(&argument) {
             return self.set_effort(kit, &mut state, current, argument).await;
         }
         if argument == "budget" {
@@ -108,7 +108,7 @@ impl Profiles {
                 current,
                 "effort",
                 "Reasoning effort · supported levels depend on the model",
-                effort_choices(),
+                effort_choices(model::EFFORTS),
             ));
         }
         self.set_effort(kit, state, current, argument).await
@@ -123,12 +123,13 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let _lease = state.store.edit_lease()?;
         let profile = active(state, current)?;
-        if level != "default" && !model::EFFORTS.contains(&level) {
+        let llama_cpp = state.store.uses_llama_cpp(&profile);
+        if level != "default" && !(model::EFFORTS.contains(&level) || llama_cpp && level == "off") {
             return Err("Choose a supported reasoning effort or provider default".into());
         }
         let mut running = conversation_settings(state, current, &profile);
         running.effort = (level != "default").then(|| level.to_owned());
-        if level == "default" && state.store.uses_llama_cpp(&profile) {
+        if level == "default" && llama_cpp {
             running.thinking_budget = None;
         }
         self.keep_running(kit, state, current.clone(), running)
@@ -279,6 +280,13 @@ fn local_menu(
                 "Reset reasoning settings",
                 "Use the default effort and inherit the agent’s token budget",
             )];
+            if !levels.iter().any(|level| level == "off") {
+                items.push(choice(
+                    "off",
+                    "Off",
+                    "Disable thinking on templates with a thinking switch",
+                ));
+            }
             items.extend(
                 levels
                     .into_iter()
@@ -288,7 +296,7 @@ fn local_menu(
             (
                 format!(
                     "Reasoning effort · {}",
-                    agent.reasoning_effort.as_deref().unwrap_or("default")
+                    agent.local_effort().unwrap_or("default")
                 ),
                 items,
             )

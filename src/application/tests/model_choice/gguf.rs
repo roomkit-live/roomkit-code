@@ -134,11 +134,7 @@ async fn gguf_search_download_retry_select_and_offline_resume() {
             let _ = model(&app, selected).await;
             background::wait_status(&app, &mut changes, "SHA-256").await;
             assert_eq!(std::fs::read(&first_blob).unwrap(), b"one");
-            assert_eq!(
-                offered(&model(&app, "").await).1.len(),
-                3,
-                "no partial model"
-            );
+            assert!(!offered(&model(&app, "").await).1.iter().any(|item| item.value.starts_with("gguf - use ")), "no partial model");
             bad.store(false, Ordering::Relaxed);
             let _ = model(&app, selected).await;
             background::wait_status(&app, &mut changes, "ready to select").await;
@@ -259,6 +255,7 @@ async fn open_local(root: &std::path::Path, state: &std::path::Path) -> Applicat
 
 mod background;
 mod effort;
+mod generation;
 mod manage;
 
 #[tokio::test]

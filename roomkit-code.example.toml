@@ -8,12 +8,28 @@ timeout_seconds = 600 # longest wait between two reads of a model answer
 # context_window = 32768 # actual server capacity; omitted means unknown
 # max_output_tokens = 8192 # advanced fixed limit; omitted selects Auto
 # thinking_budget = 1024 # llama.cpp only, included in max_output_tokens
-# reasoning_effort = "low" # low, medium, high, xhigh, max; omitted: the provider's default
+# reasoning_effort = "low" # minimal, low, medium, high, xhigh, max, or off for llama.cpp
 # Anthropic: kind = "anthropic", base_url = "https://api.anthropic.com", model = "claude-sonnet-5-5".
 # For Gemini or OpenRouter, remove base_url above to use the provider's default.
 # Gemini: kind = "gemini", model = "gemini-3.8-flash", key in GEMINI_API_KEY.
 # OpenRouter: kind = "openrouter", model = "openrouter/auto", key in OPENROUTER_API_KEY.
 # ROOMKIT_API_KEY overrides the provider's key during setup. Anthropic also accepts ANTHROPIC_API_KEY.
+
+# For a new llama.cpp agent, set kind = "llamacpp", remove base_url and set model
+# to the GGUF path. These optional values belong to this agent and model.
+# Qwen4-35B-A3B with thinking enabled
+# [provider.llama_generation]
+# temperature = 1.0
+# top_p = 0.95
+# top_k = 20
+# min_p = 0.0
+# presence_penalty = 0.0
+# repetition_penalty = 1.0
+# reasoning_effort = "high"
+# preserve_thinking = true
+# enable_thinking = true # optional template switch
+# For non-thinking Qwen4, use effort "off", temperature 0.7, top_p 0.80 and
+# presence_penalty 1.5. Omit enable_thinking or set it to false.
 
 # The model's list price, which shows the conversation's cost. The kit already
 # prices OpenAI and Anthropic models; this prices this server's model, per million tokens.
