@@ -1174,6 +1174,45 @@ To exercise overlapping tasks locally with two workers and scripted models, run
 For peer questions and tests at a shared Git revision, see
 [Developing across executor workspaces](#developing-across-executor-workspaces).
 
+### Try a Linux executor with Docker Compose
+
+From the RoomKit Code checkout, start a worker with Git, Cargo and an isolated
+Linux copy of your project. This requires Docker Compose with BuildKit, Bash,
+and a tool-capable OpenAI-compatible model server reachable from the container.
+For example, with a server listening on port 8080 of your Mac:
+
+```sh
+WORKER_REPO=/path/to/your/git/project \
+ROOMKIT_BASE_URL=http://host.docker.internal:8080/v1 \
+ROOMKIT_MODEL=your-served-model make docker-executor
+```
+
+`WORKER_REPO` defaults to the current repository. The helper builds the
+image, imports the committed Git history into a private volume, and starts
+Redis and the non-root worker. The first import checks out the project's
+current commit. Later imports make new commits available for pinned tests and
+preserve edits in the worker's checkout. Uncommitted host files stay on the
+host. To advance the ordinary checkout too, run
+`docker compose exec worker git -C /workspace/project switch --detach refs/roomkit/incoming`
+while the worker is idle.
+
+Start the coordinator using the Redis address printed by the helper:
+
+```sh
+ROOMKIT_EXECUTOR_REDIS_URL=redis://127.0.0.1:6379/0 roomkit-code --executor-pool project-demo
+```
+
+Open `/executors` to see `linux-worker` with the label `role=linux-test`.
+Delegate to that worker to inspect its checkout. To enable pinned Rust tests,
+open `docker compose run --rm --no-deps worker /workspace/project --local`,
+add `cargo_test` to the Code profile in `/agents`, save, and exit.
+Run `docker compose restart worker` while idle to publish the updated profile.
+The coordinator can then request a Linux test at the printed commit SHA.
+Use `docker compose logs worker` to inspect startup and `docker compose down`
+to stop the stack. The named volumes retain the checkout and worker settings.
+Set `REDIS_PORT` to use a different host port and `WORKER_GROUP` to change
+the pool name on both ends.
+
 ## Developing across executor workspaces
 
 Use the parent conversation to coordinate the agents on different machines.

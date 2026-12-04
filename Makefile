@@ -13,6 +13,10 @@ gui-debug:
 
 check: fmt-check clippy test doc package-check terminal-check distribution-check release-check
 
+.PHONY: docker-executor
+docker-executor:
+	bash scripts/start-docker-executor.sh
+
 # The executor pool and session groups on a loopback Redis, which each
 # scenario starts in Docker: CI runs them on Linux after `make check`.
 .PHONY: redis-check

@@ -1,0 +1,21 @@
+# Only send files used to build the terminal executable.
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!build.rs
+!USER_GUIDE.md
+!src/
+!src/**/
+!src/**/*.rs
+!src/agent/coding-agent.txt
+!crates/
+!crates/roomkit-hooks/
+!crates/roomkit-hooks/Cargo.toml
+!crates/roomkit-hooks/src/
+!crates/roomkit-hooks/src/**/
+!crates/roomkit-hooks/src/**/*.rs
+!src/updates/assets/live.roomkit.Code.desktop
+!src/updates/assets/roomkit-mark.svg
+!src/updates/release-key.pub
+!src/local_models/install-ovh.sh

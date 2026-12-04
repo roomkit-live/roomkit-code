@@ -1,0 +1,41 @@
+services:
+  redis:
+    image: redis:7.4.7-alpine
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - redis-data:/data
+
+  worker:
+    build: .
+    init: true
+    depends_on:
+      redis:
+        condition: service_healthy
+    command:
+      - /workspace/project
+      - --serve-pool
+      - "${WORKER_GROUP:-project-demo}"
+      - --worker-name
+      - "${WORKER_NAME:-linux-worker}"
+      - --worker-label
+      - "${WORKER_LABEL:-role=linux-test}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ROOMKIT_EXECUTOR_REDIS_URL: ${WORKER_REDIS_URL:-redis://redis:6379/0}
+      ROOMKIT_BASE_URL: ${ROOMKIT_BASE_URL:-http://host.docker.internal:8080/v1}
+      ROOMKIT_MODEL: ${ROOMKIT_MODEL:-trymirai/Qwen3.8-27B-M}
+    volumes:
+      - worker-workspace:/workspace
+      - worker-state:/home/worker/.local/share/roomkit-code
+
+volumes:
+  redis-data:
+  worker-workspace:
+  worker-state:
