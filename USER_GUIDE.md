@@ -1513,8 +1513,8 @@ uses the selected machine directly. Switching machines clears observed handles.
 
 When the inspection tool is also enabled, `computer_act` can return the resulting window in
 the same call. Set `observe` to `tree` for accessible controls or `screenshot` to include
-pixels with a vision model. Check completed values and the final result this way. Intermediate
-inputs can omit `observe`. If the follow-up read fails, inspect the window before acting again.
+pixels with a vision model. Omitting `observe` returns just the action receipt. If the
+follow-up read fails, the receipt is still available.
 
 Desktop input defaults to background delivery. For a Chromium or Electron text field, set
 `delivery_mode` to `foreground` on each `computer_act` call. This lets the driver activate

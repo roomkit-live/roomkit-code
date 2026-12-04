@@ -85,11 +85,6 @@ impl Tool for RestrictedInput {
         if let Some(defs) = tool.parameters["$defs"].as_object_mut() {
             defs.remove("ComputerObservation");
         }
-        tool.description = "Operate one listed desktop window. For a named control, use click_element with its row and exact name. For Chromium keyboard input, set delivery_mode to foreground alongside window_id.".into();
-        if self.can_inspect {
-            tool.description
-                .push_str(" Set observe to tree to read the result at a checkpoint.");
-        }
         tool
     }
 
