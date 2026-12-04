@@ -75,7 +75,7 @@ pub(super) fn parse_provider(
         id: id.into(),
         label: value(values, "label").trim().into(),
         base_url: if url.is_empty() {
-            kind.default_url()
+            kind.info().default_url
         } else {
             url
         }

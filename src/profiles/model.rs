@@ -1,98 +1,9 @@
+use crate::tool_catalog::agent_profile_tools;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Current `agents.json` version; older supported files migrate through `Project::migrate`.
 pub(crate) const PROJECT_SCHEMA: u32 = 6;
-
-type ToolGroup = (&'static str, &'static [(&'static str, &'static str)]);
-
-const TOOL_GROUPS: &[ToolGroup] = &[
-    (
-        "Project exploration",
-        &[
-            ("code_outline", "Outline code"),
-            ("list", "List files"),
-            ("glob", "Find files"),
-            ("grep", "Search file contents"),
-            ("read", "Read files"),
-            ("diff", "View changes"),
-        ],
-    ),
-    (
-        "File changes",
-        &[
-            ("write", "Write files"),
-            ("edit", "Edit files"),
-            ("patch", "Apply patches"),
-        ],
-    ),
-    ("Terminal", &[("shell", "Run shell commands")]),
-    (
-        "Web",
-        &[
-            ("web_fetch", "Fetch a page"),
-            ("web_search", "Search the web"),
-        ],
-    ),
-    (
-        "Processes and output",
-        &[
-            ("process_start", "Start a process"),
-            ("process_status", "Check process status"),
-            ("process_read", "Read process output"),
-            ("process_write", "Send process input"),
-            ("process_stop", "Stop a process"),
-            ("output_read", "Read saved output"),
-            ("output_forget", "Forget saved output"),
-        ],
-    ),
-    (
-        "Planning and memory",
-        &[
-            ("plan_create", "Create a plan"),
-            ("plan_read", "Read a plan"),
-            ("plan_list", "List plans"),
-            ("plan_update", "Update a plan"),
-            ("plan_delete", "Delete a plan"),
-            ("memory", "Use project memory"),
-        ],
-    ),
-    (
-        "Documentation",
-        &[
-            ("docs_list", "List guides"),
-            ("docs_search", "Search guides"),
-            ("docs_read", "Read guides"),
-        ],
-    ),
-];
-
-pub(crate) static TOOLS: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
-    TOOL_GROUPS
-        .iter()
-        .flat_map(|(_, tools)| tools.iter().map(|&(id, _)| id))
-        .collect()
-});
-
-/// Section, stable tool ID, and display name for each tool offered in the agent editor.
-pub fn agent_profile_tools() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
-    TOOL_GROUPS
-        .iter()
-        .flat_map(|&(section, tools)| tools.iter().map(move |&(id, label)| (section, id, label)))
-        .chain([
-            (
-                "Desktop observation",
-                crate::names::COMPUTER_LIST_WINDOWS,
-                "List desktop windows",
-            ),
-            (
-                "Desktop observation",
-                crate::names::COMPUTER_INSPECT_WINDOW,
-                "Inspect a window",
-            ),
-            ("Pool workers", crate::names::CARGO_TEST, "Run Cargo tests"),
-        ])
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -248,11 +159,17 @@ impl Project {
         match self.schema {
             PROJECT_SCHEMA => Ok(false),
             4 | 5 => {
+                // These were the defaults in those profiles, even when the current
+                // catalog gains or retires a tool.
+                let previous = "code_outline list glob grep read diff write edit patch shell \
+                    web_fetch web_search process_start process_status process_read process_write \
+                    process_stop output_read output_forget plan_create plan_read plan_list \
+                    plan_update plan_delete docs_list docs_search docs_read"
+                    .split_ascii_whitespace();
                 for agent in self.agents.values_mut() {
-                    if agent.tools.len() == TOOLS.len() - 1
-                        && TOOLS
-                            .iter()
-                            .filter(|t| **t != "memory")
+                    if agent.tools.len() == previous.clone().count()
+                        && previous
+                            .clone()
                             .all(|old| agent.tools.iter().any(|t| t == old))
                     {
                         agent.tools.push("memory".into());
@@ -307,10 +224,7 @@ impl Provider {
                 "Use a short provider name and an ID containing letters, digits, - or _".into(),
             );
         }
-        if matches!(
-            self.kind,
-            crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu
-        ) {
+        if self.kind.is_local() {
             if !self.base_url.is_empty()
                 || !matches!(self.authentication, Authentication::None)
                 || self.subscription.is_some()
@@ -346,7 +260,7 @@ impl Provider {
             }
             Authentication::Google { account, project } => {
                 if self.kind != crate::providers::ProviderKind::Gemini
-                    || self.base_url != self.kind.default_url()
+                    || self.base_url != self.kind.info().default_url
                 {
                     return Err(
                         "Google account connections require the Gemini Developer API".into(),
@@ -406,7 +320,7 @@ impl Provider {
     fn validate_api_connection(&self) -> Result<(), String> {
         use crate::providers::ProviderKind;
         self.kind.check_endpoint(&self.base_url)?;
-        if self.base_url.trim_end_matches('/') == self.kind.default_url()
+        if self.base_url.trim_end_matches('/') == self.kind.info().default_url
             && matches!(self.authentication, Authentication::None)
         {
             match self.kind {

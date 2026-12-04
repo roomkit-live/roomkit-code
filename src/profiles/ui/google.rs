@@ -85,7 +85,7 @@ impl Profiles {
             kind,
             id,
             label: format!("Gemini · {label}"),
-            base_url: kind.default_url().into(),
+            base_url: kind.info().default_url.into(),
             authentication: Authentication::Google {
                 account: account.into(),
                 project: project.into(),

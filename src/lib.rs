@@ -32,7 +32,7 @@ mod plans;
 mod processes;
 mod profiles;
 mod project_memory;
-pub use profiles::model::agent_profile_tools;
+pub use tool_catalog::agent_profile_tools;
 mod providers;
 mod remote;
 mod services;
@@ -45,6 +45,7 @@ mod system_row;
 #[cfg(test)]
 mod testing;
 mod timeouts;
+mod tool_catalog;
 mod tool_views;
 mod turn_ends;
 mod updates;

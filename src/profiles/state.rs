@@ -24,14 +24,9 @@ impl State {
                 .provider(&profile.provider)
                 .map(|p| p.kind)
                 .unwrap_or_default();
-            view.can_attach_images = served
-                && profile.vision
-                && !matches!(
-                    kind,
-                    crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu
-                );
+            view.can_attach_images = served && profile.vision && !kind.is_local();
             // Match the engine's usage identity, including Responses over OAuth.
-            let mut model = ModelInfo::new(kind.name(), &profile.model)
+            let mut model = ModelInfo::new(kind.info().engine_name, &profile.model)
                 .with_effort(profile.reasoning_effort.as_deref().unwrap_or("default"));
             if kind == crate::providers::ProviderKind::LlamaCpp {
                 if let Some(n) = profile.thinking_budget {

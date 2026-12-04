@@ -33,6 +33,7 @@ use roomkit_tui_engine::SessionConfig;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 
+use crate::tool_catalog::DEFAULT_TOOL_IDS;
 use crate::{
     agent::{CodeAgent, Inventory, PreparedAgent},
     config::Settings,
@@ -41,7 +42,7 @@ use crate::{
 #[cfg(test)]
 pub(crate) use discovery::FIXED_ENDPOINT_SERVER;
 pub(crate) use mcp::McpTools;
-use model::{Agent, Authentication, Provider, TOOLS};
+use model::{Agent, Authentication, Provider};
 use pending::PendingUi;
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;

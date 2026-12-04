@@ -161,7 +161,7 @@ fn a_gemini_profile_reuses_an_existing_key_and_offers_native_models_and_voices()
     let google = connection(
         "studio",
         ProviderKind::Gemini,
-        ProviderKind::Gemini.default_url(),
+        ProviderKind::Gemini.info().default_url,
     );
     let profiles = Connections::from([(google.id.clone(), google)]);
     crate::storage::write_atomic(

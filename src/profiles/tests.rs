@@ -60,7 +60,7 @@ fn hosted_provider_profiles_require_their_own_api_credentials() {
     ] {
         let mut profile = Provider {
             kind,
-            base_url: kind.default_url().into(),
+            base_url: kind.info().default_url.into(),
             ..connection(Authentication::None)
         };
         assert!(profile.validate().is_err());
@@ -86,7 +86,7 @@ fn google_accounts_require_a_gemini_endpoint_and_an_explicit_quota_project() {
     };
     let mut provider = Provider {
         kind,
-        base_url: kind.default_url().into(),
+        base_url: kind.info().default_url.into(),
         ..connection(auth("example-project"))
     };
     assert!(provider.validate().is_ok());

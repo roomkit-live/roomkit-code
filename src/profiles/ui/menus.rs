@@ -44,7 +44,7 @@ pub(super) fn provider_menu(
             choice(
                 Action::EditProvider(id).to_string(),
                 "Edit connection",
-                if matches!(provider.kind, ProviderKind::LlamaCpp | ProviderKind::Uzu) {
+                if provider.kind.is_local() {
                     "Local model connection"
                 } else if provider.subscription().is_some() {
                     "Name, API key and timeout"

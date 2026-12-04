@@ -136,7 +136,7 @@ async fn anthropic_profiles_discover_call_tools_compact_and_resume() {
     let session = turn(&app).await;
     assert_eq!(
         session.snapshot().unwrap().model.as_ref().unwrap().provider,
-        ProviderKind::Anthropic.name()
+        ProviderKind::Anthropic.info().engine_name
     );
     assert!(session.snapshot().unwrap().items.iter().any(|i| matches!(i, Item::Tool { call, .. } if call.name=="read" && call.state==ToolState::Succeeded)));
     assert!(app.view.pricing.is_some());
@@ -222,7 +222,7 @@ async fn anthropic_profiles_discover_call_tools_compact_and_resume() {
         .unwrap();
     assert_eq!(
         app.view.model.as_ref().unwrap().provider,
-        ProviderKind::Anthropic.name()
+        ProviderKind::Anthropic.info().engine_name
     );
     turn_operation(&app, "native-resumed").await;
     assert!(

@@ -3,11 +3,12 @@
 //! configured connection starts a new project.
 
 use super::{ProfileStore, catalog, load_lease};
+use crate::tool_catalog::DEFAULT_TOOL_IDS;
 use crate::{
     config::Settings,
     profiles::{
         mcp,
-        model::{self, Agent, Authentication, Project, Provider, Providers, TOOLS},
+        model::{self, Agent, Authentication, Project, Provider, Providers},
     },
     storage::{Storage, document::Document},
 };
@@ -81,11 +82,10 @@ fn starts_a_new_project(documents: &ProfileStore, settings: &Settings) -> bool {
     documents.project.revision().is_none()
         && documents.project.value.agents.is_empty()
         && documents.global.value.agents.is_empty()
-        && match settings.provider {
-            crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu => {
-                !settings.model.is_empty()
-            }
-            _ => !settings.base_url.is_empty(),
+        && if settings.provider.is_local() {
+            !settings.model.is_empty()
+        } else {
+            !settings.base_url.is_empty()
         }
 }
 
@@ -112,7 +112,7 @@ fn add_first_agent(
         max_output_tokens: settings.max_output_tokens,
         thinking_budget: settings.thinking_budget,
         instructions: String::new(),
-        tools: TOOLS.iter().map(|s| (*s).into()).collect(),
+        tools: DEFAULT_TOOL_IDS.iter().map(|s| (*s).into()).collect(),
     };
     agent.validate()?;
     let mut project = documents.project.value.clone();
@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(agent.model, "fixture-model");
         assert_eq!(agent.max_output_tokens, Some(4096));
         assert_eq!(agent.reasoning_effort.as_deref(), Some("low"));
-        assert_eq!(agent.tools.len(), TOOLS.len());
+        assert_eq!(agent.tools.len(), DEFAULT_TOOL_IDS.len());
         assert_eq!(documents.project.value.selected.as_deref(), Some("code"));
         assert!(
             documents

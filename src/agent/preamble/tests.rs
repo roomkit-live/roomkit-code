@@ -90,6 +90,13 @@ fn facts(maximum_ms: u64) -> ShellFacts {
     }
 }
 
+fn all_tool_names() -> impl Iterator<Item = &'static str> {
+    crate::agent_profile_tools()
+        .map(|(_, id, _)| id)
+        .chain(crate::permissions::MODE_TOOLS)
+        .chain([crate::names::SEND_MESSAGE, crate::names::LIST_SESSIONS])
+}
+
 /// A request carries no guidance for a tool it does not declare.
 #[test]
 fn a_paragraph_about_tools_comes_only_with_one_of_them() {
@@ -101,16 +108,7 @@ fn a_paragraph_about_tools_comes_only_with_one_of_them() {
         changes_state: false,
         defer_loading: false,
     };
-    let all: Vec<AiTool> = crate::profiles::model::TOOLS
-        .iter()
-        .chain(&crate::permissions::MODE_TOOLS)
-        .chain([
-            &crate::names::CARGO_TEST,
-            &crate::names::SEND_MESSAGE,
-            &crate::names::LIST_SESSIONS,
-        ])
-        .map(|name| tool(name))
-        .collect();
+    let all: Vec<AiTool> = all_tool_names().map(tool).collect();
     let (bare, full) = (
         instructions(&[], false, facts(120_000)),
         instructions(&all, false, facts(120_000)),
@@ -142,16 +140,7 @@ fn a_paragraph_about_tools_comes_only_with_one_of_them() {
 /// A misspelt name would drop its paragraph for every agent.
 #[test]
 fn a_paragraph_s_tag_names_tools_an_agent_can_have() {
-    let known: Vec<&str> = crate::profiles::model::TOOLS
-        .iter()
-        .chain(&crate::permissions::MODE_TOOLS)
-        .chain([
-            &crate::names::CARGO_TEST,
-            &crate::names::SEND_MESSAGE,
-            &crate::names::LIST_SESSIONS,
-        ])
-        .copied()
-        .collect();
+    let known: Vec<&str> = all_tool_names().collect();
     let tagged: Vec<(&str, &str)> = INSTRUCTIONS.split("\n\n").filter_map(tagged).collect();
     // Only a paragraph's opening is read as its tag.
     assert_eq!(tagged.len(), INSTRUCTIONS.matches("{with ").count());

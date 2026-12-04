@@ -56,7 +56,7 @@ pub(super) fn api_key_provider_form(
         base_url: if voice {
             ""
         } else {
-            ProviderKind::OpenAiApi.default_url()
+            ProviderKind::OpenAiApi.info().default_url
         }
         .into(),
         authentication: Authentication::Stored { key: String::new() },
@@ -184,34 +184,22 @@ fn provider_type(kind: ProviderKind) -> FormField {
     field(
         "kind",
         "Provider type",
-        kind.value(),
+        kind.info().id,
         "The API protocol this connection uses",
         true,
         FieldKind::Choice {
-            choices: [
-                choice("openai", "OpenAI-compatible", "Chat Completions"),
-                choice(
-                    "openai-api",
-                    "OpenAI API",
-                    ProviderKind::OpenAiApi.default_url(),
-                ),
-                choice("anthropic", "Anthropic", "Native Messages API"),
-                choice("gemini", "Google Gemini", "Gemini Developer API"),
-                choice("openrouter", "OpenRouter", "OpenRouter Chat Completions"),
-                choice("llamacpp", "Local llama.cpp", "Run a GGUF on this computer"),
-            ]
-            .into_iter()
-            .chain(
-                (kind == ProviderKind::Uzu || crate::providers::uzu::check_platform().is_ok())
-                    .then(|| {
-                        choice(
-                            "uzu",
-                            "Local Uzu",
-                            "Mirai models on Apple Silicon · no API key",
-                        )
-                    }),
-            )
-            .collect(),
+            choices: <ProviderKind as clap::ValueEnum>::value_variants()
+                .iter()
+                .filter(|&&candidate| {
+                    candidate != ProviderKind::Uzu
+                        || candidate == kind
+                        || crate::providers::uzu::check_platform().is_ok()
+                })
+                .map(|candidate| {
+                    let info = candidate.info();
+                    choice(info.id, info.label, info.help)
+                })
+                .collect(),
         },
     )
 }
@@ -355,7 +343,7 @@ async fn agent_form(
         tools: if caps.as_ref().is_some_and(|c| !c.tools()) {
             Vec::new()
         } else {
-            TOOLS.iter().map(|s| (*s).into()).collect()
+            DEFAULT_TOOL_IDS.iter().map(|s| (*s).into()).collect()
         },
     };
     let a = existing.unwrap_or(&default);
@@ -450,7 +438,7 @@ fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
             a.tools.join(", "),
             &format!(
                 "Comma-separated tool IDs: {}. Pool workers can use cargo_test. Empty = no tools",
-                crate::profiles::model::agent_profile_tools()
+                crate::tool_catalog::agent_profile_tools()
                     .map(|(_, id, _)| id)
                     .collect::<Vec<_>>()
                     .join(", ")

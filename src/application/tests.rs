@@ -231,7 +231,7 @@ const ENGINE_TOOLS: [&str; 5] = [
 
 /// Application tools on an interactive default profile, independent of the engine tools.
 fn interactive_tools() -> BTreeSet<&'static str> {
-    crate::profiles::model::TOOLS
+    crate::tool_catalog::DEFAULT_TOOL_IDS
         .iter()
         .chain(&crate::permissions::MODE_TOOLS)
         .copied()

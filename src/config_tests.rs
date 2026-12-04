@@ -701,6 +701,23 @@ fn an_unconfigured_anthropic_launch_can_open_the_provider_menu() {
 }
 
 #[test]
+fn every_connection_type_round_trips_between_the_editor_cli_and_profile() {
+    use crate::providers::ProviderKind;
+    use clap::ValueEnum;
+    for &kind in ProviderKind::value_variants() {
+        let info = kind.info();
+        let id = info.id;
+        assert!(!info.label.is_empty());
+        assert_eq!(ProviderKind::from_str(id, false), Ok(kind));
+        assert_eq!(serde_json::to_value(kind).unwrap(), id);
+        assert_eq!(
+            serde_json::from_value::<ProviderKind>(serde_json::json!(id)).unwrap(),
+            kind
+        );
+    }
+}
+
+#[test]
 fn hosted_provider_launches_use_the_same_protocol_and_endpoint_as_saved_profiles() {
     for kind in [
         crate::providers::ProviderKind::Gemini,
@@ -709,16 +726,16 @@ fn hosted_provider_launches_use_the_same_protocol_and_endpoint_as_saved_profiles
         let cli = Cli::try_parse_from([
             "roomkit-code",
             "--provider",
-            kind.value(),
+            kind.info().id,
             "--model",
             "fixture",
         ])
         .unwrap();
         let settings = Settings::load(&cli).unwrap();
-        assert_eq!(settings.base_url, kind.default_url());
+        assert_eq!(settings.base_url, kind.info().default_url);
         assert_eq!(
             serde_json::to_value(settings.provider).unwrap(),
-            kind.value()
+            kind.info().id
         );
     }
     let cli = Cli::try_parse_from([

@@ -138,7 +138,7 @@ impl Profiles {
     ) -> Running {
         let mut running = own(profile);
         let connection = state.store.provider(&profile.provider);
-        let kind = connection.map(|connection| connection.kind.name());
+        let kind = connection.map(|connection| connection.kind.info().engine_name);
         let answered = crate::sessions::last_model(kit, &view.room, &view.agent).await;
         if let Some((provider, model)) = answered
             && Some(provider.as_str()) == kind
