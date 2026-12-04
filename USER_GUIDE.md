@@ -1474,7 +1474,7 @@ Project files never implicitly select a mode.
 
 ## Desktop control with Cua Driver
 
-In **/agents → Edit agent → Tools**, select
+In **/agents → Edit agent → Tools → Computer use**, select
 `computer_list_windows` and `computer_inspect_window` to observe a desktop. The first
 returns visible window titles, application names and window IDs. The second
 takes a window ID from the same desktop and returns its accessibility tree.

@@ -69,7 +69,7 @@ name = "RoomKit Code"
 # credentials (KEY, TOKEN, SECRET…). The model can read them.
 # inherit_env = ["LD_LIBRARY_PATH", "PKG_CONFIG_PATH", "NIX_*"]
 
-# Optional desktop observation tools in /agents. Each call launches this
+# Optional tools in the Computer use section of /agents. Each call launches this
 # command on the host. These defaults use Cua Driver on your PATH.
 # [computer]
 # command = "cua-driver"

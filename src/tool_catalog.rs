@@ -52,7 +52,7 @@ const CHANGE_FILES: &str = "File changes";
 const PROCESS: &str = "Processes and output";
 const PLANS: &str = "Planning and memory";
 const DOCS: &str = "Documentation";
-const DESKTOP: &str = "Desktop observation";
+const COMPUTER_USE: &str = "Computer use";
 
 const STANDARD: &[Entry] = &[
     ("code_outline", "Outline code", EXPLORE, READ),
@@ -107,7 +107,7 @@ const OPTIONAL: &[Entry] = &[
     (
         crate::names::COMPUTER_ACT,
         "Operate a desktop window",
-        DESKTOP,
+        COMPUTER_USE,
         Rule {
             label: "Desktop input · changes the selected window using the shown arguments",
             ..MUTATION
@@ -116,7 +116,7 @@ const OPTIONAL: &[Entry] = &[
     (
         crate::names::COMPUTER_LIST_WINDOWS,
         "List desktop windows",
-        DESKTOP,
+        COMPUTER_USE,
         review_in_plan(
             "Desktop observation · shares visible window titles and applications with the model",
         ),
@@ -124,7 +124,7 @@ const OPTIONAL: &[Entry] = &[
     (
         crate::names::COMPUTER_INSPECT_WINDOW,
         "Inspect a window",
-        DESKTOP,
+        COMPUTER_USE,
         review_in_plan(
             "Window inspection · shares accessible text and any requested screenshot with the model",
         ),
