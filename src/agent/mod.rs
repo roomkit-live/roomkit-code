@@ -147,7 +147,7 @@ pub(crate) async fn create(
     let shell = shell_facts(unattended);
     let policy = extensions.policy.clone();
     let vision = profile.vision && provider.supports_vision();
-    let mut tools = native_tools(root, resources, policy, vision).await?;
+    let mut tools = native_tools(root, resources, policy, vision, profile).await?;
     let recall = tools::add_memory(&mut tools, profile, &extensions);
     let mut tools = selected(profile, tools, (unattended, extensions.planning));
     if !unattended && channel != crate::names::REMOTE_AGENT {

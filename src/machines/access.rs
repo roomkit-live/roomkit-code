@@ -91,6 +91,17 @@ impl Machines {
             } else {
                 format!("Allow {} on {}?", event.name, target.label)
             };
+            if event.name == crate::names::COMPUTER_ACT
+                && let Some(observe @ ("tree" | "screenshot")) = event
+                    .arguments
+                    .get("observe")
+                    .and_then(serde_json::Value::as_str)
+            {
+                card.title = format!(
+                    "{} and return the window {observe}?",
+                    card.title.trim_end_matches('?')
+                );
+            }
             card.summary = Some(format!("{} · {}", event.name, target.label));
             if channel.ask_tool_permission(&event, card).await != Decision::Allow {
                 return block(

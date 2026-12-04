@@ -185,6 +185,7 @@ pub(super) async fn native_tools(
     resources: &Resources,
     policy: crate::permissions::Policy,
     vision: bool,
+    profile: &Agent,
 ) -> Result<Vec<Arc<dyn Tool>>> {
     let mutations = resources.mutations.clone();
     let shell = resources.shell.clone();
@@ -223,7 +224,11 @@ pub(super) async fn native_tools(
         Arc::new(DocsSearch::new(DocsSearchTool::new(docs.clone()))),
         Arc::new(DocsRead::new(DocsReadTool::new(docs.clone()))),
     ];
-    tools.extend(computer::tools(resources.computer.clone(), vision));
+    let inspect = profile
+        .tools
+        .iter()
+        .any(|name| name == crate::names::COMPUTER_INSPECT_WINDOW);
+    tools.extend(computer::tools(resources.computer.clone(), vision, inspect));
     tools.extend(modes.tools());
     Ok(tools
         .into_iter()
