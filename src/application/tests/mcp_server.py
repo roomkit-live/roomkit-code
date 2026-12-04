@@ -59,7 +59,7 @@ for line in sys.stdin:
                 assert name == "get_window_state"
                 assert args["pid"] == 12 and args["window_id"] == 34 and args["include_accessibility_tree"]
                 data = {"pid": 12, "window_id": 34, "tree_markdown": "selected: draft.txt"}
-                image = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+k6/8AAAAASUVORK5CYII="}
+                image = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"}
                 result = {"structuredContent": data, "content": [image] if args["include_screenshot"] else []}
         if mode == "memory":
             args = request["params"]["arguments"]

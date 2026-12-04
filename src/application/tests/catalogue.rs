@@ -78,7 +78,7 @@ async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision
         (INSPECT, json!({"window_id":"12:34"})),
         (
             INSPECT,
-            json!({"window_id":"12:34", "include_screenshot":true}),
+            json!({"window_id":"12:34", "include_screenshot":true,"coordinate_grid":true}),
         ),
     ])
     .await;
@@ -112,12 +112,9 @@ async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision
     let tools = app.profiles.tools("code").await;
     assert!(!tools.iter().any(|t| t.name == LIST));
     let inspect = tools.iter().find(|t| t.name == INSPECT).unwrap();
-    assert!(
-        inspect
-            .parameters
-            .pointer("/properties/include_screenshot")
-            .is_none()
-    );
+    for field in ["include_screenshot", "coordinate_grid"] {
+        assert!(inspect.parameters["properties"].get(field).is_none());
+    }
     turn_operation(&app, "text-only").await;
     assert!(
         !trace.exists(),
@@ -152,6 +149,9 @@ async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision
         let requests = mock.requests.lock().unwrap();
         assert!(!request_has_window_png(&requests[4]));
         assert!(request_has_window_png(&requests[5]));
+        let messages = requests[5]["messages"].to_string();
+        assert!(messages.contains("grid labels"));
+        assert!(messages.contains("1 x 1 pixels (x=0..0, y=0..0)"));
     }
     crate::config::check_computer(&cli).await.unwrap();
     assert_eq!(

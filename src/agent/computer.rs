@@ -33,16 +33,18 @@ impl Tool for TextWindow {
         tool.description = "Read the accessibility tree of a desktop window by window_id.".into();
         if let Some(properties) = tool.parameters["properties"].as_object_mut() {
             properties.remove("include_screenshot");
+            properties.remove("coordinate_grid");
         }
         tool
     }
 
     fn handler(&self, name: String, arguments: Metadata) -> ToolFuture {
         if name == crate::names::COMPUTER_INSPECT_WINDOW
-            && arguments
-                .get("include_screenshot")
-                .and_then(serde_json::Value::as_bool)
-                == Some(true)
+            && ["include_screenshot", "coordinate_grid"]
+                .iter()
+                .any(|field| {
+                    arguments.get(*field).and_then(serde_json::Value::as_bool) == Some(true)
+                })
         {
             return Box::pin(async {
                 Err(ToolError::refused(

@@ -1483,7 +1483,7 @@ In **/agents → Edit agent → Tools → Computer use**, select
 returns visible window titles, application names and window IDs. The second
 takes a window ID from the same desktop and returns its accessibility tree.
 With **Image input** enabled on a vision-capable model, the agent can also set
-`include_screenshot` to `true` to receive a PNG of that window. Ask and Plan
+`include_screenshot` to `true` to receive a PNG of that window. The result gives the window capture dimensions and valid pixel range on each axis. To aim at small controls, also set `coordinate_grid` to `true`. Read the x label below the control and the y label to its right, then pass those values to `computer_act`. A partial accessibility tree can contain just the window title. In that case, locate the control in the image. Ask and Plan
 request approval for each observation.
 
 To operate a window, also enable **Operate a desktop window** (`computer_act`).
@@ -1495,7 +1495,7 @@ For a calculator, ask “Use the desktop tools to enter 7 × 6 in the calculator
 and verify the result.” The agent can send single keys or shortcuts, insert
 literal text, click a named accessibility row, click or drag at window-local
 pixel coordinates, and move or resize a window. It can request the normal
-close shortcut of an application. Inspect after input to confirm the result.
+close shortcut of an application. Use the center of a visible button in the latest screenshot, measured from the top left. The driver converts that point to desktop coordinates and may report both in its receipt. Inspect again after a resize. An unverified input can still have taken effect. Read the display before repeating it. If the result is unexpected, verify the earlier inputs and the chosen operation. On XCalc with a US keyboard layout, you can enter a plus with `press_key` using key `=` and modifier `shift`, then evaluate with `=`.
 On a Cua Space, a human can watch the full desktop live using
 `cua sb view <space> --view-only`, including when the agent uses a text model.
 The shell still runs in the agent's workspace.
