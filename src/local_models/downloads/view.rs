@@ -1,12 +1,12 @@
 //! The same transfer measurements in the sidebar and the narrow-terminal panel.
-use super::{Active, Downloads, State, percentage};
+use super::{Active, Downloads, Finished, State, percentage};
 use roomkit_tui::protocol::{
     BackgroundStatus, Choice, Event, PanelSpec, SidebarAction, SidebarContent, SidebarEntry,
     SidebarSection, SidebarTone,
 };
 
 impl Downloads {
-    fn entries(state: &State) -> Vec<SidebarEntry> {
+    fn entries<'a>(state: &State, recent: impl Iterator<Item = &'a Finished>) -> Vec<SidebarEntry> {
         let mut rows: Vec<_> = state.active.values().take(16).map(active_entry).collect();
         if state.active.len() > rows.len() {
             rows.push(SidebarEntry::new(format!(
@@ -14,12 +14,16 @@ impl Downloads {
                 state.active.len() - rows.len()
             )));
         }
-        for (_, name, outcome) in &state.recent {
-            let (detail, tone) = match outcome {
+        for job in recent {
+            let (detail, tone) = match &job.outcome {
                 Ok(()) => ("Downloaded and ready to select", SidebarTone::Success),
                 Err(error) => (error.as_str(), SidebarTone::Error),
             };
-            rows.push(SidebarEntry::new(name).with_detail(detail).with_tone(tone));
+            rows.push(
+                SidebarEntry::new(&job.name)
+                    .with_detail(detail)
+                    .with_tone(tone),
+            );
         }
         rows
     }
@@ -47,16 +51,29 @@ impl Downloads {
     }
 
     pub fn sidebar(&self) -> Option<SidebarSection> {
-        let entries = Self::entries(&crate::sync::lock(&self.state));
-        (!entries.is_empty()).then(|| {
+        let state = crate::sync::lock(&self.state);
+        let mut entries = Self::entries(&state, state.recent.iter().filter(|job| !job.dismissed));
+        if entries.is_empty() {
+            return None;
+        }
+        let action = if state.active.is_empty() {
+            let ticket = state.completed_batch()?;
+            for entry in &mut entries {
+                entry.action = Some(SidebarAction::new("downloads", ""));
+            }
+            SidebarAction::new("downloads", format!("dismiss {ticket}"))
+        } else {
+            SidebarAction::new("downloads", "")
+        };
+        Some(
             SidebarSection::new("Model downloads", SidebarContent::Entries { entries })
-                .with_action(SidebarAction::new("downloads", ""))
-        })
+                .with_action(action),
+        )
     }
 
     pub fn panel(&self) -> PanelSpec {
         let state = crate::sync::lock(&self.state);
-        let rows: Vec<_> = Self::entries(&state)
+        let rows: Vec<_> = Self::entries(&state, state.recent.iter())
             .into_iter()
             .map(|entry| format!("{}\n{}", entry.label, entry.detail))
             .collect();
@@ -78,11 +95,11 @@ impl Downloads {
                 format!("Cancel {}", short_name(&job.name)),
             ));
         }
-        for (id, name, outcome) in &state.recent {
-            if outcome.is_ok() {
+        for job in &state.recent {
+            if job.outcome.is_ok() {
                 actions.push(Choice::new(
-                    format!("use {id}"),
-                    format!("Use {}", short_name(name)),
+                    format!("use {}", job.id),
+                    format!("Use {}", short_name(&job.name)),
                 ));
             }
         }

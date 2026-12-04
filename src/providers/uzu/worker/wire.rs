@@ -107,6 +107,10 @@ pub(super) fn request(ctx: &AiContext) -> Result<serde_json::Value, ProviderErro
         return Err(error("temperature must be finite and nonnegative"));
     }
     let mut form = ctx.written();
+    // The provider form omits the room snapshot. Only its stable ID is needed by Uzu.
+    if let Some(room) = &ctx.room {
+        form["metadata"]["uzu_session_id"] = room.room.id.as_str().into();
+    }
     for (i, msg) in ctx.messages.iter().enumerate() {
         if let AiMessageContent::Parts(parts) = &msg.content {
             for (j, part) in parts.iter().enumerate() {

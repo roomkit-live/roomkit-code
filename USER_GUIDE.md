@@ -674,7 +674,7 @@ You can browse and install models before configuring an agent.
 - **Browse Hugging Face** searches GGUF repositories. Choose a quantization to download.
 - **Browse Mirai** lists chat checkpoints for Uzu, with their size, installation status, tool support and reasoning capabilities. Open a checkpoint and choose **Download in background**.
 - **Installed · Hugging Face** and **Installed · Mirai** show the models available to each runtime. Select a model to use it with a compatible agent, or confirm its removal from disk.
-- **Downloads** shows progress in bytes for both catalogues. Close the panel to keep chatting, then open **/downloads** to check progress or cancel. Installing a model leaves your current selection in place.
+- **Downloads** shows progress in bytes for both catalogues. On desktop, progress appears at the top of **Session**. Once all transfers finish, click **×** to dismiss the card. Their results remain available in **/downloads**. Close the panel to keep chatting, then open **/downloads** to check progress or cancel. Installing a model leaves your current selection in place.
 
 ## Local Uzu chat
 
@@ -687,6 +687,10 @@ you paste into the conversation. Uzu accepts text input.
 Uzu is included in the standard terminal and desktop builds on Apple Silicon.
 The desktop starts a local inference process on the first request. Each room
 keeps its own transcript, and interrupting a generation leaves other rooms running.
+When you continue the same conversation, Uzu can reuse the tokens it already
+processed, including with reasoning enabled. Each loaded model keeps one idle
+session. Switching rooms, editing earlier messages, changing tools or compacting
+the conversation can require processing the revised context again.
 For a source build, install Xcode's Metal compiler with
 `xcodebuild -downloadComponent MetalToolchain`. From the checkout, start either interface.
 

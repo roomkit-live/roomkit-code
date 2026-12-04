@@ -19,11 +19,31 @@ struct Active {
     cancel: CancellationToken,
 }
 
+struct Finished {
+    id: String,
+    name: String,
+    outcome: Result<(), String>,
+    ticket: uuid::Uuid,
+    dismissed: bool,
+}
+
 #[derive(Default)]
 struct State {
     active: BTreeMap<String, Active>,
     /// Recent outcomes from different background downloads survive coalesced UI updates.
-    recent: VecDeque<(String, String, Result<(), String>)>,
+    recent: VecDeque<Finished>,
+}
+
+impl State {
+    fn completed_batch(&self) -> Option<uuid::Uuid> {
+        if !self.active.is_empty() {
+            return None;
+        }
+        self.recent
+            .iter()
+            .find(|job| !job.dismissed)
+            .map(|job| job.ticket)
+    }
 }
 
 enum Transfer {
@@ -92,7 +112,7 @@ impl Downloads {
             return Ok(());
         }
         let cancel = self.stop.child_token();
-        state.recent.retain(|(previous, _, _)| previous != &id);
+        state.recent.retain(|job| job.id != id);
         state.active.insert(
             id.clone(),
             Active {
@@ -116,7 +136,9 @@ impl Downloads {
             };
             let mut state = crate::sync::lock(&owner.state);
             if let Some(active) = state.active.remove(&id) {
-                state.recent.push_front((id, active.name, outcome));
+                state.recent.push_front(Finished {
+                    id, name: active.name, outcome, ticket: active.ticket, dismissed: false,
+                });
                 state.recent.truncate(8);
             }
             owner.changes.send_replace(());
@@ -140,10 +162,23 @@ impl Downloads {
         Ok(())
     }
 
+    pub fn dismiss_sidebar(&self, ticket: &str) {
+        let mut state = crate::sync::lock(&self.state);
+        if state
+            .completed_batch()
+            .is_some_and(|id| id.to_string() == ticket)
+        {
+            for job in &mut state.recent {
+                job.dismissed = true;
+            }
+            self.changes.send_replace(());
+        }
+    }
+
     pub fn forget(&self, removed: &str) {
         crate::sync::lock(&self.state)
             .recent
-            .retain(|(id, _, _)| id != removed);
+            .retain(|job| job.id != removed);
         self.changes.send_replace(());
     }
 

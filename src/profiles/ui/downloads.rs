@@ -59,6 +59,10 @@ impl Profiles {
             };
         }
         let downloads = &self.local_models.downloads;
+        if let Some(ticket) = args.strip_prefix("dismiss ") {
+            downloads.dismiss_sidebar(ticket);
+            return Ok(CommandResult::Events(Vec::new()));
+        }
         if args == "marketplace" {
             return Ok(super::marketplace::home(&current));
         }
