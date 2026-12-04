@@ -27,7 +27,7 @@ async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
     let project = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let trace = save_desktop_fixture(state.path());
-    let key = json!({"window_id":"12:34", "action":{"type":"press_key","key":"7"}});
+    let key = json!({"window_id":"12:34", "delivery_mode":"foreground", "action":{"type":"press_key","key":"7"}});
     let mock = Mock::start(vec![
         (LIST, json!({})),
         (ACT, key.clone()),
@@ -85,6 +85,7 @@ async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
     );
     let action = approval(&client).await;
     assert!(action.title.contains(ACT) && action.title.contains("Ubuntu demo"));
+    assert!(action.title.contains("foreground"));
     assert!(action.detail.contains("press_key") && action.detail.contains("12:34"));
     assert_eq!(std::fs::read_to_string(&trace).unwrap(), "list_windows\n");
     let decide = |seq, permission, decision| {

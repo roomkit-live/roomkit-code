@@ -1511,6 +1511,17 @@ List or inspect the window on the selected machine first. Ask mode shows the
 machine, window and exact action for approval. Plan mode blocks input. Yolo
 uses the selected machine directly. Switching machines clears observed handles.
 
+Desktop input defaults to background delivery. For a Chromium or Electron text field, set
+`delivery_mode` to `foreground` on each `computer_act` call. This lets the driver activate
+the selected window and verify its focus. For example, to select the address bar on Linux, send
+`{"window_id":"12:34","delivery_mode":"foreground","action":{"type":"press_key","key":"l","modifiers":["ctrl"]}}`
+with the window ID from the current desktop. Then send a foreground `type_text` with the URL
+and a foreground `press_key` with `key: "Return"`. Inspect the resulting page to confirm navigation.
+A button or link may respond to a background accessibility click even when an entry needs focus.
+Repeated identical calls can trigger the agent's repetition guard. Inspect what changed before retrying.
+Switching the delivery mode is a distinct call. For frame changes, omit the mode and use
+`computer_inspect_window` to read the resulting position and size in desktop units.
+
 For a calculator, ask “Use the desktop tools to enter 7 × 6 in the calculator
 and verify the result.” The agent can send single keys or shortcuts, insert
 literal text, click a named accessibility row, click or drag at window-local
@@ -1518,7 +1529,7 @@ pixel coordinates, and move or resize a window. It can request the normal
 close shortcut of an application. Use the center of a visible button in the latest screenshot, measured from the top left. The driver converts that point to desktop coordinates and may report both in its receipt. Inspect again after a resize. An unverified input can still have taken effect. Read the display before repeating it. If the result is unexpected, verify the earlier inputs and the chosen operation. On XCalc with a US keyboard layout, you can enter a plus with `press_key` using key `=` and modifier `shift`, then evaluate with `=`.
 On a Cua Space, a human can watch the full desktop live using
 `cua sb view <space> --view-only`, including when the agent uses a text model.
-The shell still runs in the agent's workspace.
+The shell runs in the agent's workspace. Desktop input goes to the selected machine through the computer tools. A remote Space needs network access to load public websites.
 
 Open **/machines** in the terminal or desktop app to connect a desktop. A local
 Cua Driver installation appears as **This computer**. Detection looks for the

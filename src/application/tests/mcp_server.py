@@ -53,7 +53,7 @@ for line in sys.stdin:
                 data = {"windows": [{"pid": 12, "window_id": 34, "title": "Notes", "app_name": "Editor"}]}
                 result = {"structuredContent": data, "content": []}
             elif name == "press_key":
-                assert args == {"pid": 12, "window_id": 34, "key": "7", "modifiers": []}
+                assert args == {"pid": 12, "window_id": 34, "key": "7", "modifiers": [], "delivery_mode": "foreground"}
                 result = {"structuredContent": {"summary": "Key sent.", "effect": "unverifiable"}, "content": []}
             else:
                 assert name == "get_window_state"

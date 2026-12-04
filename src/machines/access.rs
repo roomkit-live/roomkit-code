@@ -77,7 +77,20 @@ impl Machines {
                 Ok(card) => card,
                 Err(e) => return block(e),
             };
-            card.title = format!("Allow {} on {}?", event.name, target.label);
+            card.title = if event.name == crate::names::COMPUTER_ACT
+                && event
+                    .arguments
+                    .get("delivery_mode")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("foreground")
+            {
+                format!(
+                    "Allow {} to bring a window to the foreground on {}?",
+                    event.name, target.label
+                )
+            } else {
+                format!("Allow {} on {}?", event.name, target.label)
+            };
             card.summary = Some(format!("{} · {}", event.name, target.label));
             if channel.ask_tool_permission(&event, card).await != Decision::Allow {
                 return block(
