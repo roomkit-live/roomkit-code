@@ -44,12 +44,15 @@ impl Profiles {
             .store
             .provider(&profile.provider)
             .ok_or("Unknown provider")?;
-        let local = self.local_models.provider(
-            &profile,
-            provider,
-            &self.workspace,
-            self.diagnostics.clone(),
-        )?;
+        let local = self
+            .local_models
+            .provider(
+                &profile,
+                provider,
+                &self.workspace,
+                self.diagnostics.clone(),
+            )
+            .await?;
         let listing = match &state.pending {
             Some(PendingUi::ProviderModels(form)) => Some(form.clone()),
             _ => None,

@@ -241,6 +241,16 @@ impl Hub {
         repo: &str,
         revision: Option<&str>,
     ) -> Result<Vec<Variant>, String> {
+        let mut files = self.assets(repo, revision).await?;
+        files.retain(|asset| !asset.file.name.to_ascii_lowercase().contains("mmproj"));
+        Ok(variants(files))
+    }
+
+    pub(super) async fn assets(
+        &self,
+        repo: &str,
+        revision: Option<&str>,
+    ) -> Result<Vec<Asset>, String> {
         if !valid_repo(repo) {
             return Err("Invalid Hugging Face repository".into());
         }
@@ -264,10 +274,7 @@ impl Hub {
             let Some(file) = ModelFile::new(repo, &result.sha, &sibling.rfilename) else {
                 continue;
             };
-            if file.name.to_ascii_lowercase().contains("mmproj")
-                || !digest(&lfs.sha256, 64)
-                || lfs.size == 0
-            {
+            if !digest(&lfs.sha256, 64) || lfs.size == 0 {
                 continue;
             }
             files.push(Asset {
@@ -276,7 +283,7 @@ impl Hub {
                 sha: lfs.sha256,
             });
         }
-        Ok(variants(files))
+        Ok(files)
     }
 }
 

@@ -25,10 +25,13 @@ impl Profiles {
             .max_output_tokens
             .unwrap_or(TITLE_TOKEN_LIMIT)
             .min(TITLE_TOKEN_LIMIT);
-        Ok((self.generation_provider(&profile, connection)?, max_tokens))
+        Ok((
+            self.generation_provider(&profile, connection).await?,
+            max_tokens,
+        ))
     }
 
-    pub(super) fn generation_provider(
+    pub(super) async fn generation_provider(
         &self,
         profile: &Agent,
         provider: &Provider,
@@ -38,6 +41,7 @@ impl Profiles {
             ProviderKind::LlamaCpp => self
                 .local_models
                 .provider(profile, provider, &self.workspace, self.diagnostics.clone())
+                .await
                 .map(CodeProvider::Local),
             ProviderKind::OpenAi | ProviderKind::OpenAiApi => {
                 OpenAiAiProvider::new(self.openai_config(profile, provider)?)

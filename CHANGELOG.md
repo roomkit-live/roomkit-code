@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Local llama.cpp agents can receive pasted images and window screenshots. Enabling **Image input** selects the matching GGUF vision projector and downloads it on first use for Hub models.
+
 - The macOS desktop runs Uzu inference in a separate process to keep typing responsive while a local model reads the prompt and generates a reply.
 
 - The desktop **Agents** page now has a full-width profile editor with General, Model and Tools tabs. Search for tools by name or ID and toggle them individually.

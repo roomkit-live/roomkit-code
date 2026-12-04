@@ -355,3 +355,32 @@ async fn gguf_local_model_switch_keeps_the_agent_context_and_allows_editing_it()
     assert_eq!(app.view.context_capacity, Some(98_304));
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn local_gguf_image_input_requires_a_projector_and_survives_restart() {
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let weights = workspace.path().join("fixture.gguf");
+    std::fs::write(&weights, b"fixture").unwrap();
+    let mut config = settings(workspace.path(), state.path(), "http://localhost");
+    config.base_url.clear();
+    config.provider = crate::providers::ProviderKind::LlamaCpp;
+    config.model = weights.display().to_string();
+    let mut app = Application::open(&config, String::new()).await.unwrap();
+    let vision = [("vision", "enabled")];
+    let missing = submit_profile(&app, "agents", "edit:code", &vision)
+        .await
+        .unwrap_err();
+    assert!(missing.to_string().contains("mmproj-F16.gguf"), "{missing}");
+    assert!(!app.view.can_attach_images);
+    std::fs::write(workspace.path().join("mmproj-F16.gguf"), b"projector").unwrap();
+    edit_profile(&mut app, "agents", "edit:code", &vision).await;
+    assert!(app.view.can_attach_images);
+    app.close().await.unwrap();
+    drop(app);
+    let mut app = Application::open(&config, String::new()).await.unwrap();
+    assert!(app.view.can_attach_images);
+    edit_profile(&mut app, "agents", "edit:code", &[("vision", "disabled")]).await;
+    assert!(!app.view.can_attach_images);
+    app.close().await.unwrap();
+}

@@ -91,7 +91,7 @@ impl Profiles {
             profile.max_output_tokens,
         )?;
         provider.validate()?;
-        let provider_instance = self.generation_provider(profile, provider)?;
+        let provider_instance = self.generation_provider(profile, provider).await?;
         if provider.kind == crate::providers::ProviderKind::Uzu {
             let caps = self.uzu.capabilities(&provider_instance).await?;
             if let Some(effort) = &profile.reasoning_effort

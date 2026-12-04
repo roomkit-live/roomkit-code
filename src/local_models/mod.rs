@@ -9,6 +9,7 @@ pub(crate) mod mirai;
 mod observation;
 pub(crate) use label::display_name;
 pub(crate) use runtime::resolve;
+mod projector;
 mod provider;
 mod runtime;
 mod transfer;
@@ -65,7 +66,7 @@ pub(crate) struct LocalModels {
 }
 
 impl LocalModels {
-    pub fn provider(
+    pub async fn provider(
         &self,
         profile: &Agent,
         connection: &Provider,
@@ -74,6 +75,16 @@ impl LocalModels {
     ) -> Result<Local, String> {
         let model = runtime::resolve(&profile.model, workspace)?;
         let mut config = LlamaCppConfig::new(model);
+        let projector = if profile.vision {
+            let projector = projector::Projector::resolve(Path::new(&config.model)).await?;
+            config.extra_args.extend([
+                "--mmproj".into(),
+                projector.path.to_string_lossy().into_owned(),
+            ]);
+            Some(projector)
+        } else {
+            None
+        };
         let (binary, managed) = runtime::binary(&profile.model)?;
         config.binary = binary.clone();
         let fork = binary.filter(|_| managed);
@@ -108,6 +119,7 @@ impl LocalModels {
             model: profile.model.clone(),
             stop: self.stop.clone(),
             inner: server,
+            projector,
             fork,
         })
     }

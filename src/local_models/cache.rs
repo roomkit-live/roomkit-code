@@ -36,11 +36,14 @@ impl Cache {
         self.0.join(format!("models--{}", repo.replace('/', "--")))
     }
 
-    pub fn path(&self, file: &ModelFile) -> PathBuf {
+    pub(super) fn snapshot_root(&self, file: &ModelFile) -> PathBuf {
         self.repository(&file.repo)
             .join("snapshots")
             .join(&file.revision)
-            .join(&file.name)
+    }
+
+    pub fn path(&self, file: &ModelFile) -> PathBuf {
+        self.snapshot_root(file).join(&file.name)
     }
 
     pub fn installed(&self, file: &ModelFile) -> bool {

@@ -727,6 +727,8 @@ Choosing a file that is not installed starts a background transfer and opens **M
 
 In **/models → Installed · Hugging Face**, select a file to use it or delete it from disk. Deletion asks for confirmation, removes that quantization and keeps weights shared with other snapshots of the repository. Choose another model first if this instance has it selected in a conversation or agent. Cancelling a download releases its partial files and unshared shards. Closing the application or losing the connection keeps partial data for a retry.
 
+For a vision-capable GGUF, enable **Image input** in the agent profile. RoomKit Code reuses a cached vision projector or downloads one from the exact model revision on first use. For weights outside the Hub cache, place the matching projector beside the weights as `mmproj-F16.gguf` or `mmproj.gguf`. The first request can take longer while the projector downloads and loads. If llama.cpp reports an unknown pre-tokenizer, set `ROOMKIT_LLAMA_BINARY` to the absolute path of a `llama-server` build that supports the selected model.
+
 After an interruption, selecting the same file resumes the transfer when the server supports byte ranges. The application verifies each shard against its SHA-256 before publishing the model in the Hugging Face Hub cache. It checks existing blobs under the same lock as downloads and fetches a replacement if their contents differ. **/model** lists installed models offline. The sidebar and footer show the model name and quantization. The saved profile retains the model repository, revision and filename for Hub selections.
 
 A fresh project can also start with `--provider llamacpp --model /path/to/model.gguf` or a cached quantization with `--provider llamacpp --model owner/repository:Q4_K_M`. Each local server listens on loopback. Local agents default to a 16,384-token context. If a request exceeds the window, the status names the context limit. The notice and **/diagnostics** include the requested and available tokens when both appear in the llama.cpp error message. Set **/model → Agent context capacity** (for example, `128K` or `131072`) to change the llama.cpp window for this agent. Each GGUF it uses inherits that setting, including in existing conversations. Choose a size the model and available memory support, then resend the message. **/compact** reports when its estimate still fills the local window. Choose a model that supports tool calls and a context size that fits the machine.
@@ -2050,7 +2052,7 @@ workspace in the private project state directory. `/resume` can reuse those
 attachments; the model receives the newest four images within its conversation
 history. Older images retain text mentions. Missing image files produce an
 unavailable-image marker. This applies to Gemini, vision-capable OpenRouter models, native Anthropic Messages,
-OpenAI-compatible Chat Completions and ChatGPT Responses connections; no image tool is needed for native vision.
+OpenAI-compatible Chat Completions, ChatGPT Responses, and local llama.cpp models with a vision projector.
 
 Image paste requires the native clipboard of the machine running the terminal
 (X11, a supported Wayland data-control compositor, or macOS). A remote SSH

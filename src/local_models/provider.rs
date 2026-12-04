@@ -14,10 +14,15 @@ pub(crate) struct Local {
     pub(super) stop: tokio_util::sync::CancellationToken,
     pub(crate) model: String,
     pub(crate) inner: Arc<LlamaCpp>,
+    pub(super) projector: Option<super::projector::Projector>,
     pub(super) fork: Option<PathBuf>,
 }
 
 impl Local {
+    pub(crate) fn supports_vision(&self) -> bool {
+        self.projector.is_some()
+    }
+
     async fn ready(&self) -> Result<(), ProviderError> {
         let model = self.inner.model_name();
         if super::hub::valid_repo(model.split(':').next().unwrap_or(model)) {
@@ -28,6 +33,17 @@ impl Local {
                     ..Default::default()
                 },
             ));
+        }
+        if let Some(projector) = &self.projector {
+            projector.ensure(&self.stop).await.map_err(|e| {
+                ProviderError::new(
+                    format!("Could not prepare the vision projector: {e}"),
+                    ProviderErrorOptions {
+                        provider: "llamacpp".into(),
+                        ..Default::default()
+                    },
+                )
+            })?;
         }
         if let Some(path) = &self.fork {
             tokio::select! {
@@ -210,6 +226,7 @@ HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), Health).s
             model: cfg.model.clone(),
             inner: Arc::new(LlamaCpp::new(cfg.clone()).unwrap()),
             fork: None,
+            projector: None,
             stop: Default::default(),
         };
         let second = Local {

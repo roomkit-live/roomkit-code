@@ -353,7 +353,7 @@ async fn agent_form(
         .and_then(|agent| store.scope(&agent.id))
         .unwrap_or(Scope::Global);
     fields.extend(
-        agent_settings_fields(a, scope)
+        agent_settings_fields(a, scope, store.uses_llama_cpp(a))
             .into_iter()
             .filter(|f| !uzu || f.name != "vision"),
     );
@@ -422,7 +422,7 @@ fn agent_identity_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
     ]
 }
 
-fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
+fn agent_settings_fields(a: &Agent, scope: Scope, llama_cpp: bool) -> [FormField; 4] {
     [
         field(
             "instructions",
@@ -450,7 +450,11 @@ fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
             "vision",
             "Image input",
             if a.vision { "enabled" } else { "disabled" },
-            "Enable only for models that accept images; Ctrl+V attaches a clipboard image",
+            if llama_cpp {
+                "Requires a vision-capable GGUF. Its matching Hub projector downloads on first use. For a local file, place mmproj-F16.gguf beside the weights."
+            } else {
+                "Enable only for models that accept images; Ctrl+V attaches a clipboard image"
+            },
             true,
             FieldKind::Choice {
                 choices: vec![

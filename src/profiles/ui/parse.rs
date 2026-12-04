@@ -152,13 +152,6 @@ pub(super) fn parse_agent(
     {
         profile.vision = false;
     }
-    if profile.vision
-        && store
-            .provider(&profile.provider)
-            .is_some_and(|p| p.kind == ProviderKind::LlamaCpp)
-    {
-        return Err("Local GGUF agents currently require image input to be disabled".into());
-    }
     profile.validate()?;
     Ok((profile, scope))
 }
