@@ -127,6 +127,9 @@ pub(crate) struct Cli {
     /// Check launch options and workspace without loading profiles or connecting.
     #[arg(long)]
     pub check_config: bool,
+    /// Test the configured Cua desktop connection without a model or printing window titles.
+    #[arg(long, conflicts_with_all = ["check_config", "gui", "acp", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check"])]
+    pub check_computer: bool,
     /// Terminal palette.
     #[arg(long, value_enum)]
     pub theme: Option<Palette>,

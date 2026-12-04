@@ -18,7 +18,7 @@ use file::{FileConfig, Pricing, Provider, ShellOptions};
 pub(crate) struct Settings {
     pub gui: bool,
     pub memory: crate::project_memory::Config,
-    pub computer: roomkit_tools_computer_use::CuaDriver,
+    pub computer: crate::computer::DesktopDriver,
     pub local_only: bool,
     pub executor_url: Option<String>,
     pub serve_pool: Option<String>,
@@ -142,6 +142,10 @@ impl Settings {
             acp: cli.acp,
         })
     }
+}
+
+pub(crate) async fn check_computer(cli: &Cli) -> Result<()> {
+    read_file(cli)?.computer.driver()?.check().await
 }
 
 /// The `--config` file as it reads, or the defaults without one.

@@ -1499,6 +1499,19 @@ Code passes the argument list directly to the launcher with the host process's
 environment. A text-only agent can ask “Which window is open, and which file is
 selected?” using the two tools together.
 
+Run both commands on the same host to test the connection before opening a conversation.
+
+```sh
+roomkit-code --check-computer --config desktop.toml
+roomkit-code --gui --config desktop.toml
+```
+
+For the local default driver, omit `--config desktop.toml` from both commands.
+The check makes a real window-list request and reports whether the driver
+answered. Window titles stay private. If the launcher is missing, check its
+installation or the path in `[computer].command`. If a Space launcher starts
+but cannot connect, check that the Space is running and its driver serves MCP.
+
 ## Compact tool discovery (experimental)
 
 For an experimental smaller first request, launch `roomkit-code --compact-tools`.

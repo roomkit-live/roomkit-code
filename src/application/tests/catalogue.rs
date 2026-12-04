@@ -145,7 +145,7 @@ async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision
     );
     assert!(tool_result(&session, INSPECT)["screenshot"].is_null());
     assert_eq!(
-        std::fs::read_to_string(trace).unwrap(),
+        std::fs::read_to_string(&trace).unwrap(),
         "list_windows\nget_window_state\nget_window_state\n"
     );
     {
@@ -153,6 +153,11 @@ async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision
         assert!(!request_has_window_png(&requests[4]));
         assert!(request_has_window_png(&requests[5]));
     }
+    crate::config::check_computer(&cli).await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(trace).unwrap().lines().last(),
+        Some("list_windows")
+    );
     app.close().await.unwrap();
 }
 
@@ -166,6 +171,74 @@ fn request_has_window_png(request: &Value) -> bool {
             })
         })
     })
+}
+
+#[tokio::test]
+async fn missing_desktop_launcher_explains_recovery_to_the_model_and_tool_card() {
+    use crate::names::{COMPUTER_INSPECT_WINDOW as INSPECT, COMPUTER_LIST_WINDOWS as LIST};
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![
+        (LIST, json!({})),
+        (INSPECT, json!({"window_id":"12:34"})),
+    ])
+    .await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.computer = crate::computer::DesktopDriver::new(
+        state.path().join("missing-cua").display().to_string(),
+        vec!["private-launcher-argument".into()],
+    );
+    settings.mode = crate::permissions::Mode::Yolo;
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[("tools", &format!("{LIST},{INSPECT}"))],
+    )
+    .await;
+    let session = turn(&app).await;
+    let snapshot = session.snapshot().unwrap();
+    for name in [LIST, INSPECT] {
+        let card = snapshot
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Tool { call, .. } if call.name == name => Some(call),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(card.state, ToolState::Failed);
+        assert!(
+            card.text.contains("missing-cua") && card.text.contains("--check-computer"),
+            "{}",
+            card.text
+        );
+    }
+    {
+        let requests = mock.requests.lock().unwrap();
+        let replies: Vec<_> = requests.last().unwrap()["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["role"] == "tool")
+            .map(|m| m["content"].as_str().unwrap())
+            .collect();
+        assert_eq!(replies.len(), 2);
+        for reply in replies {
+            assert!(
+                reply.contains("missing-cua")
+                    && reply.contains("was not found")
+                    && reply.contains("--config"),
+                "{reply}"
+            );
+            assert!(
+                !reply.contains("private-launcher-argument")
+                    && !reply.contains(state.path().to_str().unwrap())
+            );
+        }
+    }
+    app.close().await.unwrap();
 }
 
 #[tokio::test]

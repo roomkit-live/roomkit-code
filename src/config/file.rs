@@ -36,7 +36,7 @@ impl Default for ComputerOptions {
 }
 
 impl ComputerOptions {
-    pub(super) fn driver(self) -> Result<roomkit_tools_computer_use::CuaDriver> {
+    pub(super) fn driver(self) -> Result<crate::computer::DesktopDriver> {
         if self.command.trim().is_empty()
             || self.command.contains('\0')
             || self.args.iter().any(|arg| arg.contains('\0'))
@@ -45,10 +45,7 @@ impl ComputerOptions {
                 "Specify a nonempty [computer] command and arguments without NUL bytes".into(),
             );
         }
-        Ok(roomkit_tools_computer_use::CuaDriver::new(
-            self.command,
-            self.args,
-        ))
+        Ok(crate::computer::DesktopDriver::new(self.command, self.args))
     }
 }
 

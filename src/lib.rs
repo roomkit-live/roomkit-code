@@ -8,6 +8,7 @@ mod background;
 mod branding;
 mod command_env;
 mod compaction;
+mod computer;
 mod config;
 mod delegation;
 mod desktop;
@@ -95,6 +96,11 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if updates::cli(&cli, desktop.is_some()).await? {
+        return Ok(ExitCode::SUCCESS);
+    }
+    if cli.check_computer {
+        config::check_computer(&cli).await?;
+        println!("Cua Driver responded to computer_list_windows.");
         return Ok(ExitCode::SUCCESS);
     }
     if cli.acp {
