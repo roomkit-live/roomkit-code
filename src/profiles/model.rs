@@ -69,6 +69,8 @@ pub(crate) struct Provider {
     pub label: String,
     pub base_url: String,
     pub authentication: Authentication,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llama_binary: Option<std::path::PathBuf>,
     pub timeout_seconds: u64,
 }
 
@@ -223,6 +225,11 @@ impl Provider {
             return Err(
                 "Use a short provider name and an ID containing letters, digits, - or _".into(),
             );
+        }
+        if let Some(path) = &self.llama_binary
+            && (self.kind != crate::providers::ProviderKind::LlamaCpp || !path.is_absolute())
+        {
+            return Err("The llama-server executable must be an absolute path on a local llama.cpp connection".into());
         }
         if self.kind.is_local() {
             if !self.base_url.is_empty()

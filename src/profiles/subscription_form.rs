@@ -100,6 +100,7 @@ pub(super) fn parse(
         label: value(values, "label").trim().into(),
         base_url: subscription.base_url.into(),
         authentication: Authentication::Stored { key },
+        llama_binary: None,
         timeout_seconds: value(values, "timeout")
             .trim()
             .parse()

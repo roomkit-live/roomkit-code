@@ -56,14 +56,52 @@ fn needs_ovh(model: &str) -> bool {
         && (name.starts_with("codelala-v1-7a1b-") || name.starts_with("olala-v1.0-mini-7a1b-"))
 }
 
-pub(super) fn binary(model: &str) -> Result<(Option<PathBuf>, bool), String> {
+fn check_binary(path: &Path) -> Result<(), String> {
+    if !path.is_absolute()
+        || !path.is_file()
+        || rustix::fs::accessat(
+            rustix::fs::CWD,
+            path,
+            rustix::fs::Access::EXEC_OK,
+            rustix::fs::AtFlags::empty(),
+        )
+        .is_err()
+    {
+        return Err(format!(
+            "Expected an absolute path to an executable llama-server file, got {}. Check the executable in /providers.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn connection_binary(value: &str) -> Result<Option<PathBuf>, String> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let path = if let Some(relative) = value.strip_prefix("~/") {
+        std::env::home_dir()
+            .ok_or("Cannot resolve the llama-server home directory")?
+            .join(relative)
+    } else {
+        PathBuf::from(value)
+    };
+    check_binary(&path)?;
+    Ok(Some(path))
+}
+
+pub(super) fn binary(
+    model: &str,
+    configured: Option<&Path>,
+) -> Result<(Option<PathBuf>, bool), String> {
+    if let Some(path) = configured {
+        check_binary(path)?;
+        return Ok((Some(path.to_owned()), false));
+    }
     if let Some(value) = std::env::var_os("ROOMKIT_LLAMA_BINARY").filter(|v| !v.is_empty()) {
         let path = PathBuf::from(value);
-        if !path.is_absolute() || !path.is_file() {
-            return Err(
-                "ROOMKIT_LLAMA_BINARY must be an absolute path to a llama-server executable".into(),
-            );
-        }
+        check_binary(&path).map_err(|e| format!("ROOMKIT_LLAMA_BINARY: {e}"))?;
         return Ok((Some(path), false));
     }
     if !needs_ovh(model) {

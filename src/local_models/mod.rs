@@ -8,7 +8,7 @@ mod label;
 pub(crate) mod mirai;
 mod observation;
 pub(crate) use label::display_name;
-pub(crate) use runtime::resolve;
+pub(crate) use runtime::{connection_binary, resolve};
 mod projector;
 mod provider;
 mod runtime;
@@ -85,7 +85,8 @@ impl LocalModels {
         } else {
             None
         };
-        let (binary, managed) = runtime::binary(&profile.model)?;
+        let (binary, managed) =
+            runtime::binary(&profile.model, connection.llama_binary.as_deref())?;
         config.binary = binary.clone();
         let fork = binary.filter(|_| managed);
         config.context_size = profile

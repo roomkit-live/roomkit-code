@@ -70,6 +70,7 @@ fn oauth_accounts_cannot_forward_credentials_to_a_custom_endpoint_or_static_key_
         authentication: Authentication::ChatGpt {
             account: uuid::Uuid::new_v4().to_string(),
         },
+        llama_binary: None,
         timeout_seconds: 600,
     };
     assert!(provider.validate().is_ok());

@@ -11,6 +11,7 @@ fn connection(id: &str, kind: ProviderKind, base: &str) -> Provider {
         label: format!("Connection {id}"),
         kind,
         base_url: base.into(),
+        llama_binary: None,
         timeout_seconds: 30,
         subscription: None,
         authentication: Authentication::Stored {

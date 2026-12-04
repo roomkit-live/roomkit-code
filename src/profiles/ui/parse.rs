@@ -81,6 +81,11 @@ pub(super) fn parse_provider(
         }
         .into(),
         authentication,
+        llama_binary: if kind == ProviderKind::LlamaCpp {
+            crate::local_models::connection_binary(value(values, "llama_binary"))?
+        } else {
+            None
+        },
         timeout_seconds: value(values, "timeout")
             .trim()
             .parse()

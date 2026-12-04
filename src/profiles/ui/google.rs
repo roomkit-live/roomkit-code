@@ -90,6 +90,7 @@ impl Profiles {
                 account: account.into(),
                 project: project.into(),
             },
+            llama_binary: None,
             timeout_seconds: 600,
         };
         provider.validate()?;

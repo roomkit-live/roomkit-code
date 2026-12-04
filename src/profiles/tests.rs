@@ -9,6 +9,7 @@ fn connection(authentication: Authentication) -> Provider {
         label: "Local".into(),
         base_url: "http://localhost:8000/v1".into(),
         authentication,
+        llama_binary: None,
         timeout_seconds: 600,
     }
 }

@@ -549,6 +549,7 @@ impl Profiles {
             label: format!("ChatGPT · {}", email.chars().take(80).collect::<String>()),
             base_url: chatgpt.base_url.into(),
             authentication: Authentication::ChatGpt { account: id.into() },
+            llama_binary: None,
             timeout_seconds: 600,
         };
         provider.validate()?;

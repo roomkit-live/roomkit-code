@@ -126,6 +126,7 @@ fn add_first_agent(
             label: "Imported connection".into(),
             base_url: settings.base_url.clone(),
             authentication,
+            llama_binary: None,
             timeout_seconds: settings.provider_timeout_seconds,
         };
         provider.validate()?;

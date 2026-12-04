@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Local llama.cpp agents can receive pasted images and window screenshots. Enabling **Image input** selects the matching GGUF vision projector and downloads it on first use for Hub models.
+- Local llama.cpp agents can receive pasted images and window screenshots. The provider connection can also select a local `llama-server` executable. Enabling **Image input** selects the matching GGUF vision projector and downloads it on first use for Hub models.
 
 - The macOS desktop runs Uzu inference in a separate process to keep typing responsive while a local model reads the prompt and generates a reply.
 

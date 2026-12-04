@@ -384,3 +384,45 @@ async fn local_gguf_image_input_requires_a_projector_and_survives_restart() {
     assert!(!app.view.can_attach_images);
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn llama_server_path_can_be_saved_corrected_and_cleared_on_the_connection() {
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let app = open_local(workspace.path(), state.path()).await;
+    let connection = opened(&invoke(&app, "agents", "edit:code").await)["provider"].clone();
+    let edit = format!("edit:{connection}");
+    assert_eq!(
+        opened(&invoke(&app, "providers", &edit).await)["llama_binary"],
+        ""
+    );
+    let path = workspace.path().join("server with spaces");
+    let selected = [("llama_binary", path.to_str().unwrap())];
+    std::fs::write(&path, b"fixture").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let err = submit_profile(&app, "providers", &edit, &selected)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("executable llama-server file"));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    submit_profile(&app, "providers", &edit, &selected)
+        .await
+        .unwrap();
+    app.close().await.unwrap();
+    drop(app);
+    std::fs::remove_file(&path).unwrap();
+    let app = open_local(workspace.path(), state.path()).await;
+    assert_eq!(
+        opened(&invoke(&app, "providers", &edit).await)["llama_binary"],
+        path.to_str().unwrap()
+    );
+    submit_profile(&app, "providers", &edit, &[("llama_binary", "")])
+        .await
+        .unwrap();
+    assert_eq!(
+        opened(&invoke(&app, "providers", &edit).await)["llama_binary"],
+        ""
+    );
+    app.close().await.unwrap();
+}

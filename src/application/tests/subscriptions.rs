@@ -247,6 +247,7 @@ fn a_subscription_connection_reaches_only_its_service_with_a_key() {
         label: "OpenCode Go".into(),
         base_url: GO.into(),
         authentication: Authentication::Stored { key: "k".into() },
+        llama_binary: None,
         timeout_seconds: 600,
     };
     assert!(go.validate().is_ok());

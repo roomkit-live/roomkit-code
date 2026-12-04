@@ -60,6 +60,7 @@ pub(super) fn api_key_provider_form(
         }
         .into(),
         authentication: Authentication::Stored { key: String::new() },
+        llama_binary: None,
         timeout_seconds: 600,
     };
     let mut form = provider_form(
@@ -216,6 +217,7 @@ pub(super) fn provider_form(
         label: "New provider".into(),
         base_url: String::new(),
         authentication: Authentication::None,
+        llama_binary: None,
         timeout_seconds: 600,
     };
     let p = existing.unwrap_or(&default);
@@ -225,7 +227,7 @@ pub(super) fn provider_form(
         Authentication::Stored { .. } => ("stored", ""),
         Authentication::Environment { variable } => ("environment", variable.as_str()),
     };
-    FormSpec::new(
+    let mut form = FormSpec::new(
         id,
         "providers",
         "Provider connection",
@@ -294,7 +296,15 @@ pub(super) fn provider_form(
                 FieldKind::Text,
             ),
         ],
-    )
+    );
+    if existing.is_none() || p.kind == ProviderKind::LlamaCpp {
+        form.fields.push(
+            FormField::new("llama_binary", "llama-server executable", FieldKind::Text)
+                .with_value(p.llama_binary.as_deref().and_then(std::path::Path::to_str).unwrap_or_default())
+                .with_help("Local llama.cpp only. Enter the path to llama-server, or leave empty for the default runtime."),
+        );
+    }
+    form
 }
 
 async fn agent_form(
