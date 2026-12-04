@@ -203,7 +203,7 @@ impl Profiles {
             conversation_store,
             executors,
             local_models: Default::default(),
-            uzu: Default::default(),
+            uzu: crate::providers::uzu::Models::new(settings.gui),
             policy: policy.clone(),
             plans: crate::plans::PlanView::new((*resources.plans).clone()),
             compact_tools: settings.compact_tools,

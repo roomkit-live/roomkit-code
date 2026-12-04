@@ -88,6 +88,11 @@ async fn run_frontend(desktop: Option<desktop::Desktop>) -> ExitCode {
 
 async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     let cli = config::Cli::parse();
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    if let Some(model) = cli.uzu_worker {
+        providers::uzu::worker::run(&model, cli.max_output_tokens).await?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if updates::cli(&cli, desktop.is_some()).await? {
         return Ok(ExitCode::SUCCESS);
     }

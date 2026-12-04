@@ -1,6 +1,8 @@
 //! Mirai model discovery and the embedded Metal provider.
 use super::{CodeProvider, ModelInfo};
-use roomkit_ai::AiProvider;
+use roomkit_ai::{AiContext, AiProvider, ProviderStream};
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub(crate) mod worker;
 use roomkit_providers_uzu::{Uzu, UzuConfig};
 
 pub(crate) fn check_platform() -> Result<(), String> {
@@ -98,15 +100,51 @@ impl Capabilities {
     }
 }
 
+pub(crate) struct Model {
+    pub(super) native: Uzu,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    worker: Option<worker::Worker>,
+}
+
+impl Model {
+    pub(super) fn events<'a>(&'a self, ctx: &'a AiContext) -> ProviderStream<'a> {
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        if let Some(worker) = &self.worker {
+            return worker.events(ctx);
+        }
+        self.native.generate_structured_stream(ctx)
+    }
+}
+
+fn config(model: &str, max_tokens: Option<u32>) -> UzuConfig {
+    let defaults = UzuConfig::default();
+    UzuConfig {
+        model: model.into(),
+        download_missing: false,
+        max_tokens: max_tokens.unwrap_or(defaults.max_tokens),
+        ..defaults
+    }
+}
+
 /// Live agents on the same model and budget can share the weights. The last
 /// agent dropping its provider releases them, including after a model switch.
 #[derive(Default)]
 pub(crate) struct Models {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    desktop: bool,
     known: std::sync::Mutex<std::collections::HashMap<String, Capabilities>>,
-    loaded: std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Weak<Uzu>>>,
+    loaded: std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Weak<Model>>>,
 }
 
 impl Models {
+    pub(crate) fn new(_desktop: bool) -> Self {
+        Self {
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            desktop: _desktop,
+            ..Default::default()
+        }
+    }
+
     pub(crate) fn remember(&self, id: &str, caps: &Capabilities) {
         crate::sync::lock(&self.known).insert(id.into(), caps.clone());
     }
@@ -131,13 +169,13 @@ impl Models {
         if let CodeProvider::Uzu(uzu) = provider {
             let info = tokio::time::timeout(
                 std::time::Duration::from_secs(10),
-                uzu.configured_model_info(),
+                uzu.native.configured_model_info(),
             )
             .await
             .map_err(|_| "Mirai catalogue timed out. Try /models again.")?
             .map_err(|_| "Could not read this Mirai model. Select a checkpoint in /models.")?;
             let caps = Capabilities::from(info.capabilities);
-            self.remember(uzu.model_name(), &caps);
+            self.remember(uzu.native.model_name(), &caps);
             return Ok(caps);
         }
         let _ = provider;
@@ -149,14 +187,7 @@ impl Models {
         model: &str,
         max_tokens: Option<u32>,
     ) -> Result<CodeProvider, String> {
-        let mut config = UzuConfig {
-            model: model.into(),
-            download_missing: false,
-            ..UzuConfig::default()
-        };
-        if let Some(limit) = max_tokens {
-            config.max_tokens = limit;
-        }
+        let config = config(model, max_tokens);
         let mut loaded = crate::sync::lock(&self.loaded);
         loaded.retain(|_, uzu| uzu.strong_count() > 0);
         let slot = loaded
@@ -165,7 +196,11 @@ impl Models {
         if let Some(live) = slot.upgrade() {
             return Ok(CodeProvider::Uzu(live));
         }
-        let live = std::sync::Arc::new(Uzu::new(config).map_err(|e| e.to_string())?);
+        let live = std::sync::Arc::new(Model {
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            worker: self.desktop.then(|| worker::Worker::new(&config)),
+            native: Uzu::new(config).map_err(|e| e.to_string())?,
+        });
         *slot = std::sync::Arc::downgrade(&live);
         Ok(CodeProvider::Uzu(live))
     }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Improved desktop typing responsiveness on macOS while a local model is generating.
+- The macOS desktop runs Uzu inference in a separate process to keep typing responsive while a local model reads the prompt and generates a reply.
 
 - The desktop **Agents** page now has a full-width profile editor with General, Model and Tools tabs. Search for tools by name or ID and toggle them individually.
 

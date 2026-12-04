@@ -4700,10 +4700,12 @@ dependencies = [
  "roomkit-hooks",
  "roomkit-mcp",
  "roomkit-providers-anthropic",
+ "roomkit-providers-client",
  "roomkit-providers-gemini",
  "roomkit-providers-llamacpp",
  "roomkit-providers-local-audio",
  "roomkit-providers-openai",
+ "roomkit-providers-python-forms",
  "roomkit-providers-redis",
  "roomkit-providers-sqlite",
  "roomkit-providers-uzu",
@@ -4921,6 +4923,17 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tracing",
+]
+
+[[package]]
+name = "roomkit-providers-python-forms"
+version = "0.1.0-alpha.1"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=49117fd74bbf5719ddcd59b361c52cd6d69ef2f3#49117fd74bbf5719ddcd59b361c52cd6d69ef2f3"
+dependencies = [
+ "roomkit",
+ "roomkit-ai",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
