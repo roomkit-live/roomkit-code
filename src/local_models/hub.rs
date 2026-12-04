@@ -195,7 +195,12 @@ impl Hub {
         Ok(head.sha == file.revision)
     }
 
-    pub async fn search(&self, query: &str, scope: SearchScope) -> Result<Vec<String>, String> {
+    /// Repositories matching `query`, most downloaded first, with their downloads.
+    pub async fn search(
+        &self,
+        query: &str,
+        scope: SearchScope,
+    ) -> Result<Vec<(String, u64)>, String> {
         if query.len() > 128 || query.chars().any(char::is_control) {
             return Err("Model search is too long or contains a control character".into());
         }
@@ -216,8 +221,8 @@ impl Hub {
         let mut seen = std::collections::HashSet::new();
         Ok(entries
             .into_iter()
-            .map(|e| e.id)
-            .filter(|id| valid_repo(id) && seen.insert(id.clone()))
+            .filter(|e| valid_repo(&e.id) && seen.insert(e.id.clone()))
+            .map(|e| (e.id, e.downloads))
             .take(30)
             .collect())
     }

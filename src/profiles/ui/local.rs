@@ -14,6 +14,15 @@ pub(in crate::profiles) enum Destination {
 }
 
 impl SearchScope {
+    /// The scope a search verb asks for.
+    fn of(verb: &str) -> Option<Self> {
+        match verb {
+            "search" => Some(Self::LanguageModels),
+            "all-search" | "background-search" => Some(Self::All),
+            _ => None,
+        }
+    }
+
     fn search_action(self) -> &'static str {
         match self {
             Self::LanguageModels => "search",
@@ -147,39 +156,63 @@ impl Destination {
         ))
     }
 
-    pub(super) async fn search(
+    /// Open a live search of the Hub, with `query` already typed.
+    fn open_search(
         &self,
         current: &SessionConfig,
+        scope: SearchScope,
+        query: &str,
+    ) -> CommandResult {
+        let title = match scope {
+            SearchScope::LanguageModels => "Search Hugging Face",
+            SearchScope::All => "Search all GGUF models",
+        };
+        let search = SearchSpec::new(self.arg(scope.search_action(), ""), self.command(), title)
+            .with_placeholder("Model name or owner/repository")
+            .with_query(query);
+        CommandResult::Events(vec![Event::Search {
+            conversation: current.room.as_str().into(),
+            search,
+        }])
+    }
+
+    /// The repositories answering `query`: an exact `owner/repository` first,
+    /// then the Hub's matches, most downloaded first.
+    async fn results(
+        &self,
+        hub: &Hub,
         query: &str,
         scope: SearchScope,
-    ) -> Result<CommandResult, String> {
-        let hub = Hub::public()?;
-        if crate::local_models::hub::valid_repo(query) {
-            return self.files(current, &hub, query, scope).await;
-        }
-        let repos = hub.search(query, scope).await?;
-        let mut entries: Vec<_> = repos
-            .into_iter()
-            .map(|r| choice(self.arg(scope.repo_action(), &r), r, "Choose a GGUF file"))
-            .collect();
-        let title = if entries.is_empty() {
-            "No matching GGUF repositories"
-        } else {
-            "Choose a Hugging Face repository"
+    ) -> Result<Vec<Choice>, String> {
+        let open = |repo: &str, description: String| {
+            choice(
+                self.arg(scope.repo_action(), &format!("{repo} {query}")),
+                repo,
+                description,
+            )
         };
-        entries.push(choice(
-            self.arg(scope.search_action(), ""),
-            "Search again",
-            "Enter a model name or owner/repository",
-        ));
-        Ok(choices(current, self.command(), title, entries))
+        let mut entries = Vec::new();
+        if crate::local_models::hub::valid_repo(query) {
+            entries.push(open(query, "Open this repository".into()));
+        }
+        let found = match hub.search(query, scope).await {
+            Ok(found) => found,
+            Err(_) if !entries.is_empty() => return Ok(entries),
+            Err(error) => return Err(error),
+        };
+        for (repo, downloads) in found {
+            if !repo.eq_ignore_ascii_case(query) {
+                entries.push(open(&repo, downloads_label(downloads)));
+            }
+        }
+        Ok(entries)
     }
 
     async fn files(
         &self,
         current: &SessionConfig,
         hub: &Hub,
-        repo: &str,
+        (repo, query): (&str, &str),
         scope: SearchScope,
     ) -> Result<CommandResult, String> {
         let cache = Cache::locate()?;
@@ -216,8 +249,8 @@ impl Destination {
             format!("Choose a GGUF file · {repo}")
         };
         entries.push(choice(
-            self.arg(scope.search_action(), ""),
-            "Search again",
+            self.arg(scope.search_action(), query),
+            "Back to search",
             "Choose another repository",
         ));
         Ok(choices(current, self.command(), &title, entries))
@@ -247,46 +280,25 @@ impl Profiles {
             if verb == "context" && matches!(dest, Destination::Current) {
                 return self.local_context_form(&mut state, &current);
             }
-            if matches!(verb, "search" | "all-search" | "background-search") {
-                let scope = if verb == "search" {
-                    SearchScope::LanguageModels
-                } else {
-                    SearchScope::All
-                };
-                let form = FormSpec::new(
-                    uuid::Uuid::new_v4().to_string(),
-                    dest.command(),
-                    "Search Hugging Face",
-                    vec![field(
-                        "query",
-                        "Model or repository",
-                        "",
-                        "Leave empty for popular GGUF models",
-                        false,
-                        FieldKind::Text,
-                    )],
-                );
-                return Ok(open_form(
-                    &mut state,
-                    &current,
-                    form,
-                    Target::Hub(dest, scope),
-                ));
+            if let Some(scope) = SearchScope::of(verb) {
+                return Ok(dest.open_search(&current, scope, value));
             }
             provider
         };
+        // A repository chosen in a search carries the query to return to.
+        let (repo, query) = value.split_once(' ').unwrap_or((value, ""));
         match verb {
             "repo" => {
                 dest.files(
                     &current,
                     &Hub::public()?,
-                    value,
+                    (repo, query),
                     SearchScope::LanguageModels,
                 )
                 .await
             }
             "all-repo" | "background-repo" => {
-                dest.files(&current, &Hub::public()?, value, SearchScope::All)
+                dest.files(&current, &Hub::public()?, (repo, query), SearchScope::All)
                     .await
             }
             "details" if matches!(dest, Destination::Library) => {
@@ -399,4 +411,26 @@ fn selection(id: &str) -> Result<ModelFile, String> {
         return Err("Model identifier is too long".into());
     }
     ModelFile::parse(id).ok_or_else(|| "Invalid GGUF selection".into())
+}
+
+/// The results of `query` for the search `args` names (`<target> <verb>`),
+/// as the `name` command's destination sees them.
+pub(super) async fn search(name: &str, args: &str, query: &str) -> Result<Vec<Choice>, String> {
+    let mut words = args.splitn(2, ' ');
+    let dest = Destination::parse(name, words.next().unwrap_or(""))?;
+    let scope = SearchScope::of(words.next().unwrap_or("")).ok_or("Unknown model search")?;
+    dest.results(&Hub::public()?, query.trim(), scope).await
+}
+
+/// A repository's downloads, compact: `950 downloads`, `12.3k downloads`.
+fn downloads_label(downloads: u64) -> String {
+    let count = match downloads {
+        0..1_000 => downloads.to_string(),
+        1_000..1_000_000 => format!("{:.1}k", downloads as f64 / 1e3),
+        _ => format!("{:.1}M", downloads as f64 / 1e6),
+    };
+    format!(
+        "{} downloads",
+        count.replace(".0k", "k").replace(".0M", "M")
+    )
 }

@@ -4,6 +4,8 @@
 
 - Local llama.cpp agents can receive pasted images and window screenshots. The provider connection can also select a local `llama-server` executable. Enabling **Image input** selects the matching GGUF vision projector and downloads it on first use for Hub models.
 
+- **Search Hugging Face** is a live search in the terminal and the desktop. Results follow the typing, show download counts, and open with Up, Down and Enter. A typed `owner/repository` comes first, and **Back to search** in a repository's file list returns to the search. It replaces the form and its **Save** button.
+
 - The macOS desktop runs Uzu inference in a separate process to keep typing responsive while a local model reads the prompt and generates a reply.
 
 - The desktop **Agents** page now has a full-width profile editor with General, Model and Tools tabs. Search for tools by name or ID and toggle them individually.

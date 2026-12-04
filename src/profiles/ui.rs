@@ -1,5 +1,5 @@
 use roomkit_tui::protocol::{
-    Choice, Command, Event, FieldKind, FormField, FormSpec, FormValues, Request,
+    Choice, Command, Event, FieldKind, FormField, FormSpec, FormValues, Request, SearchSpec,
 };
 use roomkit_tui_engine::CommandResult;
 
@@ -44,8 +44,7 @@ impl Pending {
             }
             Target::ReasoningBudget { .. }
             | Target::LocalContext { .. }
-            | Target::GoogleProject { .. }
-            | Target::Hub(..) => false,
+            | Target::GoogleProject { .. } => false,
         }
     }
 }
@@ -71,7 +70,6 @@ enum Target {
         agent: String,
         provider: String,
     },
-    Hub(local::Destination, crate::local_models::hub::SearchScope),
 }
 
 pub(super) fn choice(
@@ -136,6 +134,23 @@ impl Profiles {
         current: SessionConfig,
     ) -> Result<CommandResult, String> {
         match request.command {
+            Command::Search {
+                name,
+                search,
+                query,
+            } => {
+                let Some(args) = search.strip_prefix("gguf ") else {
+                    return Err("Unknown search".into());
+                };
+                local::search(&name, args, &query).await.map(|choices| {
+                    CommandResult::Events(vec![Event::SearchResults {
+                        conversation: current.room.as_str().into(),
+                        request: request.id,
+                        search: search.into(),
+                        choices,
+                    }])
+                })
+            }
             Command::Invoke { name, arguments } => {
                 if let Some(args) = arguments.strip_prefix("gguf ") {
                     return self.local_action(kit, current, &name, args).await;
@@ -340,14 +355,6 @@ impl Profiles {
         let target = pending.submitted(&state.store, next.room.as_str(), name, form, values)?;
         let mut created = None;
         match &target {
-            Target::Hub(dest, after) => {
-                drop(edit_lease);
-                drop(state);
-                let result = dest
-                    .search(&next, value(values, "query").trim(), *after)
-                    .await?;
-                return Ok(self.finish_form_result(form, result).await);
-            }
             Target::ReasoningBudget {
                 agent,
                 provider,

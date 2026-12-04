@@ -190,7 +190,7 @@ impl Sessions {
             Command::CompleteInput { name } if name == "message" => {
                 return crate::messages::command::suggest(self, &current, request.id).await;
             }
-            Command::Invoke { name, .. } => (name.as_str(), false),
+            Command::Invoke { name, .. } | Command::Search { name, .. } => (name.as_str(), false),
             Command::SubmitForm { name, .. } => (name.as_str(), true),
             _ => return Err("Unsupported application request".into()),
         };

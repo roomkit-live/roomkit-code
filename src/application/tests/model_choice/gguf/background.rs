@@ -13,9 +13,9 @@ async fn gguf_file_selection_downloads_without_blocking_or_switching_models() {
     crate::local_models::TEST_HUB.scope((url, cache.path().into()), async {
         let app = open_local(root.path(), state.path()).await;
         let menu = model(&app, "").await;
-        let search = &offered(&menu).1.iter().find(|c| c.label == "Search Hugging Face").unwrap().value;
-        let repos = submit_profile(&app, "model", search, &[("query", "coder")]).await.unwrap();
-        let repo = &offered(&repos).1[0].value;
+        let action = &offered(&menu).1.iter().find(|c| c.label == "Search Hugging Face").unwrap().value;
+        let repos = search(&app, "model", action, "coder").await;
+        let repo = &found(&repos)[0].value;
         let choices = model(&app, repo).await;
         let download = &offered(&choices).1[0].value;
         let mut changes = app.profiles.local_models.downloads.changes.subscribe();
@@ -172,8 +172,9 @@ async fn library_downloads_a_gguf_without_a_local_agent_and_keeps_the_current_mo
         let browse = options.iter().find(|c| c.label == "Browse Hugging Face").unwrap();
         assert!(options.iter().any(|c| c.label == "Browse Mirai"));
         let modes = invoke(&app, "models", &browse.value).await;
-        let search = &offered(&modes).1[0].value;
-        let files = submit_profile(&app, "models", search, &[("query", "example/coder")]).await.unwrap();
+        let action = &offered(&modes).1[0].value;
+        let results = search(&app, "models", action, "example/coder").await;
+        let files = invoke(&app, "models", &found(&results)[0].value).await;
         let get = &offered(&files).1[0];
         assert!(get.description.contains("download in background"));
         let mut changes = app.profiles.local_models.downloads.changes.subscribe();

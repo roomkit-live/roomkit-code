@@ -115,16 +115,15 @@ async fn gguf_search_download_retry_select_and_offline_resume() {
             config.base_url.clear();
             let mut app = Application::open(&config, String::new()).await.unwrap();
             let picker = model(&app, "").await;
-            let search = &offered(&picker).1[0].value;
-            let result = submit_profile(&app, "model", search, &[("query", "coder")])
-                .await
-                .unwrap();
-            assert!(!offered(&result).1.iter().any(|c| c.label == "example/voice"));
-            assert_eq!(offered(&result).1[1].label, "example/vision");
+            let action = &offered(&picker).1[0].value;
+            let result = search(&app, "model", action, "coder").await;
+            assert!(!found(&result).iter().any(|c| c.label == "example/voice"));
+            assert_eq!(found(&result)[1].label, "example/vision");
+            assert_eq!(found(&result)[1].description, "50 downloads");
             let all = &offered(&picker).1.iter().find(|c| c.label == "Search all GGUF models").unwrap().value;
-            let any = submit_profile(&app, "model", all, &[("query", "coder")]).await.unwrap();
-            assert!(offered(&any).1.iter().any(|c| c.label == "example/voice"));
-            let repo = &offered(&result).1[0].value;
+            let any = search(&app, "model", all, "coder").await;
+            assert!(found(&any).iter().any(|c| c.label == "example/voice"));
+            let repo = &found(&result)[0].value;
             let files = model(&app, repo).await;
             assert!(matches!(&files, CommandResult::Events(events)
                 if matches!(&events[..], [Event::Choices { title, .. }] if title == "Choose a GGUF file · example/coder")));
@@ -226,28 +225,24 @@ async fn check_agent_forms(app: &Application, id: &str) {
 }
 
 #[tokio::test]
-async fn gguf_search_retries_from_the_same_form_and_explains_an_empty_repository() {
+async fn gguf_search_opens_a_typed_repository_and_returns_to_its_query() {
     let (url, server) = hub(Arc::new(AtomicBool::new(false)), None).await;
     let cache = tempfile::tempdir().unwrap();
     let workspace = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     crate::local_models::TEST_HUB.scope((url, cache.path().into()), async {
         let app = open_local(workspace.path(), state.path()).await;
-        let CommandResult::Events(events) = model(&app, "gguf - search").await else {
-            panic!("Expected a search form")
-        };
-        let [Event::Form { form, .. }] = &events[..] else { panic!("Expected a search form") };
-        let search = |query: &str| {
-            let mut values = roomkit_tui::protocol::FormValues::new();
-            values.insert("query", query);
-            Command::SubmitForm { name: form.command.clone(), form: form.id.clone(), values: Box::new(values) }
-        };
-        let refused = profile_command(&app, search("example/missing")).await.unwrap_err();
+        let missing = search(&app, "model", "gguf - search", "example/missing").await;
+        let typed = &found(&missing)[0];
+        assert_eq!((typed.label.as_str(), typed.description.as_str()), ("example/missing", "Open this repository"));
+        let refused = profile_command(&app, Command::Invoke { name: "model".into(), arguments: typed.value.clone() }).await.unwrap_err();
         assert!(refused.to_string().contains("404"));
-        let result = profile_command(&app, search("example/empty")).await.unwrap();
-        assert!(matches!(result, CommandResult::Events(events)
-            if matches!(&events[..], [Event::Choices { title, choices, .. }]
-                if title.contains("No installable GGUF files") && choices.len() == 1 && choices[0].label == "Search again")));
+        let empty = search(&app, "model", "gguf - search", "example/empty").await;
+        let files = model(&app, &found(&empty)[0].value).await;
+        let (_, [back]) = offered(&files) else { panic!("Expected only the way back, not {files:?}") };
+        assert_eq!(back.label, "Back to search");
+        let CommandResult::Events(events) = model(&app, &back.value).await else { panic!("Expected a search") };
+        assert!(matches!(&events[..], [Event::Search { search, .. }] if search.query == "example/empty"));
         app.close().await.unwrap();
     }).await;
     server.abort();

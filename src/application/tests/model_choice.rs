@@ -47,6 +47,38 @@ fn opened(result: &CommandResult) -> std::collections::BTreeMap<String, String> 
         .collect()
 }
 
+/// The answer to `query` in the search that `action` of `command` opens.
+async fn search(app: &Application, command: &str, action: &str, query: &str) -> CommandResult {
+    let opened = invoke(app, command, action).await;
+    let CommandResult::Events(events) = &opened else {
+        panic!("Expected a search")
+    };
+    let [Event::Search { search, .. }] = &events[..] else {
+        panic!("Expected a search, not {events:?}")
+    };
+    profile_command(
+        app,
+        Command::Search {
+            name: search.command.clone(),
+            search: search.id.as_str().into(),
+            query: query.into(),
+        },
+    )
+    .await
+    .unwrap()
+}
+
+/// The results a search answered.
+fn found(result: &CommandResult) -> &[Choice] {
+    let CommandResult::Events(events) = result else {
+        panic!("Expected search results")
+    };
+    let [Event::SearchResults { choices, .. }] = &events[..] else {
+        panic!("Expected search results, not {events:?}")
+    };
+    choices
+}
+
 /// The choices of a command's answer, with the command they invoke.
 fn offered(result: &CommandResult) -> (&str, &[Choice]) {
     let CommandResult::Events(events) = result else {
