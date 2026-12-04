@@ -685,6 +685,8 @@ mode determine what it can do. Checkpoints marked **Text chat** can discuss code
 you paste into the conversation. Uzu accepts text input.
 
 Uzu is included in the standard terminal and desktop builds on Apple Silicon.
+The desktop starts a local inference process on the first request. Each room
+keeps its own transcript, and interrupting a generation leaves other rooms running.
 For a source build, install Xcode's Metal compiler with
 `xcodebuild -downloadComponent MetalToolchain`. From the checkout, start either interface.
 

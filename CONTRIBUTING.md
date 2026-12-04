@@ -95,6 +95,20 @@ message before returning the answer. The test also checks explicit placement, ki
 an unconstrained task, and verifies that the surviving worker only handles
 new work.
 
+## Local inference in the desktop
+
+On Apple Silicon, the desktop starts the same executable as a Uzu inference
+worker on the first generation. Agents with the same model and output budget
+share its loaded weights. The application owns rooms, tool execution, approvals
+and conversation history. It sends each generation over its own anonymous Unix
+socket using RoomKit’s request and stream event forms. Dropping the stream
+closes that socket and cancels only that generation. The worker exits when its
+last provider is released or its parent goes away.
+
+The terminal and headless entry points call the embedded provider directly.
+The worker transport tests exercise concurrent rooms and cancellation without
+downloading a model.
+
 ## Dependency access in CI
 
 Public dependencies need no GitHub token, including on fork pull requests.
