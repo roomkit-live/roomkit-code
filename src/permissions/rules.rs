@@ -1,55 +1,14 @@
-//! What the application lets each tool do, in one table: whether it runs
-//! without an approval in Ask and Yolo, whether Plan permits it, and how its
-//! approval card presents it. A tool missing from the table never runs.
+//! Approval rules for profile tools, engine tools and argument-specific requests.
 
 use roomkit::ToolCallEvent;
 
-/// One tool's treatment, before command hooks add their own decision.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Rule {
-    /// Ask and Yolo: runs without an approval, unless a hook asks for one.
-    pub direct: bool,
-    /// Plan: permitted, with the same approval as in Ask.
-    pub plan: bool,
-    /// The first line of its approval card.
-    pub label: &'static str,
-}
+use crate::tool_catalog::{READ, Rule, profile_rules};
 
-const CHANGE: &str = "Proposed workspace change · exact tool arguments";
-
-/// Reads of the workspace, the agent's processes and archives, the outcomes the
-/// engine stored, its skills, its tool catalogue and the guide, and the agent's
-/// own plans, which it also writes.
-const READ: Rule = Rule {
-    direct: true,
-    plan: true,
-    label: CHANGE,
-};
-/// Cleanup of the agent's own processes and archives: Plan permits neither.
-const CLEANUP: Rule = Rule {
-    direct: true,
-    plan: false,
-    label: CHANGE,
-};
-const MUTATION: Rule = Rule {
-    direct: false,
-    plan: false,
-    label: CHANGE,
-};
-const COMMAND: Rule = Rule {
-    direct: false,
-    plan: false,
-    label: "Command · runs with your user permissions (not sandboxed)",
-};
 /// The engine's delegation: handing a task to another agent, following and
 /// cancelling the conversation's tasks. The worker takes the conversation's
 /// mode (`Policy::adopt`) and asks the person for what needs an approval, so
 /// handing the task over asks none, in Plan too.
-const DELEGATION: Rule = Rule {
-    direct: true,
-    plan: true,
-    label: CHANGE,
-};
+const DELEGATION: Rule = READ;
 /// Every MCP tool, whatever its name says: servers are configured outside
 /// the application and their effects are unknown.
 const MCP: Rule = Rule {
@@ -58,9 +17,8 @@ const MCP: Rule = Rule {
     label: "MCP server tool · may access external resources or modify data; exact arguments",
 };
 
-/// Every tool an agent can select, MCP tools and patch previews aside (see
-/// `rule_for`).
-const RULES: &[(&str, Rule)] = &[
+/// Tools supplied by the engine or the application outside the profile editor.
+const RUNTIME_RULES: &[(&str, Rule)] = &[
     // Asking the person changes nothing: it needs no approval, in Plan too.
     (crate::names::ASK_USER, READ),
     ("activate_skill", READ),
@@ -68,26 +26,9 @@ const RULES: &[(&str, Rule)] = &[
     ("find_tools", READ),
     ("list_tools", READ),
     (crate::names::LIST_EXECUTORS, READ),
-    ("list", READ),
-    ("glob", READ),
-    ("grep", READ),
-    ("read", READ),
-    ("diff", READ),
-    ("code_outline", READ),
-    ("process_status", READ),
-    ("process_read", READ),
-    ("output_read", READ),
     // The engine's own, which every agent declares to page an outcome the
     // engine stored in its place (roomkit-rs RMK-1228).
     ("read_stored_result", READ),
-    ("plan_create", READ),
-    ("plan_read", READ),
-    ("plan_list", READ),
-    ("plan_update", READ),
-    ("plan_delete", READ),
-    ("docs_list", READ),
-    ("docs_search", READ),
-    ("docs_read", READ),
     (crate::names::ASK_PEER, DELEGATION),
     (crate::names::ANSWER_PEER, DELEGATION),
     (
@@ -102,24 +43,6 @@ const RULES: &[(&str, Rule)] = &[
     ("delegate_task", DELEGATION),
     ("task_status", DELEGATION),
     ("cancel_task", DELEGATION),
-    ("process_stop", CLEANUP),
-    ("output_forget", CLEANUP),
-    // Runs as a read while it only previews; see `rule_for`.
-    ("patch", MUTATION),
-    ("memory", MUTATION),
-    ("write", MUTATION),
-    ("edit", MUTATION),
-    ("shell", COMMAND),
-    (crate::names::CARGO_TEST, COMMAND),
-    ("process_start", COMMAND),
-    (
-        "process_write",
-        Rule {
-            direct: false,
-            plan: false,
-            label: "Process input · may trigger further actions in the running command",
-        },
-    ),
     (
         "plan_mode_enter",
         Rule {
@@ -137,24 +60,11 @@ const RULES: &[(&str, Rule)] = &[
             label: "Plan approval",
         },
     ),
-    // Network reads keep Ask's approval, even in Plan.
-    (
-        "web_fetch",
-        Rule {
-            direct: false,
-            plan: true,
-            label: "Web request · retrieves this public URL",
-        },
-    ),
-    (
-        "web_search",
-        Rule {
-            direct: false,
-            plan: true,
-            label: "Web search · sends this query to Exa's anonymous service",
-        },
-    ),
 ];
+
+fn rules() -> impl Iterator<Item = (&'static str, Rule)> {
+    profile_rules().chain(RUNTIME_RULES.iter().copied())
+}
 
 /// The rules as the system prompt states them, for the tools `has` names:
 /// the lists come from the table, so the prompt follows it, and name no tool
@@ -162,10 +72,9 @@ const RULES: &[(&str, Rule)] = &[
 /// `rule_for`.
 pub(crate) fn summary(has: impl Fn(&str) -> bool) -> String {
     let names = |keep: fn(&Rule) -> bool| {
-        let names: Vec<&str> = RULES
-            .iter()
+        let names: Vec<&str> = rules()
             .filter(|(name, rule)| keep(rule) && has(name))
-            .map(|(name, _)| *name)
+            .map(|(name, _)| name)
             .collect();
         match names.split_last() {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -206,6 +115,10 @@ pub(crate) fn rule(event: &ToolCallEvent) -> Option<Rule> {
 }
 
 fn rule_for(name: &str, arguments: &serde_json::Map<String, serde_json::Value>) -> Option<Rule> {
+    if name.starts_with("mcp__") {
+        return Some(MCP);
+    }
+    let (_, base) = rules().find(|(listed, _)| *listed == name)?;
     // Only this address form is guaranteed to resolve exclusively within the
     // caller's own delegated tasks. Bare addresses can fall back to a peer.
     if name == crate::names::SEND_MESSAGE
@@ -228,13 +141,7 @@ fn rule_for(name: &str, arguments: &serde_json::Map<String, serde_json::Value>) 
     {
         return Some(READ);
     }
-    if name.starts_with("mcp__") {
-        return Some(MCP);
-    }
-    RULES
-        .iter()
-        .find(|(listed, _)| *listed == name)
-        .map(|(_, rule)| *rule)
+    Some(base)
 }
 
 #[cfg(test)]
@@ -275,7 +182,14 @@ mod tests {
             "plan_mode_enter",
             "plan_mode_exit",
         ];
-        for name in crate::profiles::model::TOOLS.iter().chain(&others) {
+        let mut ids = std::collections::BTreeSet::new();
+        for (id, _) in rules() {
+            assert!(ids.insert(id), "duplicate tool rule for {id}");
+        }
+        for name in crate::tool_catalog::agent_profile_tools()
+            .map(|(_, id, _)| id)
+            .chain(others)
+        {
             assert!(rule_for(name, &Map::new()).is_some(), "{name} has no rule");
         }
     }
@@ -317,10 +231,9 @@ mod tests {
 
     #[test]
     fn plan_permits_reads_and_web_requests_but_no_effect() {
-        let plan: Vec<&str> = RULES
-            .iter()
+        let plan: Vec<&str> = rules()
             .filter(|(_, rule)| rule.plan)
-            .map(|(name, _)| *name)
+            .map(|(name, _)| name)
             .collect();
         for effect in ["write", "edit", "shell", "process_start", "process_write"] {
             assert!(!plan.contains(&effect), "{effect}");
@@ -329,9 +242,14 @@ mod tests {
             let rule = rule_for(cleanup, &Map::new()).unwrap();
             assert!(rule.direct && !rule.plan, "{cleanup}");
         }
-        for web in ["web_fetch", "web_search"] {
-            let rule = rule_for(web, &Map::new()).unwrap();
-            assert!(!rule.direct && rule.plan, "{web}");
+        for name in [
+            "web_fetch",
+            "web_search",
+            crate::names::COMPUTER_LIST_WINDOWS,
+            crate::names::COMPUTER_INSPECT_WINDOW,
+        ] {
+            let rule = rule_for(name, &Map::new()).unwrap();
+            assert!(!rule.direct && rule.plan, "{name}");
         }
     }
 }

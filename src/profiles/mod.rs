@@ -33,6 +33,7 @@ use roomkit_tui_engine::SessionConfig;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 
+use crate::tool_catalog::DEFAULT_TOOL_IDS;
 use crate::{
     agent::{CodeAgent, Inventory, PreparedAgent},
     config::Settings,
@@ -41,7 +42,7 @@ use crate::{
 #[cfg(test)]
 pub(crate) use discovery::FIXED_ENDPOINT_SERVER;
 pub(crate) use mcp::McpTools;
-use model::{Agent, Authentication, Provider, TOOLS};
+use model::{Agent, Authentication, Provider};
 use pending::PendingUi;
 #[cfg(test)]
 pub(crate) use provider::GEMINI_SERVER;
@@ -170,11 +171,8 @@ impl Profiles {
         let resources = match resources {
             Some(resources) => resources,
             None => crate::agent::Resources::new(
-                &settings.workspace,
+                settings,
                 storage.database.parent().ok_or("Missing state directory")?,
-                &settings.state_dir,
-                &settings.inherit_env,
-                settings.unattended,
             )
             .await
             .map_err(|_| "Could not initialize workspace tools")?,

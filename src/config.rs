@@ -18,6 +18,7 @@ use file::{FileConfig, Pricing, Provider, ShellOptions};
 pub(crate) struct Settings {
     pub gui: bool,
     pub memory: crate::project_memory::Config,
+    pub computer: roomkit_tools_computer_use::CuaDriver,
     pub local_only: bool,
     pub executor_url: Option<String>,
     pub serve_pool: Option<String>,
@@ -70,15 +71,9 @@ impl Settings {
     /// is the one used. Saved profiles remain authoritative thereafter.
     pub fn initial_authentication(&self) -> crate::profiles::model::Authentication {
         use crate::profiles::model::Authentication;
-        use crate::providers::ProviderKind;
-        let variables: &[&str] = match self.provider {
-            ProviderKind::LlamaCpp | ProviderKind::Uzu => return Authentication::None,
-            ProviderKind::OpenAi | ProviderKind::OpenAiApi => &["ROOMKIT_API_KEY"],
-            ProviderKind::Anthropic => &["ROOMKIT_API_KEY", "ANTHROPIC_API_KEY"],
-            ProviderKind::Gemini => &["ROOMKIT_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"],
-            ProviderKind::OpenRouter => &["ROOMKIT_API_KEY", "OPENROUTER_API_KEY"],
-        };
-        variables
+        self.provider
+            .info()
+            .key_env
             .iter()
             .copied()
             .find(|name| std::env::var(name).is_ok_and(|key| !key.is_empty()))
@@ -110,6 +105,7 @@ impl Settings {
             gui: cli.gui,
             auto_title: !cli.no_auto_title && cli.prompt.is_none(),
             memory: file.memory.checked()?,
+            computer: file.computer.driver()?,
             update_check: file.updates.check && !cli.no_update_check,
             compact_tools: cli.compact_tools,
             require_tool_intent: cli
@@ -207,12 +203,9 @@ impl FirstAgent {
             }
         }
         if base_url.is_empty() && !model.is_empty() {
-            base_url = provider.default_url().into();
+            base_url = provider.info().default_url.into();
         }
-        if matches!(
-            provider,
-            crate::providers::ProviderKind::LlamaCpp | crate::providers::ProviderKind::Uzu
-        ) {
+        if provider.is_local() {
             if !base_url.is_empty() {
                 return Err(match provider {
                     crate::providers::ProviderKind::Uzu => {

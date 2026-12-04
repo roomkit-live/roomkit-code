@@ -43,6 +43,21 @@ examples. Local `docs/`, agent configuration, `*.local.toml`, `.env*`, databases
 and build output are ignored. Cargo's package allowlist and `make package-check`
 also exclude local planning and credentials. Do not force-add ignored files.
 
+## Adding tools and providers
+
+For a selectable native tool, add its ID, label, group and approval rule to
+`STANDARD` or `OPTIONAL` in `src/tool_catalog.rs`, then bind its RoomKit
+adapter in `src/agent/tools.rs`. The terminal, desktop, new-profile defaults
+and permission checks read that catalog. Keep argument-dependent permissions
+in `src/permissions/rules.rs`. The adapter owns the model-facing schema.
+
+An OpenAI-compatible endpoint can use the existing connection type. For a
+new protocol, declare its `ProviderKind` and connection defaults in
+`src/providers/kind.rs` and construct the SDK client in
+`src/profiles/provider.rs`. The provider picker enumerates the CLI variants. Add its runtime variant to `native_call!`
+for standard SDK behavior. Keep stable IDs for saved connections and tools.
+Retiring an ID that users could save requires migrating those profiles.
+
 ## Routing messages between Code sessions
 
 Code owns terminal session names, the recipient picker and the lock identifying

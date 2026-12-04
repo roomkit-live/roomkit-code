@@ -52,7 +52,7 @@ async fn choose_and_run(kind: ProviderKind, url: &str, model: &str) {
         &app,
         &[
             ("id", "hosted"),
-            ("kind", kind.value()),
+            ("kind", kind.info().id),
             ("url", url),
             ("auth", "stored"),
             ("key", "fixture-key"),
@@ -91,7 +91,7 @@ async fn choose_and_run(kind: ProviderKind, url: &str, model: &str) {
     let session = turn(&app).await;
     assert_eq!(
         session.snapshot().unwrap().model.as_ref().unwrap().provider,
-        kind.name()
+        kind.info().engine_name
     );
     app.close().await.unwrap();
 }

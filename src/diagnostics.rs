@@ -205,7 +205,9 @@ impl Diagnostics {
                     // call IDs, arguments, results and error bodies are not logged.
                     // The outcome says how the call ended: a tool's error is
                     // not the engine's, so the engine classifier does not read it.
-                    let name = if crate::profiles::model::TOOLS.contains(&event.name.as_str()) {
+                    let name = if crate::tool_catalog::agent_profile_tools()
+                        .any(|(_, id, _)| id == event.name)
+                    {
                         event.name.as_str()
                     } else {
                         "unknown"

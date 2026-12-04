@@ -46,6 +46,18 @@ for line in sys.stdin:
         if mode == "crash":
             sys.exit(0)
         result = {"content": [{"type": "text", "text": "Fixture MCP result for " + name}]}
+        if mode == "desktop":
+            args = request["params"]["arguments"]
+            if name == "list_windows":
+                assert args == {"on_screen_only": True}
+                data = {"windows": [{"pid": 12, "window_id": 34, "title": "Notes", "app_name": "Editor"}]}
+                result = {"structuredContent": data, "content": []}
+            else:
+                assert name == "get_window_state"
+                assert args["pid"] == 12 and args["window_id"] == 34 and args["include_accessibility_tree"]
+                data = {"pid": 12, "window_id": 34, "tree_markdown": "selected: draft.txt"}
+                image = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+k6/8AAAAASUVORK5CYII="}
+                result = {"structuredContent": data, "content": [image] if args["include_screenshot"] else []}
         if mode == "memory":
             args = request["params"]["arguments"]
             assert set(args) == {"scope", "max_bytes", "input"} and args["max_bytes"] == 262144

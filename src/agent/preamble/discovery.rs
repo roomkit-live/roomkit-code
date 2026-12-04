@@ -90,6 +90,9 @@ fn usage(tool: &AiTool) -> &'static str {
         SEND_MESSAGE => "Reply to an incoming session message",
         ASK_PEER | ANSWER_PEER => "Consult a sibling task",
         CARGO_TEST => "Test the assigned Git revision",
+        crate::names::COMPUTER_LIST_WINDOWS | crate::names::COMPUTER_INSPECT_WINDOW => {
+            "Observe desktop windows"
+        }
         name if name.starts_with("plan_mode_") => "Request a change of conversation mode",
         name if name.starts_with("plan_") => "Manage this conversation's plans",
         name if name.starts_with("process_") => "Run and monitor background processes",

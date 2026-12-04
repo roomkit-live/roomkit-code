@@ -161,8 +161,8 @@ impl<P: AiProvider> TieredMemory<P> {
         (newest, forced): (u64, bool),
     ) -> Option<Compacted> {
         let local_capacity = (self.provider.name()
-            == crate::providers::ProviderKind::LlamaCpp.name())
-        .then_some(self.ceiling);
+            == crate::providers::ProviderKind::LlamaCpp.info().engine_name)
+            .then_some(self.ceiling);
         let oldest = compacted.map_or(0, |c| c.from);
         let rounds = self
             .compactions

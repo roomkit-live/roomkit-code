@@ -1301,7 +1301,7 @@ availability; it never invokes the tool or contacts the model. This catalogue
 and the tools the model is given are derived from the same selected toolsets. Resuming keeps conversation history, but older assistant claims about
 missing tools do not change the currently registered capabilities.
 
-New agents initially select all 27 native tools:
+New agents start with these workspace tools.
 
 | Purpose | Tools |
 | --- | --- |
@@ -1467,6 +1467,33 @@ loaded TOML file selects another. `--mode` on the command line also opens an
 existing conversation in that mode, which it then keeps. A launch without the
 terminal interface uses its own mode and leaves the conversation's as it was.
 Project files never implicitly select a mode.
+
+## Desktop observation with Cua Driver
+
+In **/agents → Edit agent → Tools**, select
+`computer_list_windows`, `computer_inspect_window`, or both. The first
+returns visible window titles, application names and window IDs. The second
+takes a window ID from the same desktop and returns its accessibility tree.
+With **Image input** enabled on a vision-capable model, the agent can also set
+`include_screenshot` to `true` to receive a PNG of that window. Ask and Plan
+request approval for each observation. Yolo runs selected tools directly.
+
+By default, each observation runs `cua-driver mcp` on the machine hosting
+Code. Install Cua Driver there and grant it access to the desktop you want to
+observe. To use a running Cua Space, point the launcher at the driver inside
+the Space. For example, for a Docker-hosted desktop whose user is `cua` and
+whose desktop environment wrapper and driver are installed as shown, put this
+in the TOML file passed to `--config` and substitute your container name.
+
+```toml
+[computer]
+command = "docker"
+args = ["exec", "-i", "-u", "cua", "my-space", "/opt/cua/desktop/desktop-env.sh", "cua-driver", "mcp", "--direct"]
+```
+
+Code passes the argument list directly to the launcher with the host process's
+environment. A text-only agent can ask “Which window is open, and which file is
+selected?” using the two tools together.
 
 ## Compact tool discovery (experimental)
 

@@ -15,6 +15,41 @@ pub(super) struct FileConfig {
     pub(super) integrations: Integrations,
     pub(super) updates: UpdateOptions,
     pub(super) shell: ShellOptions,
+    pub(super) computer: ComputerOptions,
+}
+
+/// The host chooses the driver command once for all agents in this launch.
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct ComputerOptions {
+    command: String,
+    args: Vec<String>,
+}
+
+impl Default for ComputerOptions {
+    fn default() -> Self {
+        Self {
+            command: "cua-driver".into(),
+            args: vec!["mcp".into()],
+        }
+    }
+}
+
+impl ComputerOptions {
+    pub(super) fn driver(self) -> Result<roomkit_tools_computer_use::CuaDriver> {
+        if self.command.trim().is_empty()
+            || self.command.contains('\0')
+            || self.args.iter().any(|arg| arg.contains('\0'))
+        {
+            return Err(
+                "Specify a nonempty [computer] command and arguments without NUL bytes".into(),
+            );
+        }
+        Ok(roomkit_tools_computer_use::CuaDriver::new(
+            self.command,
+            self.args,
+        ))
+    }
 }
 
 #[derive(Default, Deserialize)]

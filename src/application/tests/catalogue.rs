@@ -36,6 +36,138 @@ fn tool_result(session: &Session, name: &str) -> Value {
     tool.data.as_ref().unwrap()["data"].clone()
 }
 
+/// A selectable tool needs an adapter as well as a catalog entry.
+#[tokio::test]
+async fn selecting_the_native_catalog_serves_every_local_tool() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    let selected: Vec<_> = crate::agent_profile_tools()
+        .map(|(_, id, _)| id)
+        .filter(|id| *id != crate::names::CARGO_TEST)
+        .collect();
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[("tools", &selected.join(", "))],
+    )
+    .await;
+    let tools = app.profiles.tools("code").await;
+    let served: BTreeSet<_> = tools.iter().map(|tool| tool.name.as_str()).collect();
+    for id in selected {
+        assert!(served.contains(id), "{id} is selectable but has no adapter");
+    }
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision() {
+    use crate::names::{COMPUTER_INSPECT_WINDOW as INSPECT, COMPUTER_LIST_WINDOWS as LIST};
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![
+        (
+            INSPECT,
+            json!({"window_id":"12:34", "include_screenshot":true}),
+        ),
+        ("", json!({})),
+        (LIST, json!({})),
+        (INSPECT, json!({"window_id":"12:34"})),
+        (
+            INSPECT,
+            json!({"window_id":"12:34", "include_screenshot":true}),
+        ),
+    ])
+    .await;
+    let trace = state.path().join("desktop.trace");
+    let config = state.path().join("desktop.toml");
+    let args = json!([
+        "-c",
+        include_str!("mcp_server.py"),
+        "desktop",
+        state.path().join("driver.pid"),
+        trace
+    ]);
+    std::fs::write(
+        &config,
+        format!("[computer]\ncommand='python3'\nargs={args}\n"),
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from(["roomkit-code", "--config", config.to_str().unwrap()]).unwrap();
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.computer = Settings::load(&cli).unwrap().computer;
+    settings.mode = crate::permissions::Mode::Yolo;
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    assert!(
+        !app.profiles
+            .tools("code")
+            .await
+            .iter()
+            .any(|t| t.name == LIST || t.name == INSPECT)
+    );
+    edit_profile(&mut app, "agents", "edit:code", &[("tools", INSPECT)]).await;
+    let tools = app.profiles.tools("code").await;
+    assert!(!tools.iter().any(|t| t.name == LIST));
+    let inspect = tools.iter().find(|t| t.name == INSPECT).unwrap();
+    assert!(
+        inspect
+            .parameters
+            .pointer("/properties/include_screenshot")
+            .is_none()
+    );
+    turn_operation(&app, "text-only").await;
+    assert!(
+        !trace.exists(),
+        "A text-only profile must refuse capture before starting the driver"
+    );
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[
+            ("tools", &format!("{LIST},{INSPECT}")),
+            ("vision", "enabled"),
+        ],
+    )
+    .await;
+    assert!(!trace.exists());
+    let session = turn(&app).await;
+    assert_eq!(
+        tool_result(&session, LIST)["windows"][0]["window_id"],
+        "12:34"
+    );
+    assert_eq!(
+        tool_result(&session, INSPECT)["accessibility_tree"],
+        "selected: draft.txt"
+    );
+    assert!(tool_result(&session, INSPECT)["screenshot"].is_null());
+    assert_eq!(
+        std::fs::read_to_string(trace).unwrap(),
+        "list_windows\nget_window_state\nget_window_state\n"
+    );
+    {
+        let requests = mock.requests.lock().unwrap();
+        assert!(!request_has_window_png(&requests[4]));
+        assert!(request_has_window_png(&requests[5]));
+    }
+    app.close().await.unwrap();
+}
+
+fn request_has_window_png(request: &Value) -> bool {
+    request["messages"].as_array().unwrap().iter().any(|m| {
+        m["content"].as_array().is_some_and(|parts| {
+            parts.iter().any(|part| {
+                part["image_url"]["url"]
+                    .as_str()
+                    .is_some_and(|url| url.starts_with("data:image/png;base64,iVBOR"))
+            })
+        })
+    })
+}
+
 #[tokio::test]
 async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
     let root = tempfile::tempdir().unwrap();
@@ -48,6 +180,14 @@ async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
     drop(app);
     let mut document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     document["schema"] = json!(4);
+    // A saved schema-4 profile, independent of the defaults of the build reading it.
+    let saved_tools: Vec<_> = "code_outline list glob grep read diff write edit patch shell \
+        web_fetch web_search process_start process_status process_read process_write process_stop \
+        output_read output_forget plan_create plan_read plan_list plan_update plan_delete \
+        docs_list docs_search docs_read"
+        .split_ascii_whitespace()
+        .collect();
+    document["agents"]["code"]["tools"] = json!(saved_tools);
     let mut restricted = document["agents"]["code"].clone();
     restricted["id"] = json!("reader");
     restricted["tools"] = json!(["read"]);
@@ -58,7 +198,12 @@ async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
     assert_eq!(saved["schema"], crate::profiles::model::PROJECT_SCHEMA);
     let inventory = app.profiles.tools("code").await;
     let names: BTreeSet<_> = inventory.iter().map(|tool| tool.name.as_str()).collect();
-    assert_eq!(names, interactive_tools());
+    let expected: BTreeSet<_> = saved_tools
+        .into_iter()
+        .chain(["memory", "send_message"])
+        .chain(crate::permissions::MODE_TOOLS)
+        .collect();
+    assert_eq!(names, expected);
     assert_eq!(saved["agents"]["reader"]["tools"], json!(["read"]));
     app.close().await.unwrap();
     drop(app);
@@ -452,7 +597,7 @@ async fn an_unattended_launch_leaves_out_plans_and_the_guide() {
                 "{name}, unattended: {unattended}"
             );
         }
-        for name in crate::profiles::model::TOOLS.iter() {
+        for name in crate::tool_catalog::DEFAULT_TOOL_IDS.iter() {
             if !dropped.contains(name) {
                 assert!(tools.contains(name), "{name}, unattended: {unattended}");
             }
@@ -541,10 +686,9 @@ async fn web_uses_anonymous_exa_and_fetch_without_reusing_the_model_credential()
     .await;
     let mut settings = settings(root.path(), state.path(), &mock.base_url);
     settings.mode = crate::permissions::Mode::Yolo;
-    let mut resources =
-        crate::agent::Resources::new(root.path(), state.path(), state.path(), &[], false)
-            .await
-            .unwrap();
+    let mut resources = crate::agent::Resources::new(&settings, state.path())
+        .await
+        .unwrap();
     let config = SearchHttpConfig {
         endpoint: Some(format!("{origin}/search")),
         private_origins: vec![origin.clone()],
