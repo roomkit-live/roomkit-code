@@ -19,6 +19,10 @@ pub(crate) const REMOTE_AGENT: &str = "remote-linux";
 /// The tool an agent asks the person a question with.
 pub(crate) const ASK_USER: &str = "ask_user";
 
+/// Optional tools that observe the configured desktop.
+pub(crate) const COMPUTER_LIST_WINDOWS: &str = "computer_list_windows";
+pub(crate) const COMPUTER_INSPECT_WINDOW: &str = "computer_inspect_window";
+
 /// The tools of the correspondence between sessions.
 pub(crate) const SEND_MESSAGE: &str = "send_message";
 pub(crate) const LIST_SESSIONS: &str = "list_sessions";

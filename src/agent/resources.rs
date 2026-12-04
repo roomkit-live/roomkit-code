@@ -26,6 +26,7 @@ pub(crate) struct Resources {
     pub outputs: OutputStore,
     pub search: WebSearchTool,
     pub fetch: WebFetchTool,
+    pub(super) computer: Arc<dyn roomkit_tools_computer_use::ComputerBackend>,
     /// The agents a task can be handed to, which the profiles keep current.
     pub roster: Arc<crate::delegation::Roster>,
     /// What the status line says of each conversation's latest task.
@@ -36,14 +37,10 @@ pub(crate) struct Resources {
 }
 
 impl Resources {
-    pub async fn new(
-        root: &Path,
-        state: &Path,
-        global: &Path,
-        inherit_env: &[String],
-        unattended: bool,
-    ) -> Result<Self> {
-        let command_env = crate::command_env::command_env(inherit_env);
+    pub async fn new(settings: &crate::config::Settings, state: &Path) -> Result<Self> {
+        let root = &settings.workspace;
+        let global = &settings.state_dir;
+        let command_env = crate::command_env::command_env(&settings.inherit_env);
         let mutations = Workspace::new(root).await?;
         // Small immediate pages leave room for the JSON envelope in the bounded
         // terminal projection. Large captures remain in separately paged archives.
@@ -61,7 +58,7 @@ impl Resources {
         let shell = ShellTool::new(root)
             .await?
             .with_processes(processes.clone())
-            .with_limits(shell_limits(unattended))?
+            .with_limits(shell_limits(settings.unattended))?
             .with_env(command_env.clone())?
             .with_output_store(outputs.clone());
         let search_limits = SearchLimits {
@@ -95,6 +92,7 @@ impl Resources {
             outputs,
             search: WebSearchTool::new(Arc::new(ExaSearch::new(SearchHttpConfig::default())?))
                 .with_limits(search_limits)?,
+            computer: Arc::new(settings.computer.clone()),
             fetch: WebFetchTool::new().with_limits(fetch_limits)?,
             roster: Arc::default(),
             tasks: Arc::default(),

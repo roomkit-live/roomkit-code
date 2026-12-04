@@ -170,11 +170,8 @@ impl Profiles {
         let resources = match resources {
             Some(resources) => resources,
             None => crate::agent::Resources::new(
-                &settings.workspace,
+                settings,
                 storage.database.parent().ok_or("Missing state directory")?,
-                &settings.state_dir,
-                &settings.inherit_env,
-                settings.unattended,
             )
             .await
             .map_err(|_| "Could not initialize workspace tools")?,

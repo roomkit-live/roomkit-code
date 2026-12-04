@@ -137,6 +137,22 @@ const RULES: &[(&str, Rule)] = &[
             label: "Plan approval",
         },
     ),
+    (
+        crate::names::COMPUTER_LIST_WINDOWS,
+        Rule {
+            direct: false,
+            plan: true,
+            label: "Desktop observation · shares visible window titles and applications with the model",
+        },
+    ),
+    (
+        crate::names::COMPUTER_INSPECT_WINDOW,
+        Rule {
+            direct: false,
+            plan: true,
+            label: "Window inspection · shares accessible text and any requested screenshot with the model",
+        },
+    ),
     // Network reads keep Ask's approval, even in Plan.
     (
         "web_fetch",
@@ -329,9 +345,14 @@ mod tests {
             let rule = rule_for(cleanup, &Map::new()).unwrap();
             assert!(rule.direct && !rule.plan, "{cleanup}");
         }
-        for web in ["web_fetch", "web_search"] {
-            let rule = rule_for(web, &Map::new()).unwrap();
-            assert!(!rule.direct && rule.plan, "{web}");
+        for name in [
+            "web_fetch",
+            "web_search",
+            crate::names::COMPUTER_LIST_WINDOWS,
+            crate::names::COMPUTER_INSPECT_WINDOW,
+        ] {
+            let rule = rule_for(name, &Map::new()).unwrap();
+            assert!(!rule.direct && rule.plan, "{name}");
         }
     }
 }

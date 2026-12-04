@@ -56,6 +56,8 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
             };
             Some(format!("{mode} {changes} file{plural}"))
         }
+        crate::names::COMPUTER_LIST_WINDOWS => Some("List desktop windows".to_owned()),
+        crate::names::COMPUTER_INSPECT_WINDOW => on("Inspect window", "window_id"),
         "web_fetch" => on("Fetch", "url"),
         "web_search" => on("Search the web for", "query"),
         "process_status" => Some(text("process_id").map_or_else(

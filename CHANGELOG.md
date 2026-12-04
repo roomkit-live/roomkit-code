@@ -6,6 +6,8 @@
 
 - The desktop **Agents** page now has a full-width profile editor with General, Model and Tools tabs. Search for tools by name or ID and toggle them individually.
 
+- Agents can list desktop windows and read a window's accessibility tree with Cua Driver. Agents with image input enabled can also request a screenshot. Select either tool in **/agents**.
+
 - Gemini Live joins GPT-Live in terminal and desktop voice conversations. Select a Google Gemini API connection, model and speaking voice in **/voice settings**. Both can delegate project requests to the current room’s coding agent.
 
 - **/models** opens the local model library in the terminal and desktop. Browse Hugging Face GGUFs or Mirai checkpoints, download in the background, and manage installed models independently of the active agent.

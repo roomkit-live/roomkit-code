@@ -37,6 +37,111 @@ fn tool_result(session: &Session, name: &str) -> Value {
 }
 
 #[tokio::test]
+async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision() {
+    use crate::names::{COMPUTER_INSPECT_WINDOW as INSPECT, COMPUTER_LIST_WINDOWS as LIST};
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![
+        (
+            INSPECT,
+            json!({"window_id":"12:34", "include_screenshot":true}),
+        ),
+        ("", json!({})),
+        (LIST, json!({})),
+        (INSPECT, json!({"window_id":"12:34"})),
+        (
+            INSPECT,
+            json!({"window_id":"12:34", "include_screenshot":true}),
+        ),
+    ])
+    .await;
+    let trace = state.path().join("desktop.trace");
+    let config = state.path().join("desktop.toml");
+    let args = json!([
+        "-c",
+        include_str!("mcp_server.py"),
+        "desktop",
+        state.path().join("driver.pid"),
+        trace
+    ]);
+    std::fs::write(
+        &config,
+        format!("[computer]\ncommand='python3'\nargs={args}\n"),
+    )
+    .unwrap();
+    let cli = Cli::try_parse_from(["roomkit-code", "--config", config.to_str().unwrap()]).unwrap();
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.computer = Settings::load(&cli).unwrap().computer;
+    settings.mode = crate::permissions::Mode::Yolo;
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    assert!(
+        !app.profiles
+            .tools("code")
+            .await
+            .iter()
+            .any(|t| t.name == LIST || t.name == INSPECT)
+    );
+    edit_profile(&mut app, "agents", "edit:code", &[("tools", INSPECT)]).await;
+    let tools = app.profiles.tools("code").await;
+    assert!(!tools.iter().any(|t| t.name == LIST));
+    let inspect = tools.iter().find(|t| t.name == INSPECT).unwrap();
+    assert!(
+        inspect
+            .parameters
+            .pointer("/properties/include_screenshot")
+            .is_none()
+    );
+    turn_operation(&app, "text-only").await;
+    assert!(
+        !trace.exists(),
+        "A text-only profile must refuse capture before starting the driver"
+    );
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[
+            ("tools", &format!("{LIST},{INSPECT}")),
+            ("vision", "enabled"),
+        ],
+    )
+    .await;
+    assert!(!trace.exists());
+    let session = turn(&app).await;
+    assert_eq!(
+        tool_result(&session, LIST)["windows"][0]["window_id"],
+        "12:34"
+    );
+    assert_eq!(
+        tool_result(&session, INSPECT)["accessibility_tree"],
+        "selected: draft.txt"
+    );
+    assert!(tool_result(&session, INSPECT)["screenshot"].is_null());
+    assert_eq!(
+        std::fs::read_to_string(trace).unwrap(),
+        "list_windows\nget_window_state\nget_window_state\n"
+    );
+    {
+        let requests = mock.requests.lock().unwrap();
+        assert!(!request_has_window_png(&requests[4]));
+        assert!(request_has_window_png(&requests[5]));
+    }
+    app.close().await.unwrap();
+}
+
+fn request_has_window_png(request: &Value) -> bool {
+    request["messages"].as_array().unwrap().iter().any(|m| {
+        m["content"].as_array().is_some_and(|parts| {
+            parts.iter().any(|part| {
+                part["image_url"]["url"]
+                    .as_str()
+                    .is_some_and(|url| url.starts_with("data:image/png;base64,iVBOR"))
+            })
+        })
+    })
+}
+
+#[tokio::test]
 async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
@@ -541,10 +646,9 @@ async fn web_uses_anonymous_exa_and_fetch_without_reusing_the_model_credential()
     .await;
     let mut settings = settings(root.path(), state.path(), &mock.base_url);
     settings.mode = crate::permissions::Mode::Yolo;
-    let mut resources =
-        crate::agent::Resources::new(root.path(), state.path(), state.path(), &[], false)
-            .await
-            .unwrap();
+    let mut resources = crate::agent::Resources::new(&settings, state.path())
+        .await
+        .unwrap();
     let config = SearchHttpConfig {
         endpoint: Some(format!("{origin}/search")),
         private_origins: vec![origin.clone()],

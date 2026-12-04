@@ -4,7 +4,7 @@
 use crate::providers::CodeProvider;
 use roomkit::model::{ChannelId, RetryPolicy};
 use roomkit_ai::{
-    AiChannel, AiChannelOptions, AiTool, ImageResolver, SkillRegistry, Tool, ToolEntry,
+    AiChannel, AiChannelOptions, AiProvider, AiTool, ImageResolver, SkillRegistry, Tool, ToolEntry,
     ToolHandler, compose_tool_handlers,
 };
 use roomkit_tools_code::CodeOutlineTool;
@@ -31,6 +31,7 @@ use std::{path::Path, sync::Arc};
 
 use crate::{Result, profiles::model::Agent};
 
+mod computer;
 mod preamble;
 mod resources;
 mod tools;
@@ -145,7 +146,8 @@ pub(crate) async fn create(
     // An unattended launch's agent is told nothing of its jobs' end.
     let shell = shell_facts(unattended);
     let policy = extensions.policy.clone();
-    let mut tools = native_tools(root, resources, policy).await?;
+    let vision = profile.vision && provider.supports_vision();
+    let mut tools = native_tools(root, resources, policy, vision).await?;
     let recall = tools::add_memory(&mut tools, profile, &extensions);
     let mut tools = selected(profile, tools, (unattended, extensions.planning));
     if !unattended && channel != crate::names::REMOTE_AGENT {

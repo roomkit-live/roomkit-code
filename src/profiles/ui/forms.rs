@@ -449,8 +449,11 @@ fn agent_settings_fields(a: &Agent, scope: Scope) -> [FormField; 4] {
             "Tools",
             a.tools.join(", "),
             &format!(
-                "Comma-separated: {}. Pool workers can also use cargo_test. Empty = no tools",
-                TOOLS.join(", ")
+                "Comma-separated tool IDs: {}. Pool workers can use cargo_test. Empty = no tools",
+                crate::profiles::model::agent_profile_tools()
+                    .map(|(_, id, _)| id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             false,
             FieldKind::Text,

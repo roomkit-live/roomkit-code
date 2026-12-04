@@ -17,6 +17,7 @@ use file::{FileConfig, Pricing, Provider, ShellOptions};
 
 pub(crate) struct Settings {
     pub memory: crate::project_memory::Config,
+    pub computer: roomkit_tools_computer_use::CuaDriver,
     pub local_only: bool,
     pub executor_url: Option<String>,
     pub serve_pool: Option<String>,
@@ -108,6 +109,7 @@ impl Settings {
         Ok(Self {
             auto_title: !cli.no_auto_title && cli.prompt.is_none(),
             memory: file.memory.checked()?,
+            computer: file.computer.driver()?,
             update_check: file.updates.check && !cli.no_update_check,
             compact_tools: cli.compact_tools,
             require_tool_intent: cli

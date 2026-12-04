@@ -79,7 +79,19 @@ pub fn agent_profile_tools() -> impl Iterator<Item = (&'static str, &'static str
     TOOL_GROUPS
         .iter()
         .flat_map(|&(section, tools)| tools.iter().map(move |&(id, label)| (section, id, label)))
-        .chain([("Pool workers", crate::names::CARGO_TEST, "Run Cargo tests")])
+        .chain([
+            (
+                "Desktop observation",
+                crate::names::COMPUTER_LIST_WINDOWS,
+                "List desktop windows",
+            ),
+            (
+                "Desktop observation",
+                crate::names::COMPUTER_INSPECT_WINDOW,
+                "Inspect a window",
+            ),
+            ("Pool workers", crate::names::CARGO_TEST, "Run Cargo tests"),
+        ])
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -525,7 +537,7 @@ impl Agent {
             || self
                 .tools
                 .iter()
-                .any(|tool| !TOOLS.contains(&tool.as_str()) && tool != crate::names::CARGO_TEST)
+                .any(|tool| !agent_profile_tools().any(|(_, id, _)| id == tool))
         {
             return Err("Choose distinct tool names from the available inventory".into());
         }
