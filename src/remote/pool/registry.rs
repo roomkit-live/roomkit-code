@@ -127,7 +127,15 @@ impl Worker {
         let profile = self.profile(requested);
         let mut text = self.name.clone();
         if let Some(p) = profile {
-            text.push_str(&format!(" · profile {} · model {}", p.id, p.model));
+            let name = if uuid::Uuid::parse_str(&p.id).is_ok() {
+                p.label.trim()
+            } else {
+                &p.id
+            };
+            if !name.is_empty() {
+                text.push_str(&format!(" · profile {name}"));
+            }
+            text.push_str(&format!(" · model {}", p.model));
         } else if let Some(model) = &self.model {
             text.push_str(&format!(" · model {model}"));
         }
@@ -355,6 +363,25 @@ mod tests {
             "os": "macos", "host_os": null, "arch": "aarch64", "labels": {}, "slots": 2,
             "metrics": Metrics::default(),
         })
+    }
+
+    #[test]
+    fn placement_names_a_generated_profile_without_showing_its_id() -> crate::Result<()> {
+        let mut w: Worker = serde_json::from_value(record())?;
+        let id = uuid::Uuid::new_v4().to_string();
+        w.profiles.push(WorkerProfile {
+            id: id.clone(),
+            label: "Review assistant".into(),
+            model: "review-model".into(),
+            tools: Vec::new(),
+        });
+        assert_eq!(
+            w.placement(Some(&id)),
+            "mini · profile Review assistant · model review-model"
+        );
+        w.profiles[0].label.clear();
+        assert_eq!(w.placement(Some(&id)), "mini · model review-model");
+        Ok(())
     }
 
     /// One record that did not read failed the whole listing: the pool
