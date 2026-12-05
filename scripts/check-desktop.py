@@ -175,6 +175,10 @@ def verify_deletion(find, process, project):
 
 
 def verify_history(find, process, model):
+    def wait_for_sent_text(text):
+        wait_for(lambda: any(node.get_role() == Atspi.Role.LABEL and node.get_name() == text
+                             for node in descendants(Atspi.get_desktop(0))), text, process)
+
     button = Atspi.Role.PUSH_BUTTON
     editor = find("Message", Atspi.Role.ENTRY)
     click(editor)
@@ -191,12 +195,12 @@ def verify_history(find, process, model):
     model.replies.extend(["The sidebar draft is separate.", "The original draft is restored."])
     click(find("Send", button))
     find("The sidebar draft is separate.", Atspi.Role.LABEL)
-    assert find("Draft for design notes", Atspi.Role.LABEL).get_name() == "Draft for design notes"
+    wait_for_sent_text("Draft for design notes")
     click(filtered_history_button(find, process, "write the NOTE", "Write the note."))
     find("Desktop fixture finished.", Atspi.Role.LABEL)
     click(find("Send", button))
     find("The original draft is restored.", Atspi.Role.LABEL)
-    assert find("Keep this draft", Atspi.Role.LABEL).get_name() == "Keep this draft"
+    wait_for_sent_text("Keep this draft")
 
 
 def check_history_positions(find):

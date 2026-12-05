@@ -274,15 +274,14 @@ def exit_during_a_command():
     global script
     script = Script([("Done.", None, 1000)])
     with Run() as run:
-        app = run.open()
+        app = run.open(columns=160)
         script.gates[0].set()
         offset = app.send("First\r")
         app.wait("Done.", offset)
         app.wait("[Yolo]", offset)
         app.settle()
         offset = app.send("!sleep 300\r")
-        app.wait("sleep 300", offset)
-        app.settle()
+        app.wait("Processes: 1 running", offset)
         offset = app.send("\x04")
         app.wait("Press Ctrl+D again", offset)
         total = next(line for line in app.quit() if line.startswith("Token usage:"))

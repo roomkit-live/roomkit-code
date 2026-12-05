@@ -36,8 +36,7 @@ def verify_recipients(binary, args, env, model, find, process):
         wait_for(lambda: recipient() is None, "dismissed recipients", process)
         assert Atspi.Text.get_text(editor, 0, -1) == "@desktop-rec"
         xdo("type", "i")
-        wait_for(recipient, "recipient after editing again", process)
-        xdo("key", "Tab")
+        click(wait_for(recipient, "recipient after editing again", process))
         find("Message to desktop-recipient", Atspi.Role.LABEL)
         find("Send", Atspi.Role.PUSH_BUTTON)
         xdo("type", "Check the note from the desktop.")
@@ -49,6 +48,9 @@ def verify_recipients(binary, args, env, model, find, process):
         editor = find("Message", Atspi.Role.ENTRY)
         click(editor)
         xdo("type", "@desktop-rec")
-        click(wait_for(recipient, "recipient in an active conversation", process))
+        # The active transcript can move the suggestion while its X11
+        # accessibility bounds still describe the previous frame.
+        wait_for(recipient, "recipient in an active conversation", process)
+        xdo("key", "Tab")
         find("Message to desktop-recipient", Atspi.Role.LABEL)
         click(find("Close", Atspi.Role.PUSH_BUTTON))
