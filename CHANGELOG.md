@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The conversation status explains when a response reaches its token limit, exhausts its tool rounds, or ends after tool use without an answer. The macOS Dock icon now has an opaque background and standard padding.
+
 - The terminal and desktop embed Uzu 0.7.9 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. Its agent form shows the default output budget when the field is empty. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
 
 - The terminal groups consecutive voice fragments from the same speaker and italicizes cues such as *[chuckle]*. A stray single character or a nonverbal cue alone no longer cuts off GPT-Live playback.

@@ -5235,7 +5235,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=3180c730ec39c3210df65e270c6cb0f5b091fb07#3180c730ec39c3210df65e270c6cb0f5b091fb07"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=96a91016e3f95d748bffb69531fc90ec7b92e09d#96a91016e3f95d748bffb69531fc90ec7b92e09d"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5255,7 +5255,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-engine"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=3180c730ec39c3210df65e270c6cb0f5b091fb07#3180c730ec39c3210df65e270c6cb0f5b091fb07"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=96a91016e3f95d748bffb69531fc90ec7b92e09d#96a91016e3f95d748bffb69531fc90ec7b92e09d"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -5270,7 +5270,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=3180c730ec39c3210df65e270c6cb0f5b091fb07#3180c730ec39c3210df65e270c6cb0f5b091fb07"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=96a91016e3f95d748bffb69531fc90ec7b92e09d#96a91016e3f95d748bffb69531fc90ec7b92e09d"
 dependencies = [
  "serde",
  "serde_json",
@@ -5279,7 +5279,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=3180c730ec39c3210df65e270c6cb0f5b091fb07#3180c730ec39c3210df65e270c6cb0f5b091fb07"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=96a91016e3f95d748bffb69531fc90ec7b92e09d#96a91016e3f95d748bffb69531fc90ec7b92e09d"
 dependencies = [
  "roomkit-tui-protocol",
 ]
