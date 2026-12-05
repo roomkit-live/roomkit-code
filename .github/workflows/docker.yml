@@ -1,7 +1,7 @@
 name: Docker executor
 
 # The images carry a published release, so the example is checked when its
-# own files change and once each release completes.
+# own files change and when a release is published (Release only drafts it).
 on:
   push:
     branches: ['**']
@@ -26,9 +26,8 @@ on:
       - scripts/fixture_http.py
       - scripts/pty_checks.py
       - .github/workflows/docker.yml
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -36,15 +35,36 @@ permissions:
 
 jobs:
   docker:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-24.04
+    name: Docker executor (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          # After a release, the released commit's example.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-      - name: Install the ALSA runtime for the coordinator on the host
-        run: sudo apt-get update && sudo apt-get install -y libasound2t64
+      - name: Install the libraries the coordinator links on the host
+        run: sudo apt-get update && sudo apt-get install -y libasound2t64 libxkbcommon0
+      # Between a version bump and its publication, check the example with
+      # the latest published release instead.
+      - name: Choose the published release the images carry
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          base=https://github.com/roomkit-live/roomkit-code/releases
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          asset="roomkit-code-v$version-$ARCH-unknown-linux-gnu.sha256"
+          if ! curl --proto '=https' -fsIL -o /dev/null "$base/download/v$version/$asset"; then
+            latest=$(curl --proto '=https' -fsS -o /dev/null -w '%{redirect_url}' "$base/latest")
+            latest=${latest##*/v}
+            echo "::notice::v$version is not published yet; checking the example with v$latest"
+            echo "ROOMKIT_CODE_VERSION=$latest" >> "$GITHUB_ENV"
+          fi
       - run: make docker-check

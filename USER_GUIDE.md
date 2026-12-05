@@ -1256,8 +1256,8 @@ Use `docker compose logs worker` to inspect startup and `docker compose down`
 to stop the stack. The named volumes retain the checkout and worker settings;
 `docker compose down --volumes` removes them. Set `REDIS_PORT` to use a
 different host port, `WORKER_GROUP` to change the pool name on both ends, and
-`WORKER_NAME` or `WORKER_LABEL` to describe the worker. `make docker-check`
-runs both setups end to end with scripted models.
+`WORKER_NAME` or `WORKER_LABEL` to describe the worker. On a Linux host,
+`make docker-check` runs both setups end to end with scripted models.
 
 ## Developing across executor workspaces
 

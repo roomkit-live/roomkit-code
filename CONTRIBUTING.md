@@ -4,8 +4,8 @@ Use the toolchain pinned in `rust-toolchain.toml`. The terminal requires Rust 1.
 Apple Silicon builds use Xcode’s Metal compiler. Install it with `xcodebuild -downloadComponent MetalToolchain`. Run `make check`, `make msrv` and `make audit` before delivery,
 and on Linux with Docker `make redis-check`: the executor pool and session group
 scenarios, which CI runs on Linux after `make check`. After changing the Docker
-executor example, run `make docker-check`; CI runs it on such changes and after
-each release.
+executor example, run `make docker-check` on Linux; CI runs it on x86-64 and
+ARM64 for such changes and when a release is published.
 Install cargo-deny with `cargo install cargo-deny --locked` for the audit gate.
 CI runs on Linux and macOS; tests must not require a real model or credentials.
 For native image paste on Linux, `make clipboard-check` additionally uses Xvfb

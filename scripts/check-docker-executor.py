@@ -30,9 +30,13 @@ REPO = Path(__file__).resolve().parent.parent
 HELPER = REPO / "scripts" / "start-docker-executor.sh"
 # The terminal arms a newly drawn permission card after 500 ms.
 APPROVAL_ARMING = .65
-SAMPLE = {"sample/Cargo.toml": '[package]\nname = "sample"\nversion = "0.1.0"\nedition = "2021"\n',
-          "sample/src/lib.rs": "pub fn answer() -> u8 { 42 }\n"
-                               "#[test]\nfn expected_answer() { assert_eq!(answer(), 42); }\n"}
+SAMPLE_MANIFEST = '[package]\nname = "sample"\nversion = "0.1.0"\nedition = "2021"\n'
+
+
+def sample_library(answer):
+    """A crate whose test passes only when answer is 42."""
+    return (f"pub fn answer() -> u8 {{ {answer} }}\n"
+            "#[test]\nfn expected_answer() { assert_eq!(answer(), 42); }\n")
 
 
 class Model(StreamingModel):
@@ -218,7 +222,10 @@ def sandbox():
         assert "no-new-privileges:true" in host["SecurityOpt"] and host["Memory"] > 0, host
         shell = subprocess.run(["docker", "exec", run.worker(), "/bin/sh", "-c", "true"],
                                capture_output=True, text=True)
-        assert shell.returncode != 0, "The distroless worker has a shell"
+        # Docker reports the runtime's exec error on stdout or stderr by version.
+        reason = shell.stdout + shell.stderr
+        assert shell.returncode != 0 and "/bin/sh: no such file or directory" in reason, \
+            f"The distroless worker has a shell, or stopped: {reason}"
         print("PASS  The distroless worker runs as 65532, read-only, without capabilities or shell.",
               flush=True)
 
@@ -275,15 +282,25 @@ def enable_cargo_test(run):
 
 
 def tools():
-    with Run("tools", "docker-compose.yml:docker-compose.tools.yml", SAMPLE) as run:
-        run.server.commit = git(run.repository, "rev-parse", "HEAD")
-        # Uncommitted on the host, this change would fail the test: the
-        # worker tests the pinned commit from its private checkout.
-        (run.repository / "sample/src/lib.rs").write_text("pub fn answer() -> u8 { 41 }\n")
+    files = {"sample/Cargo.toml": SAMPLE_MANIFEST, "sample/src/lib.rs": sample_library(41)}
+    with Run("tools", "docker-compose.yml:docker-compose.tools.yml", files) as run:
+        failing = git(run.repository, "rev-parse", "HEAD")
         run.start()
         wait_for_redis(run.redis_port)
         run.wait_ready()
         enable_cargo_test(run)
+
+        # The fix reaches the worker by a later import: its checkout stays on
+        # the failing commit, the fixed one is only in refs/roomkit/incoming.
+        library = run.repository / "sample/src/lib.rs"
+        library.write_text(sample_library(42))
+        git(run.repository, "commit", "-q", "-am", "fix")
+        run.server.commit = git(run.repository, "rev-parse", "HEAD")
+        output = run.start()
+        assert f"Worker checkout: {failing}" in output, output
+        assert f"Commit available for pinned tests: {run.server.commit}" in output, output
+        # Uncommitted on the host, this change would fail the test too.
+        library.write_text(sample_library(40))
 
         term = run.coordinator("roomkit-code-executor-tools:local")
         offset = term.send("Check the workspace", "Allow cargo_test?")
@@ -293,11 +310,14 @@ def tools():
         report = run.server.report or ""
         assert f"commit={run.server.commit}" in report.splitlines(), report
         assert "exit_code=0" in report.splitlines(), report
-        print("PASS  cargo_test runs in the tools worker at the pinned commit.", flush=True)
+        print("PASS  cargo_test runs at a commit only a later import brought to the worker.",
+              flush=True)
         term.close()
 
 
 def main():
+    if sys.platform != "linux":
+        sys.exit("make docker-check runs on Linux: the coordinator is the image's Linux binary")
     if subprocess.run(["docker", "compose", "version"], capture_output=True).returncode:
         sys.exit("Docker with the Compose plugin is required")
     sandbox()

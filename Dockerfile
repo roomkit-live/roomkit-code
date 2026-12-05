@@ -19,8 +19,10 @@
 # Every target runs as the non-root user 65532. docker-compose.yml runs them.
 
 FROM debian:trixie-slim AS release
+# Beyond glibc, a release binary links ALSA (voice) and, on aarch64, xkbcommon.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl libasound2t64 minisign \
+    && apt-get install -y --no-install-recommends ca-certificates curl minisign \
+        libasound2t64 libxkbcommon0 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /release
 # The updater's public key verifies every release.
@@ -30,6 +32,7 @@ ARG TARGETARCH
 RUN <<'EOF'
 set -eu
 version=${ROOMKIT_CODE_VERSION:-$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)}
+version=${version#v}
 case "$TARGETARCH" in
     amd64) arch=x86_64 ;;
     arm64) arch=aarch64 ;;
@@ -39,7 +42,7 @@ asset="roomkit-code-v$version-$arch-unknown-linux-gnu"
 for name in "$asset" "$asset.sha256" "$asset.sha256.minisig"; do
     curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$name" \
         "https://github.com/roomkit-live/roomkit-code/releases/download/v$version/$name" || {
-        echo "RoomKit Code v$version has no published $name; pass --build-arg ROOMKIT_CODE_VERSION=<published version>" >&2
+        echo "Could not download $name: is RoomKit Code v$version published? Pass --build-arg ROOMKIT_CODE_VERSION=<published version>" >&2
         exit 1
     }
 done
