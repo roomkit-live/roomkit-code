@@ -3,7 +3,7 @@ version = 2
 # A yanked version was withdrawn by its authors: it fails the audit.
 yanked = "deny"
 ignore = [
-    { id = "RUSTSEC-2024-0436", reason = "Uzu 0.7.7 uses the unmaintained paste macro through tokenizers and rav1e at build time" },
+    { id = "RUSTSEC-2024-0436", reason = "Uzu uses the unmaintained paste macro through tokenizers and rav1e at build time" },
     # Inherited from the TUI: Syntect loads only its embedded syntax grammars.
     # Revisit when the upstream highlighter replaces bincode 1.3.3.
     { id = "RUSTSEC-2025-0141", reason = "Syntect only loads trusted bundled grammars; no external bincode input" },

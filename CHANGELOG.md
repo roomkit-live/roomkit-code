@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The terminal and desktop embed Uzu 0.7.8 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
+
 - The terminal groups consecutive voice fragments from the same speaker and italicizes cues such as *[chuckle]*. A stray single character or a nonverbal cue alone no longer cuts off GPT-Live playback.
 - The exit report shows voice usage separately from coding costs, including call duration and an estimated charge for supported OpenAI calls. Older sessions show their recorded fragment counts.
 - `make docker-executor` runs the worker from the signed release binary in a distroless sandbox: non-root, read-only, without capabilities or a shell, on a private checkout of your committed history. Add `docker-compose.tools.yml` for Git and Rust to run `cargo_test`. [Docker sandbox](USER_GUIDE.md#docker-sandbox-for-an-executor)
