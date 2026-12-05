@@ -44,6 +44,7 @@ fn a_resumable_session_reports_its_command_usage_and_stopped_processes() {
         spenders: Vec::new(),
         tasks_uncounted: 0,
         turn_left_running: false,
+        voice: Vec::new(),
         running: vec![process("proc-1", "npm run\tdev\n", 252)],
     };
     assert_eq!(
@@ -69,6 +70,7 @@ fn partial_usage_is_marked_and_unconfirmed_cleanup_is_not_reported_as_stopped() 
         spenders: Vec::new(),
         tasks_uncounted: 0,
         turn_left_running: false,
+        voice: Vec::new(),
         running: (0..10)
             .map(|i| process(&format!("p{i}"), "sleep 9", 3700))
             .collect(),
@@ -265,6 +267,7 @@ fn an_unattended_launch_reports_the_processes_it_left_running() {
         spenders: Vec::new(),
         tasks_uncounted: 0,
         turn_left_running: false,
+        voice: Vec::new(),
         running: vec![process("p2", "python3 server.py", 61)],
     };
     assert_eq!(

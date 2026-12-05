@@ -33,6 +33,7 @@ pub(super) type Recorded = watch::Sender<Option<std::result::Result<u64, String>
 
 pub(super) enum Heard {
     Listening,
+    Usage,
     Warning(String),
     User { text: String, recorded: Recorded },
     Delegate(Answer),
@@ -113,6 +114,21 @@ impl Dialogue {
         }
     }
 
+    fn channel_options(
+        self: Arc<Self>,
+        adapter: provider::Adapter,
+        provider: &dyn RealtimeVoiceProvider,
+    ) -> RealtimeVoiceChannelOptions {
+        match adapter {
+            provider::Adapter::GptLive => RealtimeVoiceChannelOptions {
+                reasoning_backend: Some(self),
+                reasoning_timeout_s: WORK_TIMEOUT,
+                ..Default::default()
+            },
+            provider::Adapter::GeminiLive => self.gemini_tools(provider),
+        }
+    }
+
     fn gemini_tools(
         self: &Arc<Self>,
         provider: &dyn RealtimeVoiceProvider,
@@ -168,13 +184,11 @@ impl Dialogue {
     fn speech(
         self: &Arc<Self>,
         provider: &dyn RealtimeVoiceProvider,
-        transport: Arc<dyn VoiceBackend>,
         talking: watch::Sender<bool>,
-        output: Arc<Output>,
     ) {
         let dialogue = self.clone();
         let started = talking.clone();
-        provider.on_speech_start(Arc::new(move |session| {
+        provider.on_speech_start(Arc::new(move |_| {
             {
                 let mut user = crate::sync::lock(&dialogue.user);
                 if *user.job.finalized.borrow() {
@@ -182,19 +196,7 @@ impl Dialogue {
                 }
             }
             started.send_replace(true);
-            let cut = output.interrupt(transport.is_playing(&session));
-            if cut.is_some() {
-                transport.interrupt(&session);
-            }
-            let events = dialogue.events.clone();
-            Box::pin(async move {
-                if let Some(response) = cut {
-                    let _ = events
-                        .send(Heard::Caption(Caption::Interrupted(response)))
-                        .await;
-                }
-                Ok(())
-            })
+            Box::pin(async { Ok(()) })
         }));
         let dialogue = self.clone();
         provider.on_speech_end(Arc::new(move |_| {
@@ -301,6 +303,8 @@ impl ReasoningBackend for Dialogue {
 }
 
 pub(crate) struct Call {
+    pub(super) id: uuid::Uuid,
+    pub(super) meter: Arc<Mutex<super::usage::Meter>>,
     pub(super) adapter: provider::Adapter,
     #[cfg(test)]
     pub(crate) channel: RealtimeVoiceChannel,
@@ -357,7 +361,7 @@ impl Call {
         agent.validate(adapter)?;
         let provider = adapter.build(agent, connection)?;
         let audio = Arc::new(LocalAudioBackend::new(saved.audio(adapter))?);
-        Self::open(
+        let call = Self::open(
             room,
             history,
             adapter,
@@ -368,7 +372,9 @@ impl Call {
                 let _speaker =
                     audio.on_audio_played(Arc::new(move |_, frame| output.played(&frame.data)));
             },
-        )
+        )?;
+        crate::sync::lock(&call.meter).price(&connection.base_url);
+        Ok(call)
     }
 
     pub(crate) fn open(
@@ -383,6 +389,8 @@ impl Call {
         let room = RoomId::new(room)?;
         let person = ParticipantId::new(crate::names::PERSON)?;
         let (events_tx, events) = mpsc::channel(32);
+        let meter = super::usage::listen(adapter, provider.as_ref(), events_tx.clone());
+        let connected = meter.clone();
         let dialogue = Arc::new(Dialogue {
             user: Default::default(),
             delegations: Default::default(),
@@ -392,21 +400,14 @@ impl Call {
         let (ended, talking) = watch::channel(false);
         let output = Output::new(events_tx.clone());
         output.subscribe(&*provider);
-        dialogue.speech(&*provider, transport.clone(), ended, output.clone());
+        output.observe_interruptions(&*provider, adapter, transport.clone());
+        dialogue.speech(&*provider, ended);
         observe_output(output.clone());
         dialogue.subscribe(&*provider, events_tx.clone(), preview_tx, output.clone());
         let stop = CancellationToken::new();
         let failed = stop.child_token();
         let reason = super::failure::observe(provider.as_ref(), failed.clone(), events_tx.clone());
         let profile = format!("{} · {voice}", provider.model_name());
-        let delegation = match adapter {
-            provider::Adapter::GptLive => RealtimeVoiceChannelOptions {
-                reasoning_backend: Some(dialogue),
-                reasoning_timeout_s: WORK_TIMEOUT,
-                ..Default::default()
-            },
-            provider::Adapter::GeminiLive => dialogue.gemini_tools(provider.as_ref()),
-        };
         let channel = RealtimeVoiceChannel::new(
             ChannelId::new(adapter.id())?,
             provider.clone(),
@@ -418,7 +419,7 @@ impl Call {
                 voice: Some(voice),
                 emit_transcription_events: false,
                 tool_recovery: false,
-                ..delegation
+                ..dialogue.channel_options(adapter, provider.as_ref())
             },
         )?;
         let (context, mut updates) = mpsc::channel::<String>(32);
@@ -440,9 +441,11 @@ impl Call {
             };
             let message = match call {
                 Ok(session) => {
+                    crate::sync::lock(&connected).start();
                     let _ = events_tx.send(Heard::Listening).await;
                     serve_connected(&session, provider.as_ref(), &failed, &mut updates).await;
                     let failure = reason.borrow().clone();
+                    crate::sync::lock(&connected).stop();
                     channel.end_session(&session).await;
                     failure.map_or_else(
                         || "Voice disconnected".to_owned(),
@@ -464,6 +467,8 @@ impl Call {
             }
         });
         Ok(Self {
+            id: uuid::Uuid::new_v4(),
+            meter,
             adapter,
             #[cfg(test)]
             channel: observed_channel,

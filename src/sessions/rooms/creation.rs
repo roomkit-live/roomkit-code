@@ -7,7 +7,7 @@ pub(super) const DRAFT_MARKER: &str = "roomkit_code_draft";
 // Bindings are infrastructure, not conversation history. Even blocked messages
 // prevent reuse: an attempted conversation must never become another draft.
 pub(crate) async fn empty(kit: &RoomKit<SqliteStore>, room: &RoomId) -> Result<bool> {
-    Ok(kit
+    let count = kit
         .store()
         .get_event_count(
             room,
@@ -22,8 +22,13 @@ pub(crate) async fn empty(kit: &RoomKit<SqliteStore>, room: &RoomId) -> Result<b
                 }),
             },
         )
-        .await?
-        == 0)
+        .await?;
+    Ok(count == 0
+        && kit
+            .store()
+            .get_private_state(room, crate::voice::usage::KEY)
+            .await?
+            .is_none())
 }
 
 /// The active rooms binding `channel`, oldest first.

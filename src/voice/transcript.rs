@@ -13,8 +13,11 @@ const PLAYED: &str = "voice_played";
 const INTERRUPTED: &str = "voice_interrupted";
 pub(super) const CUT: &str = "⏸ ";
 
-fn id(response: Uuid) -> String {
-    format!("{PREFIX}{response}")
+fn id(scope: Option<Uuid>, response: Uuid) -> String {
+    scope.map_or_else(
+        || format!("{PREFIX}{response}"),
+        |scope| format!("{PREFIX}{scope}:{response}"),
+    )
 }
 
 pub(super) fn remove_legacy_badge(message: &mut Message) {
@@ -24,11 +27,13 @@ pub(super) fn remove_legacy_badge(message: &mut Message) {
 }
 
 pub(super) async fn style_input(kit: &Kit, room: &str, msg: &mut Message) {
-    if super::turns::operation(kit, room, &msg.id)
-        .await
-        .is_some_and(|op| op.starts_with("voice-heard-"))
+    if let Some(op) = super::turns::operation(kit, room, &msg.id).await
+        && let Some(turn) = op.strip_prefix("voice-heard-")
     {
-        msg.id = MessageId::new(format!("voice-input-{}", msg.id));
+        let scope = turn
+            .split_once(':')
+            .map_or("", |(call, _)| &turn[..=call.len()]);
+        msg.id = MessageId::new(format!("voice-input-{scope}{}", msg.id));
     }
 }
 
@@ -82,6 +87,7 @@ fn caption(
 }
 
 struct Draft {
+    scope: Option<Uuid>,
     adapter: Adapter,
     response: Response,
     words: String,
@@ -101,7 +107,7 @@ impl Draft {
     }
     fn message(&self) -> Message {
         caption(
-            &id(self.response.id),
+            &id(self.scope, self.response.id),
             self.adapter.id(),
             &self.words,
             self.response.played(),
@@ -113,6 +119,7 @@ impl Draft {
 
 #[derive(Default)]
 pub(super) struct Transcript {
+    pub(super) scope: Option<Uuid>,
     pub(super) adapter: Adapter,
     latest: u64,
     playback_start: Option<(Uuid, u64)>,
@@ -185,6 +192,7 @@ impl Transcript {
             .position(|d| d.response.id == response.id)
             .unwrap_or_else(|| {
                 self.captions.push(Draft {
+                    scope: self.scope,
                     adapter: self.adapter,
                     response,
                     user,
@@ -263,7 +271,7 @@ impl Transcript {
             source.provider = Some(draft.adapter.id().into());
             let mut row =
                 RoomEvent::new(room.clone(), source, TextContent::new(draft.words.clone()));
-            row.id = EventId::new(id(key))?;
+            row.id = EventId::new(id(draft.scope, key))?;
             row.metadata
                 .insert("follows_index".into(), draft.position().into());
             row.metadata
@@ -297,13 +305,14 @@ impl Transcript {
             draft.done |= interrupted;
             return Ok(Some(draft.message()));
         }
-        let key = EventId::new(id(response.id))?;
+        let key = EventId::new(id(self.scope, response.id))?;
         let Some(mut row) = kit.store().get_event(&key).await? else {
             // Audible output can precede its first word. Keep that boundary even
             // if a coding answer arrives before the provider sends the transcript.
             if interrupted {
                 // Heard sound can be cut before the first transcript fragment.
                 let draft = Draft {
+                    scope: self.scope,
                     adapter: self.adapter,
                     response: response.clone(),
                     user: None,

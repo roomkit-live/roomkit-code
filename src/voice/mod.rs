@@ -13,6 +13,7 @@ mod record;
 mod transcript;
 pub(crate) use record::record;
 mod turns;
+pub(crate) mod usage;
 
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -230,6 +231,9 @@ impl Bridge {
                     _ => {}
                 }
             }
+            if self.save_meter(&call).await.is_err() {
+                self.notice("Could not save voice usage");
+            }
             self.transcript.end_call(|user| {
                 self.recording
                     .values()
@@ -331,6 +335,7 @@ impl Bridge {
                     &self.room,
                     self.history.iter().map(|(_, line)| line.clone()).collect(),
                 )?;
+                self.transcript.scope = Some(call.id);
                 self.transcript.adapter = call.adapter;
                 self.call = Some(call);
                 self.status("Mic · connecting");
@@ -557,9 +562,24 @@ impl Bridge {
         }
     }
 
+    async fn save_meter(&self, call: &Call) -> crate::Result<()> {
+        let report = crate::sync::lock(&call.meter).snapshot();
+        if let Some(report) = report {
+            usage::save(&self.kit, &self.room, call.id, report).await?;
+        }
+        Ok(())
+    }
+
     async fn heard(&mut self, event: Heard) {
+        if matches!(event, Heard::Listening | Heard::Usage)
+            && let Some(call) = &self.call
+            && self.save_meter(call).await.is_err()
+        {
+            self.notice("Could not save voice usage");
+        }
         match event {
             Heard::Listening => self.status("Mic · listening"),
+            Heard::Usage => {}
             Heard::Warning(why) => self.notice(why),
             Heard::Ended(why) => {
                 let _ = self.control("stop").await;
@@ -589,7 +609,11 @@ impl Bridge {
         self.transcript.link_user(&recorded);
         let id = RequestId::new(self.next_voice);
         self.next_voice -= 1;
-        let operation = OperationId::new(format!("voice-heard-{}", uuid::Uuid::new_v4()));
+        let turn = uuid::Uuid::new_v4();
+        let operation = OperationId::new(match self.transcript.scope {
+            Some(call) => format!("voice-heard-{call}:{turn}"),
+            None => format!("voice-heard-{turn}"),
+        });
         self.recording.insert(id, (operation.clone(), recorded));
         self.commands.push_back(Request::new(
             id,

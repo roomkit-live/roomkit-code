@@ -92,7 +92,6 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
         }
     }
     hang_up(&client, &session, "stop").await;
-    assert_transcript(&app, words).await;
     assert_eq!(
         std::fs::read_to_string(project.path().join("note.txt")).unwrap(),
         "hello"
@@ -100,6 +99,7 @@ async fn a_voice_request_and_a_typed_correction_share_one_approved_turn() {
     drop(client);
     bridge.await.unwrap();
     engine.await.unwrap().unwrap();
+    assert_transcript(&app, words).await;
     app.close().await.unwrap();
 }
 
@@ -712,11 +712,18 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
         let first = "La première étape";
         let user = "Attends. Oui, continue.";
         let next = " consiste à lancer les tests.";
-        let cut = cut_spoken_reply(&client, &provider, &session, &output, first, finalized).await;
-        provider
-            .simulate_transcription(&session, user, partial(TranscriptionRole::User))
-            .await
-            .unwrap();
+        let original =
+            play_spoken_reply(&client, &provider, &session, &output, first, finalized).await;
+        provider.simulate_speech_start(&session).await.unwrap();
+        // The real provider opens the boundary on the first transcript delta.
+        for delta in ["A", "ttends. Oui, continue."] {
+            provider
+                .simulate_transcription(&session, delta, partial(TranscriptionRole::User))
+                .await
+                .unwrap();
+        }
+        let cut = voice_line(&client, &format!("⏸ {first}")).await;
+        assert_eq!(original.id, cut.id);
         if finalized {
             provider.simulate_response_end(&session).await.unwrap();
             provider.simulate_response_start(&session).await.unwrap();
@@ -781,7 +788,104 @@ async fn a_spoken_interruption_splits_a_response_and_survives_resume() {
     }
 }
 
-async fn cut_spoken_reply(
+#[tokio::test]
+async fn a_single_gpt_live_character_is_recorded_without_cutting_the_spoken_reply() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, output) = open(&app, &settings, "").await;
+    let first = "On peut penser à";
+    let original = play_spoken_reply(&client, &provider, &session, &output, first, false).await;
+    provider.simulate_speech_start(&session).await.unwrap();
+    for is_final in [false, true] {
+        provider
+            .simulate_transcription(
+                &session,
+                "O",
+                SimulateTranscriptionOptions {
+                    role: TranscriptionRole::User,
+                    is_final,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    provider.simulate_speech_end(&session).await.unwrap();
+    let whole = "On peut penser à une page.";
+    provider
+        .simulate_transcription(&session, whole, Default::default())
+        .await
+        .unwrap();
+    provider.simulate_response_end(&session).await.unwrap();
+    assert_eq!(
+        voice_line(&client, &format!("🔊 {whole}")).await.id,
+        original.id
+    );
+    hang_up(&client, &session, "stop").await;
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    let messages = reopened_messages(&app, &settings.state_dir).await;
+    assert!(messages.iter().any(|m| m.text == "O"));
+    assert!(messages.iter().all(|m| !m.text.starts_with("⏸ ")));
+    assert!(
+        provider
+            .injected_texts()
+            .iter()
+            .all(|(_, text, _)| !text.contains("interrupted"))
+    );
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_exit_report_includes_the_closed_calls_final_usage_once() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings, "").await;
+    for seconds in [10, 60, 60] {
+        provider
+            .simulate_usage(
+                &session,
+                0,
+                0,
+                roomkit_realtime::SimulateUsageOptions {
+                    details: Some(
+                        [("live_seconds".into(), seconds.into())]
+                            .into_iter()
+                            .collect(),
+                    ),
+                },
+            )
+            .await;
+    }
+    // Closing the TUI directly must also drain the final provider report.
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    let summary = crate::exit_summary::collect(
+        &app.kit,
+        &app.profiles.resources.processes,
+        Some(("main".into(), None)),
+        Some(app.view.clone()),
+    )
+    .await;
+    let lines: Vec<_> = summary
+        .conversation_report()
+        .into_iter()
+        .filter(|s| s.starts_with("Voice usage"))
+        .collect();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("1m 00s (reported)"));
+    assert!(!lines[0].contains("partial"));
+    app.close().await.unwrap();
+}
+
+async fn play_spoken_reply(
     client: &roomkit_tui::Client,
     provider: &MockRealtimeProvider,
     session: &Arc<roomkit::voice::VoiceSession>,
@@ -808,10 +912,7 @@ async fn cut_spoken_reply(
         .await
         .unwrap();
     output.played(&pcm);
-    provider.simulate_speech_start(session).await.unwrap();
-    let cut = voice_line(client, &format!("⏸ {first}")).await;
-    assert_eq!(original.id, cut.id);
-    cut
+    original
 }
 
 async fn question_before_reply(

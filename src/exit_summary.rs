@@ -49,6 +49,7 @@ pub(crate) struct Summary {
     pub session: Option<String>,
     pub resume: Option<Vec<String>>,
     pub usage: Option<Usage>,
+    pub voice: Vec<String>,
     /// The conversation's cost at its model's list price, when it has one.
     pub cost: Option<ConversationCost>,
     /// Each agent's part, when some worked on delegated tasks.
@@ -69,6 +70,7 @@ impl Summary {
             session: None,
             resume: None,
             usage: None,
+            voice: Vec::new(),
             cost: None,
             spenders: Vec::new(),
             tasks_uncounted: 0,
@@ -102,7 +104,39 @@ pub(crate) async fn collect(
     if crate::sessions::empty(kit, &room).await.unwrap_or(false) {
         return summary;
     }
-    summary.usage = usage(kit, &room).await.ok();
+    let mut coding = Usage::none();
+    let mut legacy = (0_u64, 0_u64);
+    if each_row(kit, &room, |row| {
+        coding.add(row);
+        if row
+            .metadata
+            .get("voice_speech")
+            .or_else(|| row.metadata.get("gpt_live_speech"))
+            .and_then(Value::as_bool)
+            == Some(true)
+            && !row.id.as_str().contains(':')
+        {
+            legacy.1 += 1;
+        } else if let Some(key) = &row.idempotency_key
+            && key.contains("voice-heard-")
+            && let Ok([_, _, _, op]) = serde_json::from_str::<[String; 4]>(key)
+            && op.starts_with("voice-heard-")
+            && !op.contains(':')
+        {
+            legacy.0 += 1;
+        }
+    })
+    .await
+    .is_ok()
+    {
+        summary.usage = Some(coding);
+    }
+    summary.voice = crate::voice::usage::lines(kit, &room)
+        .await
+        .unwrap_or_else(|_| vec!["Voice usage: unavailable".into()]);
+    if legacy != (0, 0) {
+        summary.voice.push(format!("Voice usage (unmetered history): {} mic fragments · {} reply fragments · duration and cost unavailable", legacy.0, legacy.1));
+    }
     if let Some(config) = priced.filter(|config| config.room == room) {
         summary.cost = roomkit_tui_engine::conversation_cost(kit, &config)
             .await
@@ -364,6 +398,7 @@ impl Summary {
             lines.push(usage.line(self.cost.as_ref()));
             lines.extend(self.delegated_lines());
         }
+        lines.extend(self.voice.iter().cloned());
         lines
     }
 

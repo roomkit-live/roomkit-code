@@ -823,7 +823,12 @@ finalizes the utterance, the transcript appears as your message. You can type
 while the microphone is open. Voice replies stream into the conversation.
 The waveform and **Gemini Live · audio** or **GPT-Live · audio** label identify replies played through
 the speaker. When you speak over a reply, its transcript is marked
-**interrupted**. After an interruption, you can ask the voice agent to continue.
+**interrupted**. GPT-Live waits for two letters or digits in your transcript before
+cutting local playback. A single character still appears in the conversation.
+In the terminal, consecutive speech fragments from one speaker share a bubble.
+Nonverbal cues such as *[chuckle]* retain their spelling and do not interrupt playback on their own.
+A change of speaker or a cut starts a new block. The stored transcript keeps each original fragment.
+After an interruption, you can ask the voice agent to continue.
 
 For example, say “Write a Hello World in Rust.” The coding agent works in
 the current room with its usual tools, permissions and approvals. Code,
@@ -832,6 +837,14 @@ the request and speak a short summary. There is one delegated coding request
 at a time. To steer that request while it runs, type a correction in the same
 conversation. Hanging up leaves the coding turn and any approval on screen.
 Switching the conversation or the selected coding agent closes the microphone.
+
+The terminal exit report lists voice calls separately from coding-agent tokens and
+task costs. GPT-Live reports cumulative session seconds. For the official OpenAI
+GPT-Live 1 and 1.1 WebSocket endpoints, the estimate uses the active rate of
+$0.05 per minute. When provider seconds are unavailable the report labels the
+locally measured connection duration. Gemini Live reports input and output tokens.
+Custom endpoint prices and charges without sufficient usage detail are shown as
+unavailable. Earlier conversations show their saved fragment counts.
 
 ### What is shared and what to check
 

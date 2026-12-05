@@ -1,5 +1,6 @@
 //! Correlate GPT-Live transcript fragments with output observed at the local speaker.
-use roomkit_realtime::RealtimeVoiceProvider;
+use roomkit::voice::{VoiceBackend, VoiceFuture, VoiceSession};
+use roomkit_realtime::{RealtimeVoiceProvider, TranscriptionRole};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -7,7 +8,10 @@ use std::sync::{
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use super::audio::{Caption, Heard};
+use super::{
+    audio::{Caption, Heard},
+    provider::Adapter,
+};
 
 /// Detect PCM16 speech at approximately -60 dB, as the live provider does.
 fn audible(pcm: &[u8]) -> bool {
@@ -39,6 +43,52 @@ impl Response {
     }
 }
 
+// A bracketed sound can span multiple deltas. Hold only a possible cue;
+// an unknown label counts as ordinary speech as soon as it diverges.
+#[derive(Default)]
+struct SpeechEvidence {
+    letters: usize,
+    cue: Option<String>,
+}
+
+impl SpeechEvidence {
+    fn spoken(&mut self, text: &str, done: bool) -> bool {
+        for ch in text.chars() {
+            if let Some(cue) = &mut self.cue {
+                if ch == ']'
+                    && roomkit_tui::render::VOCAL_CUES
+                        .iter()
+                        .any(|v| v.eq_ignore_ascii_case(cue.trim()))
+                {
+                    self.cue = None;
+                    continue;
+                }
+                cue.push(ch.to_ascii_lowercase());
+                if cue.len() <= 32
+                    && roomkit_tui::render::VOCAL_CUES
+                        .iter()
+                        .any(|v| v.starts_with(cue.trim_start()) || *v == cue.trim())
+                {
+                    continue;
+                }
+                self.letters += cue.chars().filter(|c| c.is_alphanumeric()).count();
+                self.cue = None;
+            } else if ch == '[' {
+                self.cue = Some(String::new());
+            } else {
+                self.letters += usize::from(ch.is_alphanumeric());
+            }
+            if self.letters >= 2 {
+                return true;
+            }
+        }
+        if done && let Some(cue) = self.cue.take() {
+            self.letters += cue.chars().filter(|c| c.is_alphanumeric()).count();
+        }
+        self.letters >= 2
+    }
+}
+
 #[derive(Default)]
 struct Segment {
     response: Response,
@@ -46,9 +96,45 @@ struct Segment {
     open: bool,
     split: bool,
     last_played: Option<std::time::Instant>,
+    // GPT-Live opens user speech on the first transcript delta. Accumulate
+    // evidence only in the response that was audible at that boundary.
+    barge_in: Option<SpeechEvidence>,
 }
 
 impl Segment {
+    fn can_interrupt(&self, playing: bool) -> bool {
+        (self.open || playing) && self.audible_now()
+    }
+
+    fn interrupt(&mut self, playing: bool) -> Option<Response> {
+        if !self.can_interrupt(playing) {
+            return None;
+        }
+        let old = self.response.clone();
+        *self = Self {
+            open: self.open,
+            split: true,
+            ..Default::default()
+        };
+        Some(old)
+    }
+
+    fn confirm_interruption(&mut self, text: &str, done: bool, playing: bool) -> Option<Response> {
+        let evidence = self.barge_in.as_mut()?;
+        if done {
+            // The final repeats the complete transcript, including its cues.
+            *evidence = SpeechEvidence::default();
+        }
+        if !evidence.spoken(text, done) {
+            if done {
+                self.barge_in = None;
+            }
+            return None;
+        }
+        self.barge_in = None;
+        self.interrupt(playing)
+    }
+
     fn audible_now(&self) -> bool {
         self.last_played
             .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(180))
@@ -76,18 +162,63 @@ impl Output {
         (!done || !current.split).then(|| current.response.clone())
     }
 
-    pub(super) fn interrupt(&self, playing: bool) -> Option<Response> {
-        let mut current = crate::sync::lock(&self.current);
-        if !(current.open || playing) || !current.audible_now() {
-            return None;
+    pub(super) fn observe_interruptions(
+        self: &Arc<Self>,
+        provider: &dyn RealtimeVoiceProvider,
+        adapter: Adapter,
+        transport: Arc<dyn VoiceBackend>,
+    ) {
+        let output = self.clone();
+        let speaker = transport.clone();
+        provider.on_speech_start(Arc::new(move |session| {
+            let playing = speaker.is_playing(&session);
+            let mut current = crate::sync::lock(&output.current);
+            let cut = match adapter {
+                Adapter::GeminiLive => current.interrupt(playing),
+                Adapter::GptLive => {
+                    current.barge_in = current.can_interrupt(playing).then(SpeechEvidence::default);
+                    None
+                }
+            };
+            drop(current);
+            output.report_interruption(cut, &*speaker, &session)
+        }));
+        if adapter == Adapter::GptLive {
+            let output = self.clone();
+            provider.on_transcription(Arc::new(move |session, text, role, done| {
+                let cut = if role == TranscriptionRole::User {
+                    let playing = transport.is_playing(&session);
+                    crate::sync::lock(&output.current).confirm_interruption(&text, done, playing)
+                } else {
+                    None
+                };
+                output.report_interruption(cut, &*transport, &session)
+            }));
+            let output = self.clone();
+            provider.on_speech_end(Arc::new(move |_| {
+                crate::sync::lock(&output.current).barge_in = None;
+                Box::pin(async { Ok(()) })
+            }));
         }
-        let old = current.response.clone();
-        *current = Segment {
-            open: current.open,
-            split: true,
-            ..Default::default()
+    }
+
+    fn report_interruption(
+        &self,
+        cut: Option<Response>,
+        speaker: &dyn VoiceBackend,
+        session: &VoiceSession,
+    ) -> VoiceFuture<'static> {
+        let Some(response) = cut else {
+            return Box::pin(async { Ok(()) });
         };
-        Some(old)
+        speaker.interrupt(session);
+        let events = self.events.clone();
+        Box::pin(async move {
+            let _ = events
+                .send(Heard::Caption(Caption::Interrupted(response)))
+                .await;
+            Ok(())
+        })
     }
 
     pub(super) fn audible_now(&self) -> bool {
@@ -147,6 +278,17 @@ impl Output {
 mod tests {
     use super::*;
     #[test]
+    fn a_fragmented_cue_counts_only_the_words_around_it() {
+        let mut evidence = SpeechEvidence::default();
+        for delta in ["[ch", "uckle", " ]", " [sigh]", " O"] {
+            assert!(!evidence.spoken(delta, false));
+        }
+        assert!(evidence.spoken("ui", false));
+        assert!(!SpeechEvidence::default().spoken("[chuckle ]", true));
+        assert!(SpeechEvidence::default().spoken("[other]", true));
+    }
+
+    #[test]
     fn silence_and_speech_are_distinguished_in_pcm16_frames() {
         assert!(!audible(&[0; 480]));
         assert!(audible(&640_i16.to_le_bytes().repeat(240)));
@@ -154,22 +296,18 @@ mod tests {
 
     #[test]
     fn silence_and_a_finished_response_do_not_mark_the_next_turn_as_a_cut() {
-        let output = Output::new(mpsc::channel(4).0);
-        let mut current = crate::sync::lock(&output.current);
-        current.open = true;
-        drop(current);
-        assert!(output.interrupt(true).is_none());
-        let mut current = crate::sync::lock(&output.current);
-        current.last_played = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
-        drop(current);
-        assert!(output.interrupt(true).is_none());
-        let mut current = crate::sync::lock(&output.current);
-        current.open = false;
-        current.last_played = Some(std::time::Instant::now());
-        drop(current);
-        assert!(output.interrupt(false).is_none());
+        let mut segment = Segment {
+            open: true,
+            ..Default::default()
+        };
+        assert!(segment.interrupt(true).is_none());
+        segment.last_played = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+        assert!(segment.interrupt(true).is_none());
+        segment.open = false;
+        segment.last_played = Some(std::time::Instant::now());
+        assert!(segment.interrupt(false).is_none());
         // The wire may have ended before buffered sound finishes locally.
-        assert!(output.interrupt(true).is_some());
-        assert!(output.interrupt(true).is_none());
+        assert!(segment.interrupt(true).is_some());
+        assert!(segment.interrupt(true).is_none());
     }
 }
