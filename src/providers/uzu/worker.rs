@@ -14,7 +14,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream as StdStream;
 use std::process::Stdio;
 use std::sync::Arc;
-use tokio::io::{AsyncReadExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -28,7 +28,7 @@ pub(super) struct Worker {
 
 struct Running {
     child: Child,
-    control: UnixStream,
+    control: Arc<UnixStream>,
 }
 
 impl Worker {
@@ -82,7 +82,10 @@ impl Worker {
             .process_group(0)
             .kill_on_drop(true)
             .spawn()?;
-        Ok(Running { child, control })
+        Ok(Running {
+            child,
+            control: Arc::new(control),
+        })
     }
 
     pub(super) async fn close(&self) {
@@ -102,7 +105,9 @@ impl Worker {
             Some(running) => running,
             None => state.insert(self.spawn()?),
         };
-        channel::open(&running.control).await
+        let control = Arc::clone(&running.control);
+        drop(state);
+        channel::open(&control).await
     }
 
     pub(super) fn events<'a>(&'a self, ctx: &'a AiContext) -> ProviderStream<'a> {
@@ -150,7 +155,8 @@ pub(crate) async fn run(model: &str, max_tokens: Option<u32>) -> crate::Result<(
     Ok(())
 }
 
-async fn serve(provider: &impl AiProvider, socket: UnixStream) -> io::Result<()> {
+async fn serve(provider: &impl AiProvider, mut socket: UnixStream) -> io::Result<()> {
+    socket.write_u8(channel::READY).await?;
     let (reader, mut writer) = socket.into_split();
     let mut reader = BufReader::new(reader);
     let Some(line) = wire::read(&mut reader).await? else {

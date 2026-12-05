@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Local Uzu on Apple Silicon.** The desktop now waits for the inference worker to accept a conversation before sending its prompt. This fixes an intermittent connection failure that could end a reply before its first token, including while another conversation was being cancelled.
+
 ## [0.7.0]
 
 ### Conversations and editors

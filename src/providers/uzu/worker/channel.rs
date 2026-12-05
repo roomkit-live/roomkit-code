@@ -1,14 +1,17 @@
 //! A private socket per generation, passed over the worker's inherited control socket.
-//! Closing a generation cancels just that request. Control EOF means the parent exited.
+//! Closing a generation cancels just that request. Control EOF means the peer exited.
 use rustix::net::{
     RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
-    SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
+    SendAncillaryMessage, SendFlags, recv, recvmsg, sendmsg,
 };
 use std::io::{self, IoSlice, IoSliceMut};
 use std::mem::MaybeUninit;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream as StdStream;
-use tokio::{io::Interest, net::UnixStream};
+use tokio::io::{AsyncReadExt, Interest};
+use tokio::net::UnixStream;
+
+pub(super) const READY: u8 = 1;
 
 pub(super) fn nonblocking(socket: StdStream) -> io::Result<UnixStream> {
     socket.set_nonblocking(true)?;
@@ -25,16 +28,40 @@ pub(super) async fn open(control: &UnixStream) -> io::Result<UnixStream> {
             if !ancillary.push(SendAncillaryMessage::ScmRights(&fds)) {
                 return Err(io::Error::other("Cannot pass the Uzu request socket"));
             }
-            sendmsg(
+            let sent = sendmsg(
                 control,
                 &[IoSlice::new(&[1])],
                 &mut ancillary,
                 SendFlags::empty(),
             )?;
+            if sent != 1 {
+                return Err(io::ErrorKind::WriteZero.into());
+            }
             Ok(())
         })
         .await?;
-    nonblocking(client)
+    let mut client = nonblocking(client)?;
+    // On macOS, releasing the last local copy while the descriptor is still
+    // in transit can disconnect the new socket. Wait until the worker owns it.
+    // Control EOF signals worker exit even while our copy keeps this pair open.
+    let disconnected = control.async_io(Interest::READABLE, || {
+        recv(control, &mut [0u8; 1], RecvFlags::PEEK)
+            .map(|_| ())
+            .map_err(io::Error::from)
+    });
+    tokio::select! {
+        marker = client.read_u8() => {
+            if marker? != READY {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid Uzu worker acknowledgement"));
+            }
+        }
+        closed = disconnected => {
+            closed?;
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Uzu worker disconnected"));
+        }
+    }
+    drop(server);
+    Ok(client)
 }
 
 pub(super) async fn accept(control: &UnixStream) -> io::Result<Option<UnixStream>> {

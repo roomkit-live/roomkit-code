@@ -80,6 +80,8 @@ async fn overlapping_rooms_have_independent_streams_and_cancellation() -> crate:
         let reply: Reply = serde_json::from_str(&line)?;
         events.push(reply.map_err(ProviderError::from)?.0);
     }
+    drop(client);
+    tokio::time::timeout(Duration::from_secs(2), worker).await???;
     assert_eq!(
         events,
         [
@@ -89,8 +91,49 @@ async fn overlapping_rooms_have_independent_streams_and_cancellation() -> crate:
             StreamEvent::Done(StreamDone::default()),
         ]
     );
-    drop(client);
-    tokio::time::timeout(Duration::from_secs(2), worker).await???;
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_connections_wait_for_their_own_worker_socket() -> crate::Result<()> {
+    let (client, control) = UnixStream::pair()?;
+    let worker = async {
+        let mut first = channel::accept(&control)
+            .await?
+            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        let mut second = channel::accept(&control)
+            .await?
+            .ok_or(io::ErrorKind::UnexpectedEof)?;
+        second.write_u8(channel::READY).await?;
+        second.write_u8(2).await?;
+        first.write_u8(channel::READY).await?;
+        first.write_u8(1).await?;
+        Ok::<_, io::Error>(())
+    };
+    let client_side = async {
+        let (mut a, mut b) = tokio::try_join!(channel::open(&client), channel::open(&client))?;
+        let mut markers = [a.read_u8().await?, b.read_u8().await?];
+        markers.sort_unstable();
+        assert_eq!(markers, [1, 2]);
+        Ok::<_, io::Error>(())
+    };
+    tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::try_join!(worker, client_side)
+    })
+    .await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn worker_exit_while_accepting_a_request_wakes_the_client() -> crate::Result<()> {
+    let (client, control) = UnixStream::pair()?;
+    let opening = tokio::spawn(async move { channel::open(&client).await });
+    let _request = channel::accept(&control)
+        .await?
+        .ok_or("missing request socket")?;
+    drop(control);
+    let result = tokio::time::timeout(Duration::from_secs(2), opening).await??;
+    assert!(matches!(result, Err(error) if error.kind() == io::ErrorKind::BrokenPipe));
     Ok(())
 }
 
