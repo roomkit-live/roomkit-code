@@ -201,7 +201,13 @@ async fn an_agent_hands_a_task_to_another_and_says_its_result() {
         .find(|tool| tool["function"]["name"] == "delegate_task")
         .unwrap();
     assert!(delegate["function"]["parameters"]["properties"]["share_channels"].is_null());
-    let directory = first["messages"].to_string();
+    let directory = first["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|message| message["content"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(directory.contains("review (Review)"));
     assert!(directory.contains("Description: Playwright test developer"));
     assert!(
