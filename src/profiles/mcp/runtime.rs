@@ -1,8 +1,8 @@
 //! Host ownership outlives agent replacements and is joined at application exit.
 use super::super::*;
-use roomkit_ai::{ToolError, ToolFuture, ToolHandler};
+use roomkit_ai::ToolHandler;
 use roomkit_mcp::{AsToolHandlerOptions, McpError, McpToolProvider};
-use std::collections::BTreeSet;
+use roomkit_tools_coding_agent::mcp::{named, selected_handler};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
@@ -206,10 +206,7 @@ impl Connection {
         let tools: Vec<AiTool> = listed
             .into_iter()
             .filter(|tool| selected(&tool.name))
-            .map(|tool| AiTool {
-                name: alias(id, &tool.name),
-                ..tool
-            })
+            .map(|tool| named(id, tool))
             .collect();
         if tools.is_empty() {
             return Ok(None);
@@ -222,7 +219,7 @@ impl Connection {
             label: id.to_owned(),
             instructions: server.instructions().ok().flatten(),
             tools,
-            handler: only(served, handler, self.consumers.subscribe()),
+            handler: selected_handler(served, handler, self.consumers.subscribe()),
         }))
     }
 }
@@ -237,36 +234,6 @@ pub(crate) struct McpTools {
     pub instructions: Option<String>,
     pub tools: Vec<AiTool>,
     pub handler: ToolHandler,
-}
-
-/// The name the model calls the tool `tool` of the server `id` by.
-fn alias(id: &str, tool: &str) -> String {
-    format!("mcp__{id}__{tool}")
-}
-
-/// `handler`, serving only the calls of `served`: another server's alias,
-/// a tool of this server the agent did not select, or a bare name a
-/// built-in tool also bears, goes to the next handler.
-fn only(
-    served: BTreeSet<String>,
-    handler: ToolHandler,
-    consumer: tokio::sync::watch::Receiver<()>,
-) -> ToolHandler {
-    ToolHandler::new(move |name, arguments| -> ToolFuture {
-        if served.contains(&name) {
-            let active = consumer.clone();
-            let call = handler.call(name, arguments);
-            return Box::pin(async move {
-                let _active = active;
-                call.await
-            });
-        }
-        Box::pin(async move {
-            Err(ToolError::unserved(format!(
-                "MCP tool {name:?} is not selected"
-            )))
-        })
-    })
 }
 
 pub(super) fn failure(error: &McpError) -> &'static str {

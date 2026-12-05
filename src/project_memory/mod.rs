@@ -4,7 +4,6 @@ mod provider;
 mod scope;
 #[cfg(test)]
 mod tests;
-mod tool;
 mod view;
 pub(crate) use history::History;
 pub(crate) use provider::AgentProvider;

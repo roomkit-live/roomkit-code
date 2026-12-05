@@ -88,7 +88,7 @@ fn command(name: &str, arguments: &Arguments, label: &str) -> Option<String> {
 
 /// The tool and the start of its main target, on one line.
 fn summary(name: &str, arguments: &Arguments) -> String {
-    let target = ["command", "path", "url", "query", "process_id"]
+    let target = ["command", "program", "path", "url", "query", "process_id"]
         .iter()
         .find_map(|key| arguments.get(*key).and_then(serde_json::Value::as_str));
     let Some(target) = target else {

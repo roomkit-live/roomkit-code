@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 use super::output::{Output, Response};
 use crate::Result;
 
-const CONSULT: &str = "consult_coding_agent";
+use roomkit_tools_coding_agent::voice::CONSULT;
 const WORK_TIMEOUT: Duration = Duration::from_secs(1800);
 
 const PROMPT: &str = "You are the voice of RoomKit Code. Speak briefly in the user's language. \
@@ -133,12 +133,8 @@ impl Dialogue {
             Box::pin(async { Ok(()) })
         }));
         let dialogue = self.clone();
-        let handler = roomkit_ai::ToolHandler::new(move |name, _| {
-            let job = roomkit_ai::current_tool_call()
-                .filter(|_| name == CONSULT)
-                .and_then(|call| {
-                    crate::sync::lock(&dialogue.delegations).remove(&call.tool_call_id)
-                });
+        let handler = roomkit_tools_coding_agent::voice::handler(move |id| {
+            let job = id.and_then(|id| crate::sync::lock(&dialogue.delegations).remove(&id));
             let dialogue = dialogue.clone();
             async move {
                 let job = job
@@ -162,11 +158,7 @@ impl Dialogue {
             }
         });
         RealtimeVoiceChannelOptions {
-            tools: Some(vec![serde_json::json!({
-                "name":CONSULT,
-                "description":"Ask the selected coding agent to handle the user's current spoken project question or development request. It receives the conversation and returns the result.",
-                "parameters":{"type":"object","properties":{}}
-            })]),
+            tools: Some(vec![roomkit_tools_coding_agent::voice::definition()]),
             tool_handler: Some(handler),
             tool_timeout_seconds: Some(WORK_TIMEOUT),
             ..Default::default()

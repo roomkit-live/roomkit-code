@@ -113,7 +113,7 @@ impl WorkerAction {
             Self::Peer(peer) => consult(gate, room, peer, args).await,
             Self::Reply => {
                 let kit = gate.kit.upgrade().ok_or("The conversation has closed")?;
-                crate::messages::WorkerReply::respond(&kit, room, args).await
+                crate::messages::respond_to_worker(&kit, room, args).await
             }
         }
     }

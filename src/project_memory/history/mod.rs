@@ -118,3 +118,14 @@ impl Message {
 
 #[cfg(test)]
 mod tests;
+
+impl roomkit_tools_coding_agent::memory::HistoryLookup for History {
+    async fn lookup(
+        &self,
+        query: Option<&str>,
+        reference: Option<&str>,
+        allowance: usize,
+    ) -> Result<String, ToolError> {
+        self.lookup(query, reference, allowance).await
+    }
+}

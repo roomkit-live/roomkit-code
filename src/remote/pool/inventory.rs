@@ -1,7 +1,5 @@
 //! Read-only, group-scoped worker inventory shared by the terminal and the model.
 use super::registry::{Registry, Row};
-use roomkit::model::Metadata;
-use roomkit_ai::{AiTool, Tool, ToolError, ToolFuture, ToolResult};
 
 pub(crate) use crate::names::LIST_EXECUTORS;
 
@@ -111,38 +109,9 @@ impl Inventory {
     }
 }
 
-impl Tool for Inventory {
-    fn definition(&self) -> AiTool {
-        AiTool {
-            name: LIST_EXECUTORS.into(),
-            description: "List the worker machines registered in this beta executor pool, including \
-                their working directory, Git checkout when reported, RoomKit Code version, online status, execution and host OS, exposed profile IDs, models, tools, resources, labels \
-                and free slots. Use this to answer questions about available executors."
-                .into(),
-            parameters: serde_json::json!({ "type": "object", "properties": {}, "additionalProperties": false }),
-            tags: Vec::new(),
-            changes_state: false,
-            defer_loading: false,
-        }
-    }
-
-    fn handler(&self, name: String, arguments: Metadata) -> ToolFuture {
-        let inventory = self.clone();
-        Box::pin(async move {
-            if name != LIST_EXECUTORS {
-                return Err(ToolError::unserved(name));
-            }
-            if !arguments.is_empty() {
-                return Err(ToolError::refused("list_executors takes no arguments"));
-            }
-            Ok(ToolResult::Text(
-                inventory
-                    .lines()
-                    .await
-                    .map_err(ToolError::failed)?
-                    .join("\n"),
-            ))
-        })
+impl roomkit_tools_coding_agent::inventory::ExecutorDirectory for Inventory {
+    async fn lines(&self) -> Result<Vec<String>, String> {
+        self.lines().await
     }
 }
 

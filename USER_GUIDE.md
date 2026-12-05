@@ -1353,15 +1353,14 @@ New agents start with these workspace tools.
 | --- | --- |
 | Explore and understand | `code_outline`, `list`, `glob`, `grep`, `read` |
 | Compare and change files | `diff`, `write`, `edit`, `patch` |
-| Run commands and tests | `shell` |
+| Run commands and tests | `shell`, `run_tests` (executable + arguments, exit status and 15-line output tails) |
 | Public web sources | `web_search`, `web_fetch` |
 | Persistent commands and stdin | `process_start`, `process_status`, `process_read`, `process_write`, `process_stop` |
 | Recover long output | `output_read`, `output_forget` |
 | Maintain plans | `plan_create`, `plan_read`, `plan_list`, `plan_update`, `plan_delete` |
 | Read this guide | `docs_search`, `docs_read`, `docs_list` |
 
-These reuse the native `roomkit-tools` implementations and their RoomKit adapters.
-Use **/agents** to choose which tools each participant can use.
+Choose each participant’s tools in **/agents**.
 
 In the terminal, an agent is told when a job it started in the background
 ends (a process, or `server &` in `shell`), in a turn of its own or the one it
@@ -1705,7 +1704,7 @@ changes apply to future turns. An agent whose model's window is known compacts
 its conversation ([Compaction](#compaction)). A remote-engine transport is not
 implemented in this version.
 
-`code_outline` uses Tree-sitter to locate Rust/Python definitions, signatures and
+`code_outline` uses Tree-sitter to locate Rust, Python, TypeScript and TSX definitions, signatures and
 line ranges before a targeted `read`. It does not resolve types or index an
 entire project. Outline cards show source ranges, syntax warnings and pagination;
 expansion reveals more symbols only when that result contains them.

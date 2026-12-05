@@ -235,7 +235,14 @@ mod tests {
             .filter(|(_, rule)| rule.plan)
             .map(|(name, _)| name)
             .collect();
-        for effect in ["write", "edit", "shell", "process_start", "process_write"] {
+        for effect in [
+            "write",
+            "edit",
+            crate::names::RUN_TESTS,
+            "shell",
+            "process_start",
+            "process_write",
+        ] {
             assert!(!plan.contains(&effect), "{effect}");
         }
         for cleanup in ["process_stop", "output_forget"] {

@@ -90,7 +90,8 @@ pub(super) fn add_pool_tools(
         };
         tools.push((runner.definition(), Arc::new(runner)));
     }
-    tools.push((inventory.definition(), Arc::new(inventory)));
+    let tool = roomkit_tools_coding_agent::inventory::ListExecutors(inventory);
+    tools.push((tool.definition(), Arc::new(tool)));
 }
 
 /// The handler of the selected MCP servers' tools, each server's first in
@@ -205,6 +206,7 @@ pub(super) async fn native_tools(
         )),
         Arc::new(Edit::new(EditTool::from_workspace(mutations.clone()))),
         Arc::new(Patch::new(PatchTool::from_workspace(mutations))),
+        Arc::new(roomkit_tools_roomkit::RunTests::new(shell.clone())),
         Arc::new(Shell::new(shell)),
         Arc::new(WebFetch::new(resources.fetch.clone())),
         Arc::new(WebSearch::new(resources.search.clone())),
