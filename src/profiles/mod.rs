@@ -53,6 +53,7 @@ pub(crate) use store::{profile_edit_lease, voice_connections};
 pub(crate) use worker::profile_id;
 
 pub(crate) struct Profiles {
+    pub(crate) gui: bool,
     pub(crate) executors: executors::Service,
     pub(crate) policy: crate::permissions::Policy,
     pub(crate) plans: Arc<crate::plans::PlanView>,
@@ -205,6 +206,7 @@ impl Profiles {
         let mcp_service = Arc::new(mcp::Service::with_memory(settings.memory.server()));
         let project_memory = crate::project_memory::bind(settings, &mcp_service).await?;
         Ok(Arc::new(Self {
+            gui: settings.gui,
             project_memory,
             conversation_store,
             executors,
@@ -225,6 +227,7 @@ impl Profiles {
             state_dir: settings.state_dir.clone(),
             accounts: crate::accounts::Accounts::new(&settings.state_dir.join("auth"))?,
             processes: crate::processes::Processes::new(
+                settings.gui,
                 resources.processes.clone(),
                 resources.shell.clone(),
             ),

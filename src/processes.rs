@@ -15,6 +15,7 @@ mod panel;
 use panel::Panel;
 
 pub(crate) struct Processes {
+    gui: bool,
     manager: ProcessSession,
     shell: ShellTool,
     panel: watch::Sender<(uuid::Uuid, Option<Panel>)>,
@@ -30,8 +31,9 @@ struct Job {
 }
 
 impl Processes {
-    pub fn new(manager: ProcessSession, shell: ShellTool) -> Arc<Self> {
+    pub fn new(gui: bool, manager: ProcessSession, shell: ShellTool) -> Arc<Self> {
         Arc::new(Self {
+            gui,
             manager,
             shell,
             panel: watch::channel((uuid::Uuid::nil(), None)).0,
@@ -65,16 +67,28 @@ impl Processes {
         tasks: &crate::delegation::Tasks,
     ) -> [Event; 2] {
         let room = current.room.as_str();
-        let delegated = tasks
-            .family(room)
+        let family = tasks.family(room);
+        let mut active = family
             .iter()
-            .filter(|(_, t)| t.running())
-            .count();
+            .map(|(_, task)| task)
+            .filter(|task| task.running());
+        let first = active.next();
+        let count = usize::from(first.is_some()) + active.count();
+        let mut status = crate::background::status(running, count);
+        if self.gui
+            && running == 0
+            && count == 1
+            && let (Some(status), Some(task)) = (&mut status, first)
+            && task.room != room
+        {
+            status.label = format!("Open task · {}", task.label());
+            status.arguments.clone_from(&task.id);
+        }
         [
             self.exit_warning(room, tasks.running()).await,
             Event::BackgroundChanged {
                 conversation: room.into(),
-                status: crate::background::status(running, delegated),
+                status,
             },
         ]
     }
