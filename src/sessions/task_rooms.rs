@@ -36,13 +36,15 @@ pub(crate) async fn open_task(
     // Stopping the run stops the task: a message never cuts it to be sent.
     next.can_cut_to_send = !task.running();
     ready(sessions, &mut next).await;
-    sessions.profiles.resources.tasks.tell(
-        room.as_str(),
-        format!(
-            "You are in {}'s room: /back returns to the conversation",
-            task.agent
-        ),
-    );
+    if !sessions.profiles.gui {
+        sessions.profiles.resources.tasks.tell(
+            room.as_str(),
+            format!(
+                "You are in {}'s room: /back returns to the conversation",
+                task.agent
+            ),
+        );
+    }
     Ok(CommandResult::Switch(Box::new(next)))
 }
 
