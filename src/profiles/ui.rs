@@ -175,8 +175,9 @@ impl Profiles {
                 let choices = if name == "agents"
                     && let Some(form) = search.strip_prefix("profile-models ")
                 {
-                    self.editor_models(current.room.as_str(), form, &query)
-                        .await?
+                    // Provider discovery can carry a large HTTP future. Keep it off the
+                    // stack shared by all profile commands, including terminal commands.
+                    Box::pin(self.editor_models(current.room.as_str(), form, &query)).await?
                 } else if let Some(args) = search.strip_prefix("gguf ") {
                     local::search(&name, args, &query).await?
                 } else {
