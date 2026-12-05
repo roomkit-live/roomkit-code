@@ -11,6 +11,7 @@ async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoin
     let mock = Mock::start(vec![]).await;
     let settings = settings(root.path(), state.path(), &mock.base_url);
     let app = Application::open(&settings, String::new()).await.unwrap();
+    let imported = saved_provider_id(&settings);
     let result = crate::profiles::FIXED_ENDPOINT_SERVER
         .scope(
             mock.base_url.clone(),
@@ -28,6 +29,34 @@ async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoin
     assert_eq!(saved["kind"], "openai-api");
     assert_eq!(saved["base_url"], "https://api.openai.com/v1");
     assert_eq!(saved["authentication"]["kind"], "stored");
+    let CommandResult::Events(events) = profile_command(
+        &app,
+        Command::Invoke {
+            name: "providers".into(),
+            arguments: "list".into(),
+        },
+    )
+    .await
+    .unwrap() else {
+        panic!("expected provider catalogue")
+    };
+    let Event::Choices { choices, .. } = &events[0] else {
+        panic!("expected choices")
+    };
+    let brand = |value: &str| {
+        choices
+            .iter()
+            .find(|c| c.value == value)
+            .unwrap()
+            .provider_brand
+            .as_deref()
+    };
+    assert_eq!(brand("open:openai-1"), Some("openai"));
+    assert_eq!(brand("add-openai"), Some("openai"));
+    assert_eq!(brand("chatgpt:menu"), Some("chatgpt"));
+    assert_eq!(brand("subscription:opencode-go"), Some("opencode-go"));
+    assert_eq!(brand("google:menu"), Some("google"));
+    assert_eq!(brand(&format!("open:{imported}")), None);
     let error = submit_profile(
         &app,
         "providers",

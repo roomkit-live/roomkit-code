@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Provider setup actions sit above the desktop directory. Supported services and local runtimes show their brand marks.
+
 - The desktop Providers page lists the connection type, endpoint and authentication method. Open a connection or its models directly. Agents and providers use a continuous row highlight under the pointer.
 
 - The desktop agent directory shows connection names and compact GGUF model names, grouped by global or project scope.

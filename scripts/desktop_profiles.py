@@ -166,7 +166,11 @@ def edit_connection(find):
     button = Atspi.Role.PUSH_BUTTON
     click(find("Providers", button))
     find("Configured providers", Atspi.Role.LABEL)
-    find("Connection options", Atspi.Role.LABEL)
+    search = find("Filter choices", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN)
+    for label in ["Add provider", "Add OpenAI API", "Sign in with ChatGPT",
+                  "Connect OpenCode Go", "Sign in with Google"]:
+        action = find(label, button).get_extents(Atspi.CoordType.SCREEN)
+        assert action.y + action.height <= search.y
     click(find("Add provider", button))
     find("Provider connection", Atspi.Role.LABEL)
     click(find("Agents", button))

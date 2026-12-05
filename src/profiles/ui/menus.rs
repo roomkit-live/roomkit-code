@@ -112,6 +112,27 @@ pub(super) fn agent_menu(current: &SessionConfig, id: &str, agent: &Agent) -> Co
     choices(current, "agents", &agent.label, entries)
 }
 
+// Compatible servers can have any name and speak the same protocol as a branded API.
+fn provider_brand(provider: &Provider) -> Option<&'static str> {
+    if let Some(subscription) = provider.subscription() {
+        return Some(subscription.id);
+    }
+    if matches!(provider.authentication, Authentication::Google { .. }) {
+        return Some("gemini");
+    }
+    match provider.kind {
+        ProviderKind::Uzu => Some("uzu"),
+        ProviderKind::LlamaCpp => Some("llamacpp"),
+        _ => match url::Url::parse(&provider.base_url).ok()?.host_str()? {
+            "api.openai.com" => Some("openai"),
+            "api.anthropic.com" => Some("anthropic"),
+            "generativelanguage.googleapis.com" => Some("gemini"),
+            "openrouter.ai" => Some("openrouter"),
+            _ => None,
+        },
+    }
+}
+
 pub(in crate::profiles) fn provider_choices(
     store: &ProfileStore,
     current: &SessionConfig,
@@ -126,17 +147,21 @@ pub(in crate::profiles) fn provider_choices(
             Action::AddOpenAi.to_string(),
             "+ Add OpenAI API",
             "Connect directly to OpenAI with your API key",
-        ),
+        )
+        .with_provider_brand("openai"),
     ];
     entries.extend(super::subscriptions::ALL.iter().map(|subscription| {
         let offer = &subscription.offer;
-        choice(offer.action, offer.label, offer.description)
+        choice(offer.action, offer.label, offer.description).with_provider_brand(subscription.id)
     }));
-    entries.push(choice(
-        crate::accounts::Service::Google.action(crate::accounts::Action::Menu),
-        "Sign in with Google",
-        "Use Gemini with a Google account and a Cloud quota project",
-    ));
+    entries.push(
+        choice(
+            crate::accounts::Service::Google.action(crate::accounts::Action::Menu),
+            "Sign in with Google",
+            "Use Gemini with a Google account and a Cloud quota project",
+        )
+        .with_provider_brand("google"),
+    );
     entries.extend(store.providers().profiles.values().map(|p| {
         let mut entry = choice(
             Action::OpenProvider {
@@ -157,6 +182,7 @@ pub(in crate::profiles) fn provider_choices(
             Authentication::ChatGpt { .. } => "ChatGPT account",
             Authentication::Google { .. } => "Google account",
         };
+        entry.provider_brand = provider_brand(p).map(str::to_owned);
         entry.provider_profile = Some(Box::new(roomkit_tui::protocol::ProviderProfileSummary {
             kind: kind.into(),
             endpoint: if p.kind.is_local() {
