@@ -80,6 +80,8 @@ def scenario(project, state, resume=False):
                     assert shown(b"A request is still executing", offset), bytes(captured[-4000:])
             else:
                 raise RuntimeError("The conversation stayed busy")
+            # F6 becomes available when the running process reaches the status bar.
+            wait_for(b"Processes: 1 running", offset)
             os.write(master, b"\x1b[17~")  # F6
             wait_for(b"Background processes", offset)
             offset = len(captured)
