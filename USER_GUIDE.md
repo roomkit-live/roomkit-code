@@ -678,7 +678,7 @@ You can browse and install models before configuring an agent.
 
 ## Local Uzu chat
 
-Uzu runs chat and coding agents locally on an Apple Silicon Mac with macOS 26.4
+Uzu runs chat and coding agents locally on an Apple Silicon Mac with macOS 27
 or later. In **/models → Browse Mirai**, choose a checkpoint marked **Tool calling**
 to work with workspace files. Your agent’s tools and the conversation’s permission
 mode determine what it can do. Checkpoints marked **Text chat** can discuss code
@@ -691,7 +691,7 @@ When you continue the same conversation, Uzu can reuse the tokens it already
 processed, including with reasoning enabled. Each loaded model keeps one idle
 session. Switching rooms, editing earlier messages, changing tools or compacting
 the conversation can require processing the revised context again.
-For a source build, install Xcode's Metal compiler with
+For a source build, install the Metal compiler for Xcode 27 or later with
 `xcodebuild -downloadComponent MetalToolchain`. From the checkout, start either interface.
 
 ```sh
@@ -717,7 +717,7 @@ and save. When the model emits reasoning, the conversation shows a live **Thinki
 block that folds when it ends. Reasoning and the answer share the output token budget.
 
 For a new project, `--provider uzu` selects the provider's default model,
-`trymirai/Qwen3.5-0.8B-M`. Use `--model` for a different Mirai model ID.
+`trymirai/Qwen3.5-0.8B-M`. To run Qwen4, select `trymirai/Qwen4-35B-A3B-M` in **/models → Browse Mirai** and install the checkpoint (about 32 GB). Select it for your Uzu agent, or pass `--model trymirai/Qwen4-35B-A3B-M` at launch.
 
 ## Local GGUF models
 
