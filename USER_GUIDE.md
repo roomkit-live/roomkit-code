@@ -714,7 +714,7 @@ can disable reasoning, RoomKit starts with reasoning off. Choose **Reasoning on*
 for a switch-only model or a supported level such as **medium**. To make it
 the agent default in the desktop, open **Agents → Edit agent → Model → Reasoning effort**
 and save. When the model emits reasoning, the conversation shows a live **Thinking**
-block that folds when it ends. Reasoning and the answer share the output token budget.
+block that folds when it ends. Uzu defaults to 1,024 output tokens per generation, shared by reasoning and the answer. Set **Output budget (advanced)** in **/agents → Edit agent** to use a different limit.
 
 For a new project, `--provider uzu` selects the provider's default model,
 `trymirai/Qwen3.5-0.8B-M`. To run Qwen4, select `trymirai/Qwen4-35B-A3B-M` in **/models → Browse Mirai** and install the checkpoint (about 32 GB). Select it for your Uzu agent, or pass `--model trymirai/Qwen4-35B-A3B-M` at launch.
@@ -1804,7 +1804,7 @@ temperature, so the endpoint's default applies. OpenAI-compatible connections
 send no output limit by default; each model has its own. Set the agent's **Output budget (advanced)** in `/agents` to cap how many
 tokens one reply may write; it is sent as `max_tokens`, or as
 `max_completion_tokens` to the OpenAI models that take it, and zero is refused.
-Leave that field empty for **Auto**. Gemini then uses the provider default of 1,024 output tokens. OpenRouter leaves the output limit to the routed model. Anthropic starts with 32,000 tokens for
+Leaving the field empty uses the connection’s output policy. Uzu and Gemini each default to 1,024 output tokens per generation. OpenRouter leaves the output limit to the routed model. Anthropic starts with 32,000 tokens for
 reasoning and the answer together, bounded by known model limits and estimated
 remaining context. If it exhausts that budget before producing text or a tool
 call, Auto can double it once per turn, up to 64,000 tokens. Later rounds retain
