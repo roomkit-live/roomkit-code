@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Agent profiles have optional **Description** and **When to delegate** fields. The conversation agent can identify a specialist by name and use their profile when handing over work.
-- The terminal and desktop embed Uzu 0.7.8 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
+- The terminal and desktop embed Uzu 0.7.9 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
 
 - The terminal groups consecutive voice fragments from the same speaker and italicizes cues such as *[chuckle]*. A stray single character or a nonverbal cue alone no longer cuts off GPT-Live playback.
 - The exit report shows voice usage separately from coding costs, including call duration and an estimated charge for supported OpenAI calls. Older sessions show their recorded fragment counts.
