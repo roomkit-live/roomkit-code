@@ -113,6 +113,8 @@ fn add_first_agent(
         max_output_tokens: settings.max_output_tokens,
         thinking_budget: settings.thinking_budget,
         llama_generation: settings.llama_generation.clone(),
+        description: String::new(),
+        delegate_when: String::new(),
         instructions: String::new(),
         tools: DEFAULT_TOOL_IDS.iter().map(|s| (*s).into()).collect(),
     };

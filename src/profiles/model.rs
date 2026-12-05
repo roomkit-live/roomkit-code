@@ -103,6 +103,10 @@ pub(crate) struct Agent {
     pub thinking_budget: Option<u32>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub llama_generation: BTreeMap<String, crate::local_models::Generation>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub delegate_when: String,
     pub instructions: String,
     pub tools: Vec<String>,
 }
@@ -395,6 +399,20 @@ fn valid_google_project(id: &str) -> bool {
 }
 
 impl Agent {
+    /// Public profile details shown to this agent and to agents choosing a specialist.
+    pub(crate) fn specialty(&self) -> String {
+        let mut details = String::new();
+        if !self.description.is_empty() {
+            details.push_str("\nDescription: ");
+            details.push_str(&self.description);
+        }
+        if !self.delegate_when.is_empty() {
+            details.push_str("\nWhen to delegate: ");
+            details.push_str(&self.delegate_when);
+        }
+        details
+    }
+
     /// Display the effective local effort, including the selected GGUF's default.
     pub(super) fn local_effort(&self) -> Option<&str> {
         self.reasoning_effort.as_deref().or_else(|| {
@@ -476,6 +494,16 @@ impl Agent {
         }
         if self.max_output_tokens == Some(0) {
             return Err("Max output tokens must be a positive number of tokens, or empty".into());
+        }
+        for (field, value) in [
+            ("Description", &self.description),
+            ("When to delegate", &self.delegate_when),
+        ] {
+            if !value.is_empty() && !text(value, 512) {
+                return Err(format!(
+                    "{field} must be a single line of at most 512 bytes"
+                ));
+            }
         }
         if self.instructions.len() > 8192
             || self

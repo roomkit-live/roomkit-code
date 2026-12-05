@@ -351,6 +351,8 @@ async fn agent_form(
         max_output_tokens: None,
         thinking_budget: None,
         llama_generation: BTreeMap::new(),
+        description: String::new(),
+        delegate_when: String::new(),
         instructions: String::new(),
         tools: if caps.as_ref().is_some_and(|c| !c.tools()) {
             Vec::new()
@@ -442,8 +444,24 @@ fn agent_identity_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
     ]
 }
 
-fn agent_settings_fields(a: &Agent, scope: Scope, llama_cpp: bool) -> [FormField; 4] {
+fn agent_settings_fields(a: &Agent, scope: Scope, llama_cpp: bool) -> [FormField; 6] {
     [
+        field(
+            "description",
+            "Description",
+            &a.description,
+            "A short introduction for other agents, e.g. End-to-end test developer specializing in Playwright",
+            false,
+            FieldKind::Text,
+        ),
+        field(
+            "delegate_when",
+            "When to delegate",
+            &a.delegate_when,
+            "Tasks to hand to this agent, e.g. Writing browser tests or investigating flaky E2E runs",
+            false,
+            FieldKind::Text,
+        ),
         field(
             "instructions",
             "Instructions",

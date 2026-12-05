@@ -13,15 +13,20 @@ impl State {
                 .store
                 .agents()
                 .into_iter()
-                .map(|(agent, _)| (agent.id, agent.label))
+                .map(|(agent, _)| crate::delegation::RosterEntry {
+                    specialty: agent.specialty(),
+                    id: agent.id,
+                    label: agent.label,
+                })
                 .collect(),
             None => Vec::new(),
         };
         if self.runtime.remote_worker && self.runtime.delegation.is_some() {
-            agents.push((
-                crate::names::REMOTE_AGENT.into(),
-                crate::remote::LABEL.into(),
-            ));
+            agents.push(crate::delegation::RosterEntry {
+                id: crate::names::REMOTE_AGENT.into(),
+                label: crate::remote::LABEL.into(),
+                specialty: String::new(),
+            });
         }
         self.runtime.roster.set(agents);
     }

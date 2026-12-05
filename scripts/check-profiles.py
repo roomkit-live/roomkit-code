@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         offset = send(b"\x13")  # Ctrl+S, with terminal flow control disabled.
         wait_for(b"Tab commands", offset)
 
-    def add_agent(identifier, label, model):
+    def add_agent(identifier, label, model, description, delegate_when):
         after_turn("/agents", "Agents · global".encode())
         offset = send(b"\r")
         # + Add agent lists the one connection's models; these are typed.
@@ -159,7 +159,9 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         send("Type a model ID")
         offset = send(b"\r")
         wait_for(b"Agent profile", offset)
-        fields([identifier, label, None, model, "32768", None, None, "Fixture instructions", "read"])
+        fields([identifier, label, None, model, "32768", None, None,
+                description, delegate_when,
+                f"Instructions for {identifier} only", "read"])
         save()
         wait_for(model.encode())
 
@@ -216,16 +218,16 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         connections = json.loads((state / "connections.json").read_text())
         assert connections["profiles"]["fixture"]["authentication"]["key"] == secret
         assert (state / "connections.json").stat().st_mode & 0o777 == 0o600
-        add_agent("first", "First agent", "fixture-a")
+        add_agent("first", "Simon", "fixture-a", "Test developer specializing in Playwright", "End-to-end tests")
         command("Hello first", b"Answer from fixture-a.")
         wait_for(b"Execution Completed")
-        add_agent("second", "Second agent", "fixture-b")
+        add_agent("second", "Second agent", "fixture-b", "Release engineer", "Packaging releases")
         offset = len(captured)
-        command("Hello second", b"Answer from fixture-b.")
+        command("Who handles our end-to-end tests?", b"Answer from fixture-b.")
         wait_for(b"Execution Completed", offset)
         after_turn("/agents", "Agents · global".encode())
-        offset = send("First agent")
-        wait_for(b"Filter: First agent", offset)
+        offset = send("Simon")
+        wait_for(b"Filter: Simon", offset)
         offset = send(b"\r")
         wait_for(b"Select agent", offset)
         offset = send(b"\r")
@@ -239,6 +241,10 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         for request in requests:
             declared = {t["function"]["name"] for t in request["tools"]}
             assert shared <= declared and len(declared - shared) == 1, declared
+        directory = requests[1]["messages"][-1]["content"]
+        assert "first (Simon)\nDescription: Test developer specializing in Playwright" in directory
+        assert "When to delegate: End-to-end tests" in directory
+        assert "Instructions for first only" not in directory
         # Reopening a secret never reveals it; Escape does not change storage.
         before = (state / "connections.json").read_bytes()
         after_turn("/providers", b"Providers")
@@ -268,12 +274,12 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         wait_for(b"Enter send", offset)
         # An agent's model is chosen from its connection's list, in its form.
         command("/agents list", "Agents · global".encode())
-        send("First agent")
+        send("Simon")
         offset = send(b"\r")
         wait_for(b"Change model", offset)
         send("Change model")
         offset = send(b"\r")
-        wait_for("First agent · choose a model".encode(), offset)
+        wait_for("Simon · choose a model".encode(), offset)
         offset = send(b"\r")
         wait_for(b"Agent profile", offset)
         wait_for(b"fixture-discovered", offset)
@@ -302,7 +308,7 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         assert "second" in json.loads((state / "agents.json").read_text())["agents"]
         offset = send(b"\x1b")
         wait_for(b"Enter send", offset)
-        for identifier, label in [("second", "Second agent"), ("first", "First agent")]:
+        for identifier, label in [("second", "Second agent"), ("first", "Simon")]:
             command(f"/agents delete {identifier}", f"Delete {label}".encode())
             send(b"\x1b[B")
             offset = send(b"\r")

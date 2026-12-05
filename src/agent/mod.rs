@@ -254,6 +254,13 @@ pub(crate) fn text_chat(
     let mut prompt = String::from(
         "You are a local text chat assistant in RoomKit Code. Discuss the conversation and code supplied by the user. You have no access to workspace files or commands.",
     );
+    let specialty = profile.specialty();
+    if !specialty.is_empty() {
+        prompt.push_str(&format!(
+            "\nCurrent agent: {} (ID: {}).{specialty}",
+            profile.label, profile.id
+        ));
+    }
     if !profile.instructions.is_empty() {
         prompt.push_str("\n\n");
         prompt.push_str(&profile.instructions);

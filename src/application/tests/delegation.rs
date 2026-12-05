@@ -92,6 +92,9 @@ async fn with_a_reviewer(settings: &Settings) {
     let mut review = document["agents"]["code"].clone();
     review["id"] = json!("review");
     review["label"] = json!("Review");
+    review["description"] = json!("Playwright test developer");
+    review["delegate_when"] = json!("Write or debug end-to-end tests");
+    review["instructions"] = json!("Keep the browser trace on test failure.");
     document["agents"]["review"] = review;
     std::fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
 }
@@ -198,7 +201,11 @@ async fn an_agent_hands_a_task_to_another_and_says_its_result() {
         .find(|tool| tool["function"]["name"] == "delegate_task")
         .unwrap();
     assert!(delegate["function"]["parameters"]["properties"]["share_channels"].is_null());
-    assert!(first.to_string().contains("review (Review)"));
+    let directory = first["messages"].to_string();
+    assert!(directory.contains("review (Review)"));
+    assert!(directory.contains("Description: Playwright test developer"));
+    assert!(directory.contains("When to delegate: Write or debug end-to-end tests"));
+    assert!(!directory.contains("Keep the browser trace on test failure."));
 
     // The worker read the task and its context, under Ask, and none of the
     // conversation; its write needed an approval, and no view stayed to give it.
@@ -206,6 +213,7 @@ async fn an_agent_hands_a_task_to_another_and_says_its_result() {
     assert_eq!(worker.len(), 2, "{worker:?}");
     assert!(worker[0].contains("Review the diff") && worker[0].contains("BRANCH_MARK"));
     assert!(worker[0].contains("Application mode: Ask"));
+    assert!(worker[0].contains("Keep the browser trace on test failure."));
     assert!(!worker[0].contains("Inspect the project."));
     assert!(worker[1].contains("not approved"), "{}", worker[1]);
     assert!(!project.path().join("worker.txt").exists());

@@ -909,8 +909,8 @@ global agent never inherits the choices a project kept for an earlier one with
 the same ID.
 
 In the desktop **Agents** page, open a profile and choose **Edit agent**.
-**General** contains the identity, scope and instructions. **Model** contains the
-connection, model capabilities and token limits. In **Tools**, search by name,
+**General** contains the identity, scope, description, delegation guidance and
+instructions. **Model** contains the connection, model capabilities and token limits. In **Tools**, search by name,
 tool ID or group and check the tools the agent can use. The selection persists
 when you change the search or switch tabs. **Save** applies all three tabs.
 In the terminal, enter comma-separated tool IDs in **Tools**. An empty selection
@@ -965,7 +965,16 @@ model output.
 
 An agent can hand a task to another agent of the project, project or global,
 with `delegate_task`. Each turn's application instruction lists the agents it
-can choose, by ID and label; a task for itself or for no configured agent is
+can choose by ID and name. In **/agents**, fill in **Description** with a
+short introduction to the agent and **When to delegate** with the tasks it
+handles. Each field takes one optional line of up to 512 bytes. Simon’s description could be
+“End-to-end test developer specializing in Playwright” and his delegation
+guidance “Write browser tests and investigate flaky E2E runs”. The conversation
+agent can then answer “Who handles our browser tests?” directly from the list.
+Use **Instructions** for how Simon should do the work. The list shared with
+other agents includes only his public profile details.
+
+A task for the conversation agent itself or for no configured agent is
 refused. The other agent works in a conversation of its own, in the
 background, while the first goes on; when it is done, the first agent says its
 result, or that it failed, in a turn of its own. `task_status` lists the

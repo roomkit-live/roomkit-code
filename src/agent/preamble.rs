@@ -258,8 +258,11 @@ fn base_prompt(
     let available = available(tools, listing);
     let instructions = instructions(tools, !matches!(listing, ToolListing::Declared), shell);
     format!(
-        "{instructions}\nCurrent agent: {} (ID: {}). Answer as this selected participant. Other participants may have different tools and providers.\nAgent instructions:\n{}\n{available}\n",
-        profile.label, profile.id, profile.instructions
+        "{instructions}\nCurrent agent: {} (ID: {}). Answer as this selected participant. Other participants may have different tools and providers.{}\nAgent instructions:\n{}\n{available}\n",
+        profile.label,
+        profile.id,
+        profile.specialty(),
+        profile.instructions
     )
 }
 

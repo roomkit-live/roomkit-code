@@ -80,24 +80,32 @@ pub(crate) fn nesting_refusal(depth: usize) -> Option<String> {
     })
 }
 
-/// The agents a task can be handed to, by ID with their labels, as the
+/// The public details of one agent in the project's directory.
+#[derive(Clone)]
+pub(crate) struct RosterEntry {
+    pub id: String,
+    pub label: String,
+    pub specialty: String,
+}
+
+/// The agents a task can be handed to, as the
 /// project's and the global agent files list them now.
 #[derive(Default)]
-pub(crate) struct Roster(RwLock<Vec<(String, String)>>, std::sync::atomic::AtomicBool);
+pub(crate) struct Roster(RwLock<Vec<RosterEntry>>, std::sync::atomic::AtomicBool);
 
 impl Roster {
     pub(crate) fn enable_pool(&self, enabled: bool) {
         self.1.store(enabled, std::sync::atomic::Ordering::Relaxed);
     }
-    pub(crate) fn set(&self, agents: Vec<(String, String)>) {
+    pub(crate) fn set(&self, agents: Vec<RosterEntry>) {
         *crate::sync::write(&self.0) = agents;
     }
 
     /// The agents `caller` can hand a task to: every other one.
-    pub(crate) fn targets(&self, caller: &str) -> Vec<(String, String)> {
+    pub(crate) fn targets(&self, caller: &str) -> Vec<RosterEntry> {
         crate::sync::read(&self.0)
             .iter()
-            .filter(|(id, _)| id != caller)
+            .filter(|entry| entry.id != caller)
             .cloned()
             .collect()
     }
@@ -106,8 +114,8 @@ impl Roster {
     pub(crate) fn label(&self, id: &str) -> String {
         crate::sync::read(&self.0)
             .iter()
-            .find(|(known, _)| known == id)
-            .map_or_else(|| id.to_owned(), |(_, label)| label.clone())
+            .find(|entry| entry.id == id)
+            .map_or_else(|| id.to_owned(), |entry| entry.label.clone())
     }
 
     /// What a turn of `caller` reads of the agents it can delegate to, which
@@ -120,11 +128,11 @@ impl Roster {
         }
         let listed: Vec<String> = targets
             .iter()
-            .map(|(id, label)| format!("{id} ({label})"))
+            .map(|entry| format!("- {} ({}){}", entry.id, entry.label, entry.specialty))
             .collect();
         let mut text = format!(
-            "Agents you can hand a task to with delegate_task, by ID: {}.",
-            listed.join(", ")
+            "Agents you can hand a task to with delegate_task, by ID. When asked who handles something, answer directly from these profiles.\n{}",
+            listed.join("\n")
         );
         if self.1.load(std::sync::atomic::Ordering::Relaxed) {
             text.push_str(r#" The remote-linux agent can run on multiple executor machines. For questions about which machines are available, call list_executors for the live inventory. When handing a task to remote-linux, set the executor field of context for required OS, local agent profile ID, labels and available RAM. Look up the exposed profile IDs, models and tools with list_executors. To message the same worker again, copy child_room_id from delegate_task into send_message.to, or use the exact to address from list_sessions. You can continue that conversation after its task ends. The worker reports back when its task ends. To use a particular agent on the worker, set context.executor.profile to its exact ID. Example context: {"executor":{"os":"linux","labels":{"role":"review"},"min_ram_mib":512}}. For a Rust test at an exact revision, set context.executor.test_commit to the full Git SHA. Ask each worker to report the verified commit, exit status and duration. For a consultation, set context.executor.consultation to true on both tasks, and give the asking task the other task_id returned by delegate_task. Both tasks need to be running at the same time. Omit constraints the task does not require."#);
@@ -135,10 +143,10 @@ impl Roster {
     /// Why `caller` cannot hand a task to `target`, if it cannot.
     pub(crate) fn refusal(&self, caller: &str, target: &str) -> Option<String> {
         let targets = self.targets(caller);
-        if targets.iter().any(|(id, _)| id == target) {
+        if targets.iter().any(|entry| entry.id == target) {
             return None;
         }
-        let ids: Vec<&str> = targets.iter().map(|(id, _)| id.as_str()).collect();
+        let ids: Vec<&str> = targets.iter().map(|entry| entry.id.as_str()).collect();
         Some(if ids.is_empty() {
             "No other agent is configured: there is no agent to hand this task to.".to_owned()
         } else {
@@ -287,8 +295,16 @@ mod tests {
     fn roster() -> Roster {
         let roster = Roster::default();
         roster.set(vec![
-            ("code".into(), "Code".into()),
-            ("review".into(), "Reviewer".into()),
+            RosterEntry {
+                id: "code".into(),
+                label: "Code".into(),
+                specialty: String::new(),
+            },
+            RosterEntry {
+                id: "review".into(),
+                label: "Reviewer".into(),
+                specialty: String::new(),
+            },
         ]);
         roster
     }
@@ -318,7 +334,7 @@ mod tests {
         let roster = roster();
         assert_eq!(
             roster.instruction("code").unwrap(),
-            "Agents you can hand a task to with delegate_task, by ID: review (Reviewer)."
+            "Agents you can hand a task to with delegate_task, by ID. When asked who handles something, answer directly from these profiles.\n- review (Reviewer)"
         );
         assert_eq!(roster.refusal("code", "review"), None);
         assert_eq!(
@@ -326,7 +342,11 @@ mod tests {
             "Hand a task only to one of these agents: review."
         );
         assert!(roster.refusal("code", "terminal").is_some());
-        roster.set(vec![("code".into(), "Code".into())]);
+        roster.set(vec![RosterEntry {
+            id: "code".into(),
+            label: "Code".into(),
+            specialty: String::new(),
+        }]);
         assert_eq!(roster.instruction("code"), None);
         assert!(
             roster
