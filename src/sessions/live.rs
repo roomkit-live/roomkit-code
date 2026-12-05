@@ -153,11 +153,7 @@ async fn events(
     // A running compaction's seconds are counted on screen.
     let poll = (poll || compactions.compacting(room)).then_some(POLL);
     let poll = poll.into_iter().chain(delegated.poll).min();
-    if profiles.gui && delegated.has_tasks {
-        sidebar.sections.insert(0, delegated.section);
-    } else {
-        sidebar.sections.push(delegated.section);
-    }
+    sidebar.sections.push(delegated.section);
     if let Some(section) = services.hooks.sidebar(current) {
         sidebar.sections.push(section);
     }

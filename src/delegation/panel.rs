@@ -229,7 +229,6 @@ pub(crate) struct Live {
     /// The open panel as it stands now.
     pub(crate) panel: Option<Event>,
     pub(crate) section: SidebarSection,
-    pub(crate) has_tasks: bool,
     /// What the conversation's tasks cost, which the view adds to its own.
     pub(crate) cost: Event,
     /// How soon the view needs them again, if it does.
@@ -247,11 +246,9 @@ pub(crate) async fn live(
     let related = related_cost(kit, profiles, tasks, current).await;
     let update = update(kit, profiles, current).await;
     let follows = update.as_ref().is_some_and(|(_, follows)| *follows);
-    let family = tasks.family(room);
-    let counting = family.iter().any(|(_, task)| task.running());
+    let counting = tasks.family(room).iter().any(|(_, task)| task.running());
     Live {
         panel: update.map(|(event, _)| event),
-        has_tasks: !family.is_empty(),
         section: render::sidebar(
             tasks,
             room,
