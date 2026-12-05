@@ -61,9 +61,13 @@ jobs:
           base=https://github.com/roomkit-live/roomkit-code/releases
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           asset="roomkit-code-v$version-$ARCH-unknown-linux-gnu.sha256"
-          if ! curl --proto '=https' -fsIL -o /dev/null "$base/download/v$version/$asset"; then
-            latest=$(curl --proto '=https' -fsS -o /dev/null -w '%{redirect_url}' "$base/latest")
+          if ! curl --proto '=https' --retry 3 -fsIL -o /dev/null "$base/download/v$version/$asset"; then
+            latest=$(curl --proto '=https' --retry 3 -fsS -o /dev/null -w '%{redirect_url}' "$base/latest")
             latest=${latest##*/v}
+            if ! printf '%s\n' "$latest" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+              echo "::error::No published release found at $base/latest"
+              exit 1
+            fi
             echo "::notice::v$version is not published yet; checking the example with v$latest"
             echo "ROOMKIT_CODE_VERSION=$latest" >> "$GITHUB_ENV"
           fi
