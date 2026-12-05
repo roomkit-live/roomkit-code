@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop agent directory shows connection names and compact GGUF model names, grouped by global or project scope.
+
 - Desktop agent replies format Markdown as they arrive. Recipient suggestions in the `@` menu can be selected at the right edge.
 
 - Agent profiles have optional **Description** and **When to delegate** fields. The conversation agent can identify a specialist by name and use their profile when handing over work.

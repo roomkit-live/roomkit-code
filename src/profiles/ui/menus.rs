@@ -171,7 +171,7 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
                 agent.description.lines().collect::<Vec<_>>().join(" ")
             )
         };
-        entries.push(choice(
+        let mut entry = choice(
             Action::OpenAgent(&agent.id).to_string(),
             format!(
                 "{}{}",
@@ -183,7 +183,25 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
                 agent.label
             ),
             detail,
-        ));
+        );
+        let connection = store.provider(&agent.provider);
+        let model = connection
+            .filter(|p| p.kind == ProviderKind::LlamaCpp)
+            .and_then(|_| crate::local_models::display_name(&agent.model))
+            .unwrap_or(agent.model);
+        entry.agent_profile = Some(Box::new(roomkit_tui::protocol::AgentProfileSummary {
+            group: match scope {
+                Scope::Global => "Global agents",
+                Scope::Project => "Project agents",
+            }
+            .into(),
+            purpose: agent.description,
+            connection: connection
+                .map_or("Unavailable connection", |p| p.label.as_str())
+                .into(),
+            model,
+        }));
+        entries.push(entry);
     }
     choices(
         current,
