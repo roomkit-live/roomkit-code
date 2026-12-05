@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Click the version number at the bottom of the desktop Details panel to open the updater.
+
 - In the desktop app, clicking a delegated task opens its conversation directly. The task list shows the assignment, state, duration and executor placement when available. A fixed button in the task room returns to the parent conversation.
 
 - Desktop code blocks and shell commands have a copy button. Edit, activate or delete agents directly from the desktop catalogue. The agent editor lists models for the selected connection and links to the model library. RoomKit generates an internal UUID for each new agent. The desktop configuration pages group provider fields and keep search and actions above the scrolling list.
