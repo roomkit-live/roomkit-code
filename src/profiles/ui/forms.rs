@@ -481,7 +481,7 @@ fn agent_settings_fields(a: &Agent, scope: Scope, llama_cpp: bool) -> [FormField
             &a.description,
             "A short introduction for other agents, e.g. End-to-end test developer specializing in Playwright",
             false,
-            FieldKind::Text,
+            FieldKind::Multiline,
         ),
         field(
             "delegate_when",
@@ -489,7 +489,7 @@ fn agent_settings_fields(a: &Agent, scope: Scope, llama_cpp: bool) -> [FormField
             &a.delegate_when,
             "Tasks to hand to this agent, e.g. Writing browser tests or investigating flaky E2E runs",
             false,
-            FieldKind::Text,
+            FieldKind::Multiline,
         ),
         field(
             "instructions",

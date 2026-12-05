@@ -93,7 +93,7 @@ async fn with_a_reviewer(settings: &Settings) {
     review["id"] = json!("review");
     review["label"] = json!("Review");
     review["description"] = json!("Playwright test developer");
-    review["delegate_when"] = json!("Write or debug end-to-end tests");
+    review["delegate_when"] = json!("Write or debug end-to-end tests\nInvestigate flaky suites");
     review["instructions"] = json!("Keep the browser trace on test failure.");
     document["agents"]["review"] = review;
     std::fs::write(&path, serde_json::to_vec(&document).unwrap()).unwrap();
@@ -204,7 +204,11 @@ async fn an_agent_hands_a_task_to_another_and_says_its_result() {
     let directory = first["messages"].to_string();
     assert!(directory.contains("review (Review)"));
     assert!(directory.contains("Description: Playwright test developer"));
-    assert!(directory.contains("When to delegate: Write or debug end-to-end tests"));
+    assert!(
+        directory.contains(
+            "When to delegate: Write or debug end-to-end tests\nInvestigate flaky suites"
+        )
+    );
     assert!(!directory.contains("Keep the browser trace on test failure."));
 
     // The worker read the task and its context, under Ask, and none of the

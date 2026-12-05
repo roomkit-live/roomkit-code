@@ -499,10 +499,12 @@ impl Agent {
             ("Description", &self.description),
             ("When to delegate", &self.delegate_when),
         ] {
-            if !value.is_empty() && !text(value, 512) {
-                return Err(format!(
-                    "{field} must be a single line of at most 512 bytes"
-                ));
+            if value.len() > 512
+                || value
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+            {
+                return Err(format!("{field} must contain at most 512 bytes of text"));
             }
         }
         if self.instructions.len() > 8192

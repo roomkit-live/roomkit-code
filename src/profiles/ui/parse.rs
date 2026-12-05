@@ -141,8 +141,8 @@ pub(super) fn parse_agent(
                 .and_then(|id| store.agent(id))
                 .map(|a| a.llama_generation)
                 .unwrap_or_default(),
-            description: value(values, "description").trim().into(),
-            delegate_when: value(values, "delegate_when").trim().into(),
+            description: value(values, "description").trim().replace("\r\n", "\n"),
+            delegate_when: value(values, "delegate_when").trim().replace("\r\n", "\n"),
             instructions: value(values, "instructions").into(),
             mcp: original
                 .and_then(|id| store.agent(id))

@@ -967,7 +967,7 @@ An agent can hand a task to another agent of the project, project or global,
 with `delegate_task`. Each turn's application instruction lists the agents it
 can choose by ID and name. In **/agents**, fill in **Description** with a
 short introduction to the agent and **When to delegate** with the tasks it
-handles. Each field takes one optional line of up to 512 bytes. Simon’s description could be
+handles. Both fields are optional and accept multiple lines, up to 512 bytes each. Simon’s description could be
 “End-to-end test developer specializing in Playwright” and his delegation
 guidance “Write browser tests and investigate flaky E2E runs”. The conversation
 agent can then answer “Who handles our browser tests?” directly from the list.
