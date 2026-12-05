@@ -1230,6 +1230,22 @@ async fn desktop_task_navigation_opens_the_room_while_the_worker_streams() {
     assert!(!app.profiles.resources.tasks.panel.is_open());
     client.try_send(invoke(4, &task.room, "back", "")).unwrap();
     snapshot_of(&client, "main").await;
+    until(&client, |event| match event {
+        Event::SidebarChanged {
+            conversation,
+            sidebar: Some(sidebar),
+        } if conversation.as_str() == "main" => {
+            assert!(
+                sidebar
+                    .sections
+                    .windows(2)
+                    .any(|pair| { pair[0].title == "Processes" && pair[1].title == "Tasks" })
+            );
+            Some(())
+        }
+        _ => None,
+    })
+    .await;
     client
         .try_send(invoke(5, "main", "tasks", &task.id))
         .unwrap();
