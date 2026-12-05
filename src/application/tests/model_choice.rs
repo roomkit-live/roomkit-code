@@ -2,7 +2,7 @@
 //! connection, and for the current agent with `/model`.
 mod gguf;
 use super::*;
-use roomkit_tui::protocol::Choice;
+use roomkit_tui::protocol::{Choice, FormValues};
 use roomkit_tui_engine::CommandResult;
 
 async fn model(app: &Application, arguments: &str) -> CommandResult {
@@ -613,5 +613,73 @@ async fn forged_or_stale_model_choices_are_refused_before_any_form() {
         .await;
         assert!(answer.is_err(), "{command} {arguments:?}");
     }
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn inline_model_lookup_preserves_the_agent_form_and_scopes_the_provider() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let CommandResult::Events(events) = invoke(&app, "agents", "edit:code").await else {
+        panic!("agent editor")
+    };
+    let form = events
+        .into_iter()
+        .find_map(|e| match e {
+            Event::Form { form, .. } => Some(form),
+            _ => None,
+        })
+        .unwrap();
+    let mut fields = form
+        .fields
+        .iter()
+        .map(|f| (f.name.clone(), f.value.clone()))
+        .collect::<FormValues>();
+    let search = |form: &str, provider: &str| Command::Search {
+        name: "agents".into(),
+        search: format!("profile-models {form}").into(),
+        query: provider.into(),
+    };
+    let provider = fields.get("provider").unwrap();
+    assert!(
+        profile_command(&app, search("stale", provider))
+            .await
+            .is_err()
+    );
+    assert!(
+        profile_command(&app, search(form.id.as_str(), "foreign"))
+            .await
+            .is_err()
+    );
+    let CommandResult::Events(results) = profile_command(&app, search(form.id.as_str(), provider))
+        .await
+        .unwrap()
+    else {
+        panic!("models")
+    };
+    assert!(results.iter().any(|event| match event {
+        Event::SearchResults { choices, .. } => values(choices) == ["discovered-model"],
+        _ => false,
+    }));
+    fields.insert("model", "discovered-model");
+    assert!(matches!(
+        profile_command(
+            &app,
+            Command::SubmitForm {
+                name: "agents".into(),
+                form: form.id,
+                values: Box::new(fields)
+            }
+        )
+        .await
+        .unwrap(),
+        CommandResult::Switch(_)
+    ));
+    let saved = opened(&invoke(&app, "agents", "edit:code").await);
+    assert_eq!(saved["model"], "discovered-model");
+    assert_eq!(saved["context"], "32768");
     app.close().await.unwrap();
 }

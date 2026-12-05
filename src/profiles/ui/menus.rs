@@ -162,17 +162,14 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
         "Choose its connection and model, then its instructions and tools",
     )];
     for (agent, scope) in store.agents() {
-        let settings = format!(
-            "{} · {} · {} · {}",
-            agent.id,
-            scope.value(),
-            agent.provider,
-            agent.model
-        );
+        let settings = format!("{} · {} · {}", scope.value(), agent.provider, agent.model);
         let detail = if agent.description.is_empty() {
             settings
         } else {
-            format!("{} · {settings}", agent.description)
+            format!(
+                "{} · {settings}",
+                agent.description.lines().collect::<Vec<_>>().join(" ")
+            )
         };
         entries.push(choice(
             Action::OpenAgent(&agent.id).to_string(),

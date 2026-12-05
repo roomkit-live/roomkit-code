@@ -48,6 +48,33 @@ impl Pending {
         }
     }
 }
+struct AgentEdit<'a> {
+    original: Option<&'a str>,
+    values: &'a FormValues,
+    gguf: Option<String>,
+    inherit_context: bool,
+    inherit_effort: bool,
+}
+
+impl<'a> AgentEdit<'a> {
+    fn new(original: Option<&'a str>, values: &'a FormValues, form: &FormSpec) -> Self {
+        let unchanged = |name: &str| {
+            form.fields
+                .iter()
+                .find(|f| f.name == name)
+                .is_some_and(|f| Some(f.value.as_str()) == values.get(name))
+        };
+        let switched = !unchanged("model") || !unchanged("provider");
+        Self {
+            original,
+            values,
+            gguf: generation::profile_model(form, values),
+            inherit_context: switched && unchanged("context"),
+            inherit_effort: switched && unchanged("effort"),
+        }
+    }
+}
+
 #[derive(Clone)]
 enum Target {
     Provider(Option<String>),
@@ -145,17 +172,22 @@ impl Profiles {
                 search,
                 query,
             } => {
-                let Some(args) = search.strip_prefix("gguf ") else {
+                let choices = if name == "agents"
+                    && let Some(form) = search.strip_prefix("profile-models ")
+                {
+                    self.editor_models(current.room.as_str(), form, &query)
+                        .await?
+                } else if let Some(args) = search.strip_prefix("gguf ") {
+                    local::search(&name, args, &query).await?
+                } else {
                     return Err("Unknown search".into());
                 };
-                local::search(&name, args, &query).await.map(|choices| {
-                    CommandResult::Events(vec![Event::SearchResults {
-                        conversation: current.room.as_str().into(),
-                        request: request.id,
-                        search: search.into(),
-                        choices,
-                    }])
-                })
+                Ok(CommandResult::Events(vec![Event::SearchResults {
+                    conversation: current.room.as_str().into(),
+                    request: request.id,
+                    search: search.into(),
+                    choices,
+                }]))
             }
             Command::Invoke { name, arguments } => {
                 if let Some(args) = arguments.strip_prefix("gguf ") {
@@ -424,8 +456,7 @@ impl Profiles {
                     .await?;
             }
             Target::Agent(original) => {
-                let gguf = generation::profile_model(&pending.form, values);
-                let edit = (original.as_deref(), values, gguf.as_deref());
+                let edit = AgentEdit::new(original.as_deref(), values, &pending.form);
                 self.save_agent_form(kit, terminal, &mut state, &mut next, edit)
                     .await?;
             }
@@ -500,14 +531,26 @@ impl Profiles {
         terminal: &ChannelId,
         state: &mut State,
         next: &mut SessionConfig,
-        (original, values, gguf): (Option<&str>, &FormValues, Option<&str>),
+        edit: AgentEdit<'_>,
     ) -> Result<(), String> {
         // A provider may have been deleted while this form was open.
         state.reload_providers()?;
-        let before = original
+        let before = edit
+            .original
             .and_then(|id| state.store.agent(id))
             .map(|agent| conversation::own(&agent));
-        let (profile, scope) = parse_agent(values, original, gguf, &state.store)?;
+        let (mut profile, scope) = parse_agent(
+            edit.values,
+            edit.original,
+            edit.gguf.as_deref(),
+            &state.store,
+        )?;
+        self.model_defaults(
+            state,
+            &mut profile,
+            edit.inherit_context,
+            edit.inherit_effort,
+        );
         let saved = conversation::own(&profile);
         let provider = state
             .store
