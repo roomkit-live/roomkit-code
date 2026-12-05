@@ -13,6 +13,9 @@ fn storage_host(host: &str) -> bool {
             | "cdn-lfs-eu-1.hf.co"
             | "us.aws.cdn.hf.co"
             | "us.gcp.cdn.hf.co"
+            | "eu.aws.cdn.hf.co"
+            | "eu.gcp.cdn.hf.co"
+            | "cas-bridge-direct.xethub.hf.co"
             | "cas-bridge.xethub.hf.co"
             | "cas-bridge.xethub-eu.hf.co"
             | "cas-server.xethub.hf.co"
@@ -44,6 +47,12 @@ fn public_address(ip: IpAddr) -> bool {
                 || (a == 203 && b == 0 && c == 113))
         }
         IpAddr::V6(ip) => {
+            // DNS64 embeds the destination IPv4 address in the well-known /96.
+            if let [0x64, 0xff9b, 0, 0, 0, 0, hi, lo] = ip.segments() {
+                let [a, b] = hi.to_be_bytes();
+                let [c, d] = lo.to_be_bytes();
+                return public_address([a, b, c, d].into());
+            }
             let [a, b, ..] = ip.segments();
             (0x2000..=0x3fff).contains(&a)
                 && !(a == 0x2001 && (b < 0x200 || b == 0xdb8))
@@ -107,11 +116,13 @@ mod tests {
             "10.0.0.1",
             "169.254.169.254",
             "::ffff:10.0.0.1",
+            "64:ff9b::7f00:1",
             "fc00::1",
             "fe80::1",
         ] {
             assert!(!public_address(ip.parse()?));
         }
+        assert!(public_address("64:ff9b::101:101".parse()?));
         assert!(public_address("1.1.1.1".parse()?));
         Ok(())
     }

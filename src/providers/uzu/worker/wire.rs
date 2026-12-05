@@ -10,7 +10,7 @@ use roomkit_ai::{
 };
 use roomkit_providers_python_forms::{As, Form};
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub(super) type Reply = Result<As<StreamEvent>, Failure>;
 
@@ -129,11 +129,38 @@ pub(super) fn request(ctx: &AiContext) -> Result<serde_json::Value, ProviderErro
     Ok(form)
 }
 
+// A frame can carry several image attachments alongside the transcript.
+const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
+
+pub(super) async fn read(reader: &mut (impl AsyncBufRead + Unpin)) -> io::Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::new();
+    let size = reader
+        .take((MAX_FRAME_BYTES + 1) as u64)
+        .read_until(b'\n', &mut bytes)
+        .await?;
+    if size == 0 {
+        return Ok(None);
+    }
+    if size > MAX_FRAME_BYTES || bytes.pop() != Some(b'\n') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Invalid or oversized Uzu frame",
+        ));
+    }
+    Ok(Some(bytes))
+}
+
 pub(super) async fn write(
     writer: &mut (impl AsyncWrite + Unpin),
     value: &impl Serialize,
 ) -> io::Result<()> {
     let mut bytes = serde_json::to_vec(value)?;
+    if bytes.len() >= MAX_FRAME_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Uzu frame exceeds its size limit",
+        ));
+    }
     bytes.push(b'\n');
     writer.write_all(&bytes).await
 }

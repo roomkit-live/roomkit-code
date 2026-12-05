@@ -65,7 +65,7 @@ async fn gguf_sampling_reaches_chat_and_streaming_requests() -> crate::Result<()
         assert_eq!(body["messages"][0]["reasoning_content"], "previous thought");
         assert_eq!(
             body["chat_template_kwargs"],
-            json!({"enable_thinking":false,"reasoning_effort":"off"})
+            json!({"enable_thinking":false})
         );
         for (key, expected) in [
             ("temperature", json!(0.7)),
@@ -79,6 +79,11 @@ async fn gguf_sampling_reaches_chat_and_streaming_requests() -> crate::Result<()
             assert_eq!(body[key], expected, "{key}");
         }
     }
+    let default_wire =
+        Generation::default().wire(&managed, 4096, std::time::Duration::from_secs(5))?;
+    default_wire.generate(&context).await?;
+    let defaults = requests.recv().await.ok_or("missing default request")?;
+    assert!(defaults.get("temperature").is_none());
     fixture.abort();
     Ok(())
 }

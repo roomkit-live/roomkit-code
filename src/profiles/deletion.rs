@@ -169,6 +169,7 @@ impl Profiles {
         let removed = state.remove_agent(id, next.as_deref());
         self.saved_or_detached(kit, &current, attached, removed)
             .await?;
+        self.resources.computer.forget(|(_, agent)| agent == id);
         state.runtime.disable(id);
         if selected {
             state.runtime.setup_error = None;

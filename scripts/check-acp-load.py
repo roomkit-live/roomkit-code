@@ -124,19 +124,28 @@ async def exercise(binary, root, model):
         assert "Remember the green notebook." in str(request["messages"])
         assert "Noted." in str(request["messages"])
         tools = [t["function"]["name"] for t in request["tools"]]
+        assert "ask_user" not in tools
         assert "mcp__acp_second__read" in tools and "mcp__acp_first__read" not in tools
         closed, _ = await new.request("session/close", {"sessionId": session})
         assert "result" in closed
         again, updates = await new.request("session/load", {**load, "mcpServers": []})
         assert "result" in again and updates[-1]["update"]["content"]["text"] == "The green notebook."
         assert len(model.requests) == 3
+        asked = await asyncio.wait_for(prompt(new, session, "Ask me which color."), timeout=10)
+        assert asked[-1]["content"]["text"] == "Tool unavailable.", asked
+        assert any(u["sessionUpdate"] == "tool_call" and u["title"].startswith("ask_user") for u in asked), asked
+        assert len(model.requests) == 5
+        assert any(m["role"] == "tool" and "Tool 'ask_user' is not declared" in str(m["content"])
+                   for m in model.requests[-1]["messages"])
 
 
 if __name__ == "__main__":
     metadata = subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"])
     binary = Path(json.loads(metadata)["target_directory"]) / "debug" / "roomkit-code"
     with tempfile.TemporaryDirectory(prefix="roomkit-acp-load-") as temp:
-        model = Model([call("list", path="."), "Noted.", "The green notebook."])
+        model = Model([call("list", path="."), "Noted.", "The green notebook.",
+                       call("ask_user", questions=[{"header": "Color", "question": "Which color?",
+                            "options": [{"label": "Blue"}, {"label": "Green"}]}]), "Tool unavailable."])
         try:
             asyncio.run(asyncio.wait_for(exercise(binary, Path(temp), model), 60))
         finally:

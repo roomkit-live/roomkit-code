@@ -51,7 +51,10 @@ impl Profiles {
                     if selected.iter().any(|(model, _)| aliases.contains(model)) {
                         return Err("This model is selected by an agent or conversation. Select another model first.".into());
                     }
-                    mirai::remove(&checkpoint).await?;
+                    {
+                        let _guard = self.uzu.guard_removal(&aliases).await?;
+                        mirai::remove(&checkpoint).await?;
+                    }
                     self.local_models.downloads.forget(&checkpoint.id());
                     self.mirai_menu(&current, &local::Destination::Library, true)
                         .await

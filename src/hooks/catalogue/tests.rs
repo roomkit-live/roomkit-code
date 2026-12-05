@@ -191,6 +191,27 @@ fn a_review_rechecks_the_invoked_script_and_its_directory() -> crate::Result<()>
 }
 
 #[test]
+fn a_script_created_after_review_requires_a_new_approval() -> crate::Result<()> {
+    let project = tempfile::tempdir()?;
+    let state = tempfile::tempdir()?;
+    std::fs::write(
+        state.path().join("hooks.json"),
+        serde_json::json!({
+            "hooks": {"TurnStart": [{"hooks": [{"type":"command", "command":"./check.sh"}]}]}
+        })
+        .to_string(),
+    )?;
+    let mut catalogue = Catalogue::load(project.path(), state.path(), state.path());
+    let reviewed = catalogue.entries[0].clone();
+    catalogue.set_enabled(&reviewed.id, true)?;
+    std::fs::write(project.path().join("check.sh"), "#!/bin/sh\nexit 0\n")?;
+    assert!(!reviewed.scripts_unchanged());
+    catalogue.reload();
+    assert!(catalogue.selected().is_empty());
+    Ok(())
+}
+
+#[test]
 fn a_native_source_path_identifies_each_definition() -> crate::Result<()> {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
     let path = Path::new(OsStr::from_bytes(b"profiles-\xff/hooks.json"));

@@ -21,14 +21,48 @@ fn save_desktop_fixture(state: &std::path::Path) -> std::path::PathBuf {
     trace
 }
 
+async fn select_from_picker(client: &roomkit_tui::Client, label: &str) {
+    let question = loop {
+        match event(client).await {
+            Event::QuestionAsked { question, .. } => break question,
+            Event::PermissionRequested { .. } => {
+                panic!("The desktop must be chosen first")
+            }
+            other => assert!(
+                !matches!(other, Event::OperationFinished { .. }),
+                "{other:?}"
+            ),
+        }
+    };
+    let picked = question.items[0]
+        .options
+        .iter()
+        .find(|o| o.label.ends_with(label))
+        .unwrap();
+    command(
+        client,
+        2,
+        "main",
+        Command::AnswerQuestion {
+            question: question.id,
+            answers: Some(vec![QuestionAnswer::new(vec![picked.label.clone()])]),
+        },
+    );
+}
+
 // Exercise the picker and the subsequent approval through the same events both views use.
 #[tokio::test]
-async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
+async fn choosing_a_machine_requires_separate_approval_for_the_first_observation() {
     let project = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let trace = save_desktop_fixture(state.path());
     let key = json!({"window_id":"12:34", "delivery_mode":"foreground", "observe":"tree", "action":{"type":"press_key","key":"7"}});
+    let long_text = "sample text ".repeat(200);
     let mock = Mock::start(vec![
+        (
+            ACT,
+            json!({"window_id":"12:34", "action":{"type":"type_text", "text":long_text}}),
+        ),
         (LIST, json!({})),
         (ACT, key.clone()),
         (INSPECT, json!({"window_id":"12:34"})),
@@ -56,38 +90,7 @@ async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
             text: "Observe the test desktop".into(),
         },
     );
-    let question = loop {
-        match event(&client).await {
-            Event::QuestionAsked { question, .. } => break question,
-            Event::PermissionRequested { .. } => {
-                panic!("The desktop choice approves this observation")
-            }
-            other => assert!(
-                !matches!(other, Event::OperationFinished { .. }),
-                "{other:?}"
-            ),
-        }
-    };
-    assert!(!trace.exists());
-    let picked = question.items[0]
-        .options
-        .iter()
-        .find(|o| o.label.ends_with("Ubuntu demo"))
-        .unwrap();
-    command(
-        &client,
-        2,
-        "main",
-        Command::AnswerQuestion {
-            question: question.id,
-            answers: Some(vec![QuestionAnswer::new(vec![picked.label.clone()])]),
-        },
-    );
-    let action = approval(&client).await;
-    assert!(action.title.contains(ACT) && action.title.contains("Ubuntu demo"));
-    assert!(action.title.contains("foreground") && action.title.contains("window tree"));
-    assert!(action.detail.contains("press_key") && action.detail.contains("12:34"));
-    assert_eq!(std::fs::read_to_string(&trace).unwrap(), "list_windows\n");
+    select_from_picker(&client, "Ubuntu demo").await;
     let decide = |seq, permission, decision| {
         command(
             &client,
@@ -99,13 +102,27 @@ async fn choosing_a_machine_approves_one_call_and_names_the_next_observation() {
             },
         )
     };
-    decide(3, action.id, Decision::Allow);
+    let first = approval(&client).await;
+    assert!(first.title.contains(ACT) && first.detail.contains(&long_text));
+    assert!(!trace.exists());
+    decide(3, first.id, Decision::Allow);
+    // An unobserved window still cannot receive input.
+    let list = approval(&client).await;
+    assert!(list.title.contains(LIST) && list.title.contains("Ubuntu demo"));
+    assert!(!trace.exists());
+    decide(4, list.id, Decision::Allow);
+    let action = approval(&client).await;
+    assert!(action.title.contains(ACT) && action.title.contains("Ubuntu demo"));
+    assert!(action.title.contains("foreground") && action.title.contains("window tree"));
+    assert!(action.detail.contains("press_key") && action.detail.contains("12:34"));
+    assert_eq!(std::fs::read_to_string(&trace).unwrap(), "list_windows\n");
+    decide(5, action.id, Decision::Allow);
     let inspect = approval(&client).await;
     assert!(inspect.title.contains(INSPECT) && inspect.title.contains("Ubuntu demo"));
-    decide(4, inspect.id, Decision::Deny);
+    decide(6, inspect.id, Decision::Deny);
     let pending = approval(&client).await;
     app.policy.set("main", "plan").unwrap();
-    decide(5, pending.id, Decision::Allow);
+    decide(7, pending.id, Decision::Allow);
     loop {
         if matches!(event(&client).await, Event::OperationFinished { .. }) {
             break;

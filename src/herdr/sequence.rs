@@ -3,7 +3,6 @@
 use crate::storage::FileLease;
 use sha2::{Digest, Sha256};
 use std::{
-    fs::OpenOptions,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -35,16 +34,10 @@ impl Sequence {
         }
         let key = crate::digest::hex(&hash.finalize());
         let path = endpoint.storage.join(format!("{key}.json"));
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let lease =
-            FileLease::exclusive(options.open(endpoint.storage.join(format!("{key}.lock")))?)?;
-        let last = match std::fs::read(&path) {
+        let lease = FileLease::exclusive(crate::storage::private_file(
+            &endpoint.storage.join(format!("{key}.lock")),
+        )?)?;
+        let last = match crate::storage::read_regular(&path, 1024) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
             Err(error) => return Err(error),

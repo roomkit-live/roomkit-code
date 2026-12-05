@@ -1,7 +1,7 @@
 # Explicitly select with: roomkit-code --config roomkit-code.local.toml
 # Keep personal configuration in an ignored *.local.toml file.
 [provider]
-kind = "openai" # openai (default), openai-api, anthropic, gemini, openrouter, llamacpp or uzu (local chat build)
+kind = "openai" # openai (default), openai-api, anthropic, gemini, openrouter, llamacpp or uzu (Apple Silicon on macOS 26.4 or later)
 base_url = "http://localhost:8000/v1"
 model = "your-model"
 timeout_seconds = 600 # longest wait between two reads of a model answer

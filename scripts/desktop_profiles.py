@@ -1,7 +1,7 @@
 """Exercise the profile catalogues and session inspector in the real desktop window."""
 import json
 
-from desktop_ui import Atspi, click, control, wait_for, xdo
+from desktop_ui import Atspi, click, control, descendants, wait_for, xdo
 
 
 CONNECTIONS = ["Build farm", "Design lab", "Inference server", "Local models",
@@ -99,6 +99,10 @@ def inspect_agents(find, process):
     click(find("Tools", Atspi.Role.PAGE_TAB))
     click(find("Search tools", Atspi.Role.ENTRY))
     xdo("type", "docs_read")
+    # The matching row exists before filtering, at a different screen position.
+    wait_for(lambda: sum(node.get_role() == Atspi.Role.CHECK_BOX
+                         for node in descendants(Atspi.get_desktop(0))) == 1,
+             "filtered tool list", process)
     read_guides = find("Read guides", Atspi.Role.CHECK_BOX)
     assert read_guides.get_state_set().contains(Atspi.StateType.CHECKED)
     click(read_guides)

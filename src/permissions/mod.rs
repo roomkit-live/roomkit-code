@@ -149,7 +149,7 @@ impl Policy {
     /// deep `room` is: itself at 0, or for a delegated task's room the
     /// conversation its task was delegated from. None past
     /// `MAX_DELEGATION_DEPTH` rooms.
-    fn conversation(&self, room: &str) -> Option<(String, usize)> {
+    pub(crate) fn conversation(&self, room: &str) -> Option<(String, usize)> {
         let parents = crate::sync::lock(&self.parents);
         let mut current = room;
         for depth in 0..=MAX_DELEGATION_DEPTH {

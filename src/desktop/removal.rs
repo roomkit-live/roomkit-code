@@ -83,6 +83,11 @@ impl Project {
         let listening = messages.suspend_inbox(&room).await;
         let result = self.erase(&original).await;
         if result.is_ok() {
+            self.sessions
+                .profiles
+                .resources
+                .computer
+                .forget(|(r, _)| r == id);
             messages.forget_inbox(&room);
             self.sessions.services.titles.forget(&room);
             self.sessions.services.sessions.removed(claim);

@@ -15,13 +15,53 @@ pub(crate) struct Local {
     pub(super) stop: tokio_util::sync::CancellationToken,
     pub(crate) model: String,
     pub(crate) inner: Arc<LlamaCpp>,
-    pub(super) projector: Option<super::projector::Projector>,
+    pub(super) projector: Option<Arc<super::projector::Projector>>,
     pub(super) fork: Option<PathBuf>,
 }
 
 impl Local {
     pub(crate) fn supports_vision(&self) -> bool {
         self.projector.is_some()
+    }
+
+    async fn for_request(&self, context: &AiContext) -> Result<&Self, ProviderError> {
+        use roomkit_ai::{AiContentPart, AiMessageContent, ToolResult, ToolResultPart};
+        let Some(projector) = &self.projector else {
+            return Ok(self);
+        };
+        if let Some(ready) = projector.prepared.get() {
+            return Ok(ready);
+        }
+        let images = context.messages.iter().any(|message| {
+            let AiMessageContent::Parts(parts) = &message.content else {
+                return false;
+            };
+            parts.iter().any(|part| match part {
+                AiContentPart::Image(_) => true,
+                AiContentPart::ToolResult(tool) => match &tool.result {
+                    ToolResult::Parts(parts) => {
+                        parts.iter().any(|p| matches!(p, ToolResultPart::Image(_)))
+                    }
+                    ToolResult::Json(value) if value.is_array() => {
+                        !tool.split_for_message().1.is_empty()
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+        });
+        if !images {
+            return Ok(self);
+        }
+        projector.prepare(self).await.map_err(|e| {
+            ProviderError::new(
+                format!("Could not prepare the vision projector: {e}"),
+                ProviderErrorOptions {
+                    provider: "llamacpp".into(),
+                    ..Default::default()
+                },
+            )
+        })
     }
 
     async fn ready(&self) -> Result<(), ProviderError> {
@@ -34,17 +74,6 @@ impl Local {
                     ..Default::default()
                 },
             ));
-        }
-        if let Some(projector) = &self.projector {
-            projector.ensure(&self.stop).await.map_err(|e| {
-                ProviderError::new(
-                    format!("Could not prepare the vision projector: {e}"),
-                    ProviderErrorOptions {
-                        provider: "llamacpp".into(),
-                        ..Default::default()
-                    },
-                )
-            })?;
         }
         if let Some(path) = &self.fork {
             tokio::select! {
@@ -141,24 +170,26 @@ impl Local {
     }
 
     pub async fn generate(&self, context: &AiContext) -> Result<AiResponse, ProviderError> {
-        let _server = self.acquire().await?;
-        self.inner.start().await?;
-        let request = self.generation.request(context);
-        let response = self.wire.generate(&request).await?;
-        self.report.whole(&request, &response);
+        let local = self.for_request(context).await?;
+        let _server = local.acquire().await?;
+        local.inner.start().await?;
+        let request = local.generation.request(context);
+        let response = local.wire.generate(&request).await?;
+        local.report.whole(&request, &response);
         Ok(response)
     }
 
     pub fn generate_structured_stream<'a>(&'a self, context: &'a AiContext) -> ProviderStream<'a> {
         Box::pin(async_stream::try_stream! {
-            let _server = self.acquire().await?;
-            self.inner.start().await?;
-            let request = self.generation.request(context);
-            let mut stream = self.wire.generate_structured_stream(&request);
+            let local = self.for_request(context).await?;
+            let _server = local.acquire().await?;
+            local.inner.start().await?;
+            let request = local.generation.request(context);
+            let mut stream = local.wire.generate_structured_stream(&request);
             let mut observed = super::observation::Output::default();
             while let Some(part) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
                 let event = part?;
-                self.report.event(&request, &mut observed, &event);
+                local.report.event(&request, &mut observed, &event);
                 yield event;
             }
         })

@@ -1,6 +1,7 @@
 //! Development-tool presentation belongs to the product, not the generic TUI.
 
 mod changes;
+mod computer;
 mod docs;
 mod fallback;
 mod labels;
@@ -61,6 +62,13 @@ fn register(renderers: &mut impl Registry, workspace: &std::path::Path) {
     }
     for name in ["write", "edit", "diff", "patch", "shell"] {
         renderers.add(name, changes::Changes);
+    }
+    for name in [
+        crate::names::COMPUTER_LIST_WINDOWS,
+        crate::names::COMPUTER_INSPECT_WINDOW,
+        crate::names::COMPUTER_ACT,
+    ] {
+        renderers.add(name, computer::Computer);
     }
     for name in ["web_fetch", "web_search"] {
         renderers.add(name, web::Web);

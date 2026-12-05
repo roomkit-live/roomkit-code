@@ -378,6 +378,36 @@ async fn local_gguf_image_input_requires_a_projector_and_survives_restart() {
 }
 
 #[tokio::test]
+async fn hub_vision_profile_can_be_saved_and_reopened_offline_without_a_projector() {
+    let workspace = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let root = cache
+        .path()
+        .join("models--example--model/snapshots")
+        .join(REV);
+    std::fs::create_dir_all(&root).unwrap();
+    let weights = root.join("fixture.gguf");
+    std::fs::write(&weights, b"fixture").unwrap();
+    let url = url::Url::parse("http://127.0.0.1:1/").unwrap();
+    crate::local_models::TEST_HUB
+        .scope((url, cache.path().into()), async {
+            let mut config = settings(workspace.path(), state.path(), "http://localhost");
+            config.base_url.clear();
+            config.provider = crate::providers::ProviderKind::LlamaCpp;
+            config.model = weights.display().to_string();
+            let mut app = Application::open(&config, String::new()).await.unwrap();
+            edit_profile(&mut app, "agents", "edit:code", &[("vision", "enabled")]).await;
+            app.close().await.unwrap();
+            drop(app);
+            let app = Application::open(&config, String::new()).await.unwrap();
+            assert!(app.view.can_attach_images);
+            app.close().await.unwrap();
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn llama_server_path_can_be_saved_corrected_and_cleared_on_the_connection() {
     use std::os::unix::fs::PermissionsExt;
     let workspace = tempfile::tempdir().unwrap();

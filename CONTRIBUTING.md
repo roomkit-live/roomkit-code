@@ -14,8 +14,8 @@ Run `make gui-audit` for the standalone desktop lockfile. Its policy in
 Desktop-only exceptions identify the pinned dependencies and their holders.
 
 For the optional desktop edition, run `make gui-check` on Linux with Xvfb,
-the XKB X11 runtime (`libxkbcommon-x11-0` on Ubuntu), xdotool, ImageMagick,
-dbus-run-session and Python GObject bindings for AT-SPI. The check
+the XKB X11 and Xcursor runtimes (`libxkbcommon-x11-0` and `libxcursor1` on
+Ubuntu), xdotool, ImageMagick, gdbus, dbus-run-session and Python GObject bindings for AT-SPI. The check
 opens a real Rune window, answers two permission requests, verifies the files,
 and resumes that conversation in a terminal on the same store.
 
@@ -169,8 +169,8 @@ question and records playback and interruption for session resume.
 Persisted voice profiles live in `src/profiles/voice.rs`. The pinned
 `roomkit-tui` and `roomkit-gui` render provisional captions separately from the
 editable draft and handle Ctrl+G. The native window also exposes the microphone,
-settings and hang-up controls. Its macOS executable embeds the microphone usage
-description from `desktop/Info.plist`.
+settings and hang-up controls. Both macOS executables embed the microphone usage
+description from `src/build/Info.plist`.
 
 `make check` runs simulated calls and exercises the voice shortcut in the
 standard terminal. `make gui-check` exercises the native controls on Linux.

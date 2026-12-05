@@ -102,17 +102,104 @@ impl Capabilities {
 
 pub(crate) struct Model {
     pub(super) native: Uzu,
+    config: UzuConfig,
+    inference: std::sync::Arc<Inference>,
+}
+
+#[derive(Default)]
+struct Inference {
+    desktop: bool,
+    stop: tokio_util::sync::CancellationToken,
+    active: tokio::sync::RwLock<Option<Loaded>>,
+}
+
+struct Loaded {
+    model: String,
+    max_tokens: u32,
+    engine: Engine,
+}
+
+enum Engine {
+    Native(Box<Uzu>),
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    worker: Option<worker::Worker>,
+    Worker(Box<worker::Worker>),
+}
+
+impl Loaded {
+    fn matches(&self, config: &UzuConfig) -> bool {
+        self.model == config.model && self.max_tokens == config.max_tokens
+    }
+}
+
+impl Engine {
+    fn new(config: &UzuConfig, _desktop: bool) -> Result<Self, roomkit_ai::ProviderError> {
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        if _desktop {
+            return Ok(Self::Worker(Box::new(worker::Worker::new(config))));
+        }
+        Uzu::new(config.clone()).map(Box::new).map(Self::Native)
+    }
+
+    async fn close(&self) {
+        match self {
+            Self::Native(provider) => provider.close().await,
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            Self::Worker(worker) => worker.close().await,
+        }
+    }
+}
+
+impl Inference {
+    async fn acquire(
+        &self,
+        config: &UzuConfig,
+    ) -> Result<tokio::sync::RwLockReadGuard<'_, Option<Loaded>>, roomkit_ai::ProviderError> {
+        let read = self.active.read().await;
+        if read.as_ref().is_some_and(|model| model.matches(config)) {
+            return Ok(read);
+        }
+        drop(read);
+        let mut active = self.active.write().await;
+        if !self.stop.is_cancelled() && !active.as_ref().is_some_and(|model| model.matches(config))
+        {
+            if let Some(old) = active.take() {
+                old.engine.close().await;
+            }
+            *active = Some(Loaded {
+                engine: Engine::new(config, self.desktop)?,
+                model: config.model.clone(),
+                max_tokens: config.max_tokens,
+            });
+        }
+        Ok(active.downgrade())
+    }
 }
 
 impl Model {
     pub(super) fn events<'a>(&'a self, ctx: &'a AiContext) -> ProviderStream<'a> {
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        if let Some(worker) = &self.worker {
-            return worker.events(ctx);
-        }
-        self.native.generate_structured_stream(ctx)
+        Box::pin(async_stream::try_stream! {
+            let active = self.inference.acquire(&self.config).await?;
+            if let Some(loaded) = active.as_ref() {
+                let mut stream = match &loaded.engine {
+                    Engine::Native(provider) => provider.generate_structured_stream(ctx),
+                    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                    Engine::Worker(worker) => worker.events(ctx),
+                };
+                loop {
+                    let next = tokio::select! {
+                        biased;
+                        () = self.inference.stop.cancelled() => None,
+                        event = roomkit_providers_client::items::next(&mut stream) => event,
+                    };
+                    let Some(event) = next else { break };
+                    yield event?;
+                }
+            }
+            if self.inference.stop.is_cancelled() {
+                Err(roomkit_ai::ProviderError::new("Local inference is shutting down",
+                    roomkit_ai::ProviderErrorOptions { provider: "uzu".into(), ..Default::default() }))?;
+            }
+        })
     }
 }
 
@@ -126,23 +213,38 @@ fn config(model: &str, max_tokens: Option<u32>) -> UzuConfig {
     }
 }
 
-/// Live agents on the same model and budget can share the weights. The last
-/// agent dropping its provider releases them, including after a model switch.
+/// Profile handles share a single active inference runtime across conversations.
 #[derive(Default)]
 pub(crate) struct Models {
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    desktop: bool,
+    inference: std::sync::Arc<Inference>,
     known: std::sync::Mutex<std::collections::HashMap<String, Capabilities>>,
     loaded: std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Weak<Model>>>,
 }
 
 impl Models {
-    pub(crate) fn new(_desktop: bool) -> Self {
+    pub(crate) fn new(desktop: bool) -> Self {
         Self {
-            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-            desktop: _desktop,
+            inference: std::sync::Arc::new(Inference {
+                desktop,
+                ..Default::default()
+            }),
             ..Default::default()
         }
+    }
+
+    pub(crate) async fn close(&self) {
+        self.inference.stop.cancel();
+        if let Some(loaded) = self.inference.active.write().await.take() {
+            loaded.engine.close().await;
+        }
+    }
+
+    pub(crate) async fn guard_removal(&self, aliases: &[String]) -> Result<impl Drop + '_, String> {
+        let active = self.inference.active.read().await;
+        if active.as_ref().is_some_and(|m| aliases.contains(&m.model)) {
+            return Err("This checkpoint is loaded for inference. Use another model or close the application first.".into());
+        }
+        Ok(active)
     }
 
     pub(crate) fn remember(&self, id: &str, caps: &Capabilities) {
@@ -167,9 +269,13 @@ impl Models {
     ) -> Result<Capabilities, String> {
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         if let CodeProvider::Uzu(uzu) = provider {
+            if let Some(caps) = self.known(uzu.native.model_name()) {
+                return Ok(caps);
+            }
+            let catalogue = Uzu::new(uzu.config.clone()).map_err(|e| e.to_string())?;
             let info = tokio::time::timeout(
                 std::time::Duration::from_secs(10),
-                uzu.native.configured_model_info(),
+                catalogue.configured_model_info(),
             )
             .await
             .map_err(|_| "Mirai catalogue timed out. Try /models again.")?
@@ -197,9 +303,9 @@ impl Models {
             return Ok(CodeProvider::Uzu(live));
         }
         let live = std::sync::Arc::new(Model {
-            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-            worker: self.desktop.then(|| worker::Worker::new(&config)),
-            native: Uzu::new(config).map_err(|e| e.to_string())?,
+            inference: self.inference.clone(),
+            native: Uzu::new(config.clone()).map_err(|e| e.to_string())?,
+            config,
         });
         *slot = std::sync::Arc::downgrade(&live);
         Ok(CodeProvider::Uzu(live))
@@ -292,6 +398,32 @@ mod tests {
         assert!(matches!((agent, title),
             (super::CodeProvider::Uzu(a), super::CodeProvider::Uzu(b)) if std::sync::Arc::ptr_eq(&a, &b)
         ));
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[tokio::test]
+    async fn switching_waits_for_active_uzu_requests_and_releases_the_previous_runtime()
+    -> crate::Result<()> {
+        let models = super::Models::new(true);
+        let first = super::config("first", None);
+        let second = super::config("second", None);
+        let in_flight = models.inference.acquire(&first).await?;
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_millis(20),
+                models.inference.acquire(&second)
+            )
+            .await
+            .is_err()
+        );
+        drop(in_flight);
+        let current = models.inference.acquire(&second).await?;
+        assert!(current.as_ref().is_some_and(|m| m.matches(&second)));
+        drop(current);
+        assert!(models.guard_removal(&["second".into()]).await.is_err());
+        models.close().await;
+        assert!(models.inference.acquire(&first).await?.is_none());
         Ok(())
     }
 

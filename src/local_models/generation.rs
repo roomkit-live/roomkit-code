@@ -96,6 +96,7 @@ impl Generation {
         let config = OpenAiConfig {
             max_tokens: Some(max_tokens),
             timeout,
+            supports_custom_temperature: Some(false),
             extra_body: Some(body),
             // The template decides which prior reasoning to retain. It needs
             // the assistant's reasoning_content to make that decision.
@@ -128,6 +129,7 @@ impl Generation {
             input.reasoning_effort.as_deref().or(model_effort)
         };
         let turn_off = switch_off || effort == Some("off");
+        let effort = effort.filter(|level| *level != "off");
         let enabled = if turn_off {
             Some(false)
         } else if input.reasoning_effort.is_some() || input.thinking_budget.is_some() {

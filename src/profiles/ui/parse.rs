@@ -114,6 +114,7 @@ pub(super) fn parse_agent(
     let output = value(values, "output").trim();
     let mut profile =
         Agent {
+            global: scope == Scope::Global,
             id: id.into(),
             label: value(values, "label").trim().into(),
             provider: value(values, "provider").into(),

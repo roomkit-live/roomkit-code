@@ -27,10 +27,15 @@ struct Template {
 impl Local {
     /// Opening a menu never loads weights. Only explicit discovery can switch servers.
     pub(crate) async fn effort_levels(&self, load: bool) -> Result<EffortLevels, String> {
+        let local = self
+            .projector
+            .as_ref()
+            .and_then(|p| p.prepared.get())
+            .unwrap_or(self);
         let _active = if load {
-            let guard = self.acquire().await.map_err(|e| e.to_string())?;
+            let guard = local.acquire().await.map_err(|e| e.to_string())?;
             tokio::select! {
-                result = self.inner.start() => result.map_err(|e| e.to_string())?,
+                result = local.inner.start() => result.map_err(|e| e.to_string())?,
                 () = self.stop.cancelled() => return Err("Local inference is shutting down".into()),
             }
             guard
@@ -40,13 +45,13 @@ impl Local {
             };
             if !guard
                 .as_ref()
-                .is_some_and(|active| Arc::ptr_eq(&active.server, &self.inner))
+                .is_some_and(|active| Arc::ptr_eq(&active.server, &local.inner))
             {
                 return Ok(EffortLevels::NotLoaded);
             }
             guard
         };
-        let base = self.inner.base_url();
+        let base = local.inner.base_url();
         let url = format!("{}/props", base.trim_end_matches("/v1"));
         Ok(reported_levels(&url)
             .await

@@ -14,7 +14,7 @@ pub(crate) struct Cli {
     pub acp: bool,
     /// Internal entry point for the desktop's local inference process.
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    #[arg(long, hide = true)]
+    #[arg(long, hide = true, allow_hyphen_values = true)]
     pub uzu_worker: Option<String>,
     /// Open the graphical interface (desktop edition).
     #[arg(long, conflicts_with_all = ["check_config", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check"])]

@@ -139,17 +139,20 @@ def verify_deletion(find, process, project):
         click(compare)
         find("open in another RoomKit Code instance", Atspi.Role.LABEL)
     click(find("Delete Compare renderer options.", button))
-    click(find("Delete permanently", button))
+    # The X11 accessibility bounds for centered dialog buttons can be offset.
+    # Activate the button through its native AT-SPI action.
+    assert find("Delete permanently", button).do_action(0)
     wait_for(lambda: control("Compare renderer options.", button) is None, "inactive row removed", process)
     target = "Update the setup guide."
     click(filtered_history_button(find, process, "history-1", target, delete=True))
     find("Delete conversation?")
-    click(find("Cancel", button))
+    assert find("Cancel", button).do_action(0)
+    wait_for(lambda: control("Delete permanently", button) is None, "delete dialog dismissed", process)
     assert attachment.is_file()
     click(find(target, button))
     find("The earlier design is ready.", Atspi.Role.LABEL)
     click(find(f"Delete {target}", button))
-    click(find("Delete permanently", button))
+    assert find("Delete permanently", button).do_action(0)
     find("Start a conversation", Atspi.Role.LABEL)
     wait_for(lambda: control("Delete permanently", button) is None and control(target, button) is None,
              "deleted conversation leaves the history", process)
@@ -161,7 +164,7 @@ def verify_deletion(find, process, project):
         assert db.execute("SELECT count(*) FROM events WHERE room_id='desktop-check'").fetchone()[0] > 0
         draft, = db.execute("SELECT id FROM rooms WHERE id LIKE 'session-%'").fetchone()
         click(filtered_history_button(find, process, draft, "New session", delete=True))
-        # Exercise the accessible button action as well as the pointer path above.
+        # A draft uses the same confirmation as a saved conversation.
         assert find("Delete permanently", button).do_action(0)
         wait_for(lambda: db.execute("SELECT 1 FROM rooms WHERE id = ?", (draft,)).fetchone() is None,
                  "deletion of the current empty draft", process)

@@ -93,8 +93,15 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     let cli = config::Cli::parse();
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     if let Some(model) = cli.uzu_worker {
-        providers::uzu::worker::run(&model, cli.max_output_tokens).await?;
-        return Ok(ExitCode::SUCCESS);
+        // The control socket lives exactly as long as the desktop parent. Exit
+        // this private process even if a native inference task is still blocked.
+        match providers::uzu::worker::run(&model, cli.max_output_tokens).await {
+            Ok(()) => std::process::exit(0),
+            Err(error) => {
+                stderr::say(&format!("Local inference worker: {error}"));
+                std::process::exit(1)
+            }
+        }
     }
     if updates::cli(&cli, desktop.is_some()).await? {
         return Ok(ExitCode::SUCCESS);

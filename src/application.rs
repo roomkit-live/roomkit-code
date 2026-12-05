@@ -129,7 +129,7 @@ impl Application {
         // Closing cancels running shell calls: the agents' slots record what
         // they changed as they close, before the engine closes its store.
         let engine = self.kit.close().await;
-        self.profiles.local_models.close().await;
+        self.profiles.close_models().await;
         step("hooks");
         self.services.hooks.close().await;
         step("tools");
@@ -374,7 +374,7 @@ async fn abandon(
         services.sessions.close();
     }
     profiles.mcp_service.close().await;
-    profiles.local_models.close().await;
+    profiles.close_models().await;
     let _ = profiles.resources.close(false).await;
     profiles.diagnostics.close().await;
 }

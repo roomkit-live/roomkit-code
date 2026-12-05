@@ -100,6 +100,7 @@ fn add_first_agent(
     let digest = crate::digest::sha256_hex(settings.workspace.as_os_str().as_encoded_bytes());
     let id = format!("imported-{}", &digest[..12]);
     let agent = Agent {
+        global: false,
         id: "code".into(),
         label: "Code".into(),
         provider: id.clone(),

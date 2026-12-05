@@ -22,8 +22,17 @@ impl Machines {
         input: Option<&HumanInputHandler>,
     ) -> Verdict {
         let room = room_of(&event);
-        let scope = (room.to_owned(), event.channel_id.to_string());
-        let selection = self.selection(&scope);
+        let Some((conversation, depth)) = policy.conversation(room) else {
+            return block("Could not identify the conversation for desktop access.");
+        };
+        let scope = (conversation, event.channel_id.to_string());
+        let selection = crate::sync::lock(&self.grants)
+            .entry(scope.clone())
+            .or_insert_with(|| super::Selection {
+                generation: uuid::Uuid::new_v4(),
+                ..Default::default()
+            })
+            .clone();
         let generation = selection.generation;
         let grant = selection.target;
         let first = grant.is_none();
@@ -41,23 +50,18 @@ impl Machines {
             if targets.len() == 1 {
                 targets.into_iter().next()
             } else {
+                if depth > 0 {
+                    return block(
+                        "Select a desktop for this agent in the parent conversation’s /machines menu before delegating.",
+                    );
+                }
                 let Some(input) = input else {
                     return block("Select a desktop in /machines or launch with --config <file>.");
                 };
-                let card = match policy.card(
-                    &event,
-                    "Choose the desktop for this tool call",
-                    review,
-                    asker,
-                ) {
-                    Ok(card) => card,
+                match choose(input, &event, targets).await {
+                    Ok(target) => Some(target),
                     Err(e) => return block(e),
-                };
-                let picked = match choose(input, &event, targets, &card.detail).await {
-                    Ok(t) => t,
-                    Err(e) => return block(e),
-                };
-                return self.bind(policy, scope, event, picked, generation);
+                }
             }
         };
         let Some(target) = target else {
@@ -118,7 +122,7 @@ impl Machines {
         scope: super::Scope,
         event: ToolCallEvent,
         target: Target,
-        generation: u64,
+        generation: uuid::Uuid,
     ) -> Verdict {
         if policy.plan_blocks(&event) {
             return block("The conversation entered Plan mode. Desktop input was declined.");
@@ -127,7 +131,9 @@ impl Machines {
             return block(e);
         }
         let mut grants = crate::sync::lock(&self.grants);
-        let selection = grants.entry(scope.clone()).or_default();
+        let Some(selection) = grants.get_mut(&scope) else {
+            return block("The desktop selection expired.");
+        };
         if selection.generation != generation
             || selection.target.as_ref().is_some_and(|t| t.id != target.id)
         {
@@ -137,14 +143,22 @@ impl Machines {
         }
         let mut tickets = crate::sync::lock(&self.tickets);
         // A cancelled call may never enter the tool handler.
-        tickets.retain(|_, (_, _, at)| at.elapsed() < crate::timeouts::APPROVAL);
-        let key = (scope.clone(), event.tool_call_id);
+        tickets.retain(|_, ticket| ticket.created.elapsed() < crate::timeouts::APPROVAL);
+        let key = (
+            (room_of(&event).into(), event.channel_id.to_string()),
+            event.tool_call_id,
+        );
         if tickets.contains_key(&key) {
             return block("A desktop request with this call ID is already waiting.");
         }
         tickets.insert(
             key,
-            (target.id.clone(), generation, std::time::Instant::now()),
+            super::Ticket {
+                scope,
+                target: target.id.clone(),
+                generation,
+                created: std::time::Instant::now(),
+            },
         );
         selection.target = Some(target);
         crate::permissions::allow()
@@ -155,7 +169,6 @@ async fn choose(
     input: &HumanInputHandler,
     event: &ToolCallEvent,
     targets: Vec<Target>,
-    detail: &str,
 ) -> Result<Target, String> {
     let mut options: Vec<_> = targets
         .iter()
@@ -164,7 +177,7 @@ async fn choose(
         .map(|(i, t)| {
             QuestionOption::new(
                 format!("{}. {}", i + 1, t.label),
-                "Share this desktop for this call",
+                "Use for this agent in this conversation",
             )
         })
         .collect();
@@ -181,7 +194,7 @@ async fn choose(
         ""
     };
     let text = format!(
-        "{availability}Allow {} by {}? Choose a desktop. Under Other, enter a saved name or space:local:ubuntu. Manage connections in /machines.\n\n{detail}",
+        "{availability}Choose a desktop for {} by {}. Under Other, enter a saved name or space:local:ubuntu. Manage connections in /machines.",
         event.name, event.channel_id
     );
     let item = QuestionItem::new("Desktop", text, options);

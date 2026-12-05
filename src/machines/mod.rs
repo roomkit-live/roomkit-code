@@ -19,17 +19,23 @@ mod access;
 pub(crate) use access::PICK;
 mod panel;
 
-type Tickets = BTreeMap<(Scope, String), (String, u64, std::time::Instant)>;
+struct Ticket {
+    scope: Scope,
+    target: String,
+    generation: uuid::Uuid,
+    created: std::time::Instant,
+}
+type Tickets = BTreeMap<(Scope, String), Ticket>;
 
 #[derive(Clone, Default)]
 struct Selection {
-    generation: u64,
+    generation: uuid::Uuid,
     windows: BTreeSet<String>,
     target: Option<Target>,
 }
 impl Selection {
     fn set(&mut self, target: Option<Target>) {
-        self.generation += 1;
+        self.generation = uuid::Uuid::new_v4();
         self.windows.clear();
         self.target = target;
     }
@@ -178,11 +184,21 @@ impl Machines {
         lock(&self.grants).get(scope).cloned().unwrap_or_default()
     }
 
+    pub(crate) fn forget(&self, matches: impl Fn(&Scope) -> bool) {
+        let mut grants = lock(&self.grants);
+        grants.retain(|scope, _| !matches(scope));
+        lock(&self.tickets).retain(|(call, _), ticket| !matches(call) && !matches(&ticket.scope));
+        lock(&self.forms).retain(|scope, _| !matches(scope));
+    }
+
     fn select(&self, scope: Scope, target: Option<Target>) {
         lock(&self.grants).entry(scope).or_default().set(target);
     }
 
-    fn driver_for_call(&self, window: Option<&str>) -> Result<(DesktopDriver, Scope, u64), String> {
+    fn driver_for_call(
+        &self,
+        window: Option<&str>,
+    ) -> Result<(DesktopDriver, Scope, uuid::Uuid), String> {
         let caller =
             roomkit_ai::current_tool_call().ok_or("Desktop access needs a conversation.")?;
         let scope = (
@@ -197,19 +213,19 @@ impl Machines {
                 .ok_or("Missing desktop agent.")?
                 .to_string(),
         );
-        let (id, generation, _) = lock(&self.tickets)
-            .remove(&(scope.clone(), caller.tool_call_id.clone()))
+        let ticket = lock(&self.tickets)
+            .remove(&(scope, caller.tool_call_id.clone()))
             .ok_or("Desktop access requires approval for this call.")?;
-        let selection = self.selection(&scope);
+        let selection = self.selection(&ticket.scope);
         let target = selection
             .target
-            .filter(|t| selection.generation == generation && t.id == id)
+            .filter(|t| selection.generation == ticket.generation && t.id == ticket.target)
             .ok_or("The desktop selection changed. Request access again.")?;
         self.valid(&target)?;
         if window.is_some_and(|id| !selection.windows.contains(id)) {
             return Err("List or inspect the window on the currently selected machine before sending input.".into());
         }
-        Ok((target.driver, scope, generation))
+        Ok((target.driver, ticket.scope, ticket.generation))
     }
 }
 

@@ -60,10 +60,30 @@ pub(crate) struct LoadedModel {
 type ActiveServer = Arc<tokio::sync::RwLock<Option<LoadedModel>>>;
 
 #[derive(Default)]
+struct Servers(Mutex<HashMap<String, Weak<LlamaCpp>>>);
+
+impl Servers {
+    fn get(&self, config: LlamaCppConfig) -> Result<Arc<LlamaCpp>, String> {
+        let key = serde_json::to_string(&config).map_err(|e| e.to_string())?;
+        let mut servers = crate::sync::lock(&self.0);
+        servers.retain(|_, server| server.strong_count() > 0);
+        let server = match servers.get(&key).and_then(Weak::upgrade) {
+            Some(server) => server,
+            None => {
+                let server = Arc::new(LlamaCpp::new(config).map_err(|e| e.to_string())?);
+                servers.insert(key, Arc::downgrade(&server));
+                server
+            }
+        };
+        Ok(server)
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct LocalModels {
     active: ActiveServer,
     stop: tokio_util::sync::CancellationToken,
-    servers: Mutex<HashMap<String, Weak<LlamaCpp>>>,
+    servers: Arc<Servers>,
     pub downloads: Arc<downloads::Downloads>,
 }
 
@@ -75,6 +95,14 @@ impl LocalModels {
         workspace: &Path,
         diagnostics: Arc<crate::diagnostics::Diagnostics>,
     ) -> Result<Local, String> {
+        if profile.global
+            && profile.model.ends_with(".gguf")
+            && Path::new(&profile.model).is_relative()
+            && !profile.model.starts_with("~/")
+            && !profile.model.starts_with("hf://")
+        {
+            return Err("Global agents require an absolute GGUF path, a home-relative path, or a model from the library.".into());
+        }
         let model = runtime::resolve(&profile.model, workspace)?;
         let mut config = LlamaCppConfig::new(model);
         let generation = profile
@@ -83,16 +111,6 @@ impl LocalModels {
             .cloned()
             .unwrap_or_default();
         generation.configure_server(&mut config);
-        let projector = if profile.vision {
-            let projector = projector::Projector::resolve(Path::new(&config.model)).await?;
-            config.extra_args.extend([
-                "--mmproj".into(),
-                projector.path.to_string_lossy().into_owned(),
-            ]);
-            Some(projector)
-        } else {
-            None
-        };
         let (binary, managed) =
             runtime::binary(&profile.model, connection.llama_binary.as_deref())?;
         config.binary = binary.clone();
@@ -108,17 +126,12 @@ impl LocalModels {
         let timeout = config.timeout;
         let report =
             observation::Reporter::new(diagnostics, &profile.id, config.context_size, max_tokens);
-        let key = serde_json::to_string(&config).map_err(|e| e.to_string())?;
-        let mut servers = crate::sync::lock(&self.servers);
-        servers.retain(|_, server| server.strong_count() > 0);
-        let server = match servers.get(&key).and_then(Weak::upgrade) {
-            Some(server) => server,
-            None => {
-                let server = Arc::new(LlamaCpp::new(config).map_err(|e| e.to_string())?);
-                servers.insert(key, Arc::downgrade(&server));
-                server
-            }
-        };
+        let projector = profile
+            .vision
+            .then(|| projector::Projector::new(config.clone(), self.servers.clone(), max_tokens))
+            .transpose()?
+            .map(Arc::new);
+        let server = self.servers.get(config)?;
         Ok(Local {
             active: self.active.clone(),
             report,

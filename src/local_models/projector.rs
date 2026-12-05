@@ -3,36 +3,57 @@ use super::{
     cache::Cache,
     hub::{Asset, Hub, ModelFile, Variant},
 };
+use roomkit_providers_llamacpp::LlamaCppConfig;
 use std::path::{Path, PathBuf};
-use tokio_util::sync::CancellationToken;
+use std::sync::Arc;
 
-#[derive(Clone)]
+/// Resolve Hub assets only when a generation actually needs a projector.
 pub(super) struct Projector {
-    pub path: PathBuf,
-    download: Option<Asset>,
+    config: LlamaCppConfig,
+    servers: Arc<super::Servers>,
+    max_tokens: u32,
+    pub(super) prepared: tokio::sync::OnceCell<super::Local>,
 }
 
 // Prefer F16 when fetching. An installed projector of any supported precision
 // takes precedence over a download.
-fn rank(name: &str) -> Option<usize> {
+fn rank(name: &str, weights: &str) -> Option<usize> {
     let name = name.to_ascii_lowercase();
-    let precision = name.strip_prefix("mmproj")?.strip_suffix(".gguf")?;
-    match precision.strip_prefix("-model").unwrap_or(precision) {
-        "-f16" => Some(0),
-        "-bf16" => Some(1),
-        "" => Some(2),
-        "-f32" => Some(3),
-        "-q8_0" => Some(4),
+    let stem = name.strip_suffix(".gguf")?;
+    if matches!(stem, "mmproj" | "mmproj-model") {
+        return Some(2);
+    }
+    let (base, precision) = stem.rsplit_once('-')?;
+    if !matches!(base, "mmproj" | "mmproj-model") {
+        let model = base
+            .strip_prefix("mmproj-")
+            .or_else(|| base.strip_suffix("-mmproj"))?;
+        let normalize = |s: &str| s.to_ascii_lowercase().replace(['_', '.'], "-");
+        let weights = normalize(weights);
+        let model = normalize(model);
+        if model.is_empty()
+            || !weights
+                .strip_prefix(&model)
+                .is_some_and(|suffix| suffix.starts_with('-'))
+        {
+            return None;
+        }
+    }
+    match precision {
+        "f16" => Some(0),
+        "bf16" => Some(1),
+        "f32" => Some(3),
+        "q8_0" => Some(4),
         _ => None,
     }
 }
 
-fn installed(dir: &Path) -> Option<PathBuf> {
+fn installed(dir: &Path, weights: &str) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .filter_map(|entry| {
-            let rank = rank(entry.file_name().to_str()?)?;
+            let rank = rank(entry.file_name().to_str()?, weights)?;
             let path = entry.path();
             path.is_file().then_some((rank, path))
         })
@@ -55,7 +76,9 @@ fn snapshot(cache: &Cache, path: &Path) -> Option<ModelFile> {
     ModelFile::new(&repo, revision, parts.as_path().to_str()?)
 }
 
-fn preferred(assets: Vec<Asset>, model_dir: &Path) -> Option<Asset> {
+fn preferred(assets: Vec<Asset>, weights: &Path) -> Option<Asset> {
+    let model_dir = weights.parent()?;
+    let name = weights.file_name()?.to_str()?;
     assets
         .into_iter()
         .filter_map(|asset| {
@@ -64,7 +87,7 @@ fn preferred(assets: Vec<Asset>, model_dir: &Path) -> Option<Asset> {
             if parent != model_dir && parent != Path::new("") {
                 return None;
             }
-            let precision = rank(path.file_name()?.to_str()?)?;
+            let precision = rank(path.file_name()?.to_str()?, name)?;
             Some(((parent != model_dir, precision), asset))
         })
         .min_by_key(|(priority, _)| *priority)
@@ -72,29 +95,70 @@ fn preferred(assets: Vec<Asset>, model_dir: &Path) -> Option<Asset> {
 }
 
 impl Projector {
-    pub async fn resolve(weights: &Path) -> Result<Self, String> {
+    pub(super) fn new(
+        config: LlamaCppConfig,
+        servers: Arc<super::Servers>,
+        max_tokens: u32,
+    ) -> Result<Self, String> {
+        let weights = Path::new(&config.model);
         let missing = "Image input requires the model's vision projector. Place the matching mmproj-F16.gguf beside the GGUF weights or disable Image input.";
         let dir = weights
             .parent()
             .filter(|p| weights.is_absolute() && p.is_dir())
             .ok_or(missing)?;
-        if let Some(path) = installed(dir) {
-            return Ok(Self {
-                path,
-                download: None,
-            });
+        if installed(
+            dir,
+            weights
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or(missing)?,
+        )
+        .is_none()
+            && snapshot(&Cache::locate()?, weights).is_none()
+        {
+            return Err(missing.into());
+        }
+        Ok(Self {
+            config,
+            servers,
+            max_tokens,
+            prepared: Default::default(),
+        })
+    }
+
+    pub(super) async fn prepare(&self, base: &super::Local) -> Result<&super::Local, String> {
+        self.prepared.get_or_try_init(|| async {
+            let path = tokio::select! {
+                biased;
+                () = base.stop.cancelled() => return Err("Local model preparation was cancelled".into()),
+                result = self.resolve(&base.stop) => result?,
+            };
+            let mut config = self.config.clone();
+            config.extra_args.extend(["--mmproj".into(), path.to_string_lossy().into_owned()]);
+            let inner = self.servers.get(config)?;
+            let wire = Arc::new(base.generation.wire(&inner, self.max_tokens, self.config.timeout)?);
+            Ok(super::Local { inner, wire, projector: None, ..base.clone() })
+        }).await
+    }
+
+    async fn resolve(&self, stop: &tokio_util::sync::CancellationToken) -> Result<PathBuf, String> {
+        let weights = Path::new(&self.config.model);
+        let dir = weights.parent().ok_or("Missing GGUF directory")?;
+        let name = weights
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or("Missing GGUF filename")?;
+        if let Some(path) = installed(dir, name) {
+            return Ok(path);
         }
         let cache = Cache::locate()?;
-        let model = snapshot(&cache, weights).ok_or(missing)?;
-        let in_dir = Path::new(&model.name).parent().unwrap_or(Path::new(""));
+        let model = snapshot(&cache, weights)
+            .ok_or("Restore the matching projector beside the model weights")?;
         let root = cache.snapshot_root(&model);
         if dir != root
-            && let Some(path) = installed(&root)
+            && let Some(path) = installed(&root, name)
         {
-            return Ok(Self {
-                path,
-                download: None,
-            });
+            return Ok(path);
         }
         let assets = Hub::public()?
             .assets(&model.repo, Some(&model.revision))
@@ -105,38 +169,24 @@ impl Projector {
                     model.id()
                 )
             })?;
-        let asset = preferred(assets, in_dir).ok_or_else(|| format!(
+        let asset = preferred(assets, Path::new(&model.name)).ok_or_else(|| format!(
             "No supported vision projector found for {}. Select a vision-capable GGUF with a matching projector or disable Image input.",
             model.id()
         ))?;
-        Ok(Self {
-            path: cache.path(&asset.file),
-            download: Some(asset),
-        })
-    }
-
-    pub async fn ensure(&self, stop: &CancellationToken) -> Result<(), String> {
-        if self.path.is_file() {
-            return Ok(());
-        }
-        let asset = self.download.as_ref().ok_or_else(|| {
-            format!(
-                "Restore the missing projector at {} or reopen the agent profile.",
-                self.path.display()
-            )
-        })?;
-        Cache::locate()?
+        let path = cache.path(&asset.file);
+        cache
             .download(
                 &Hub::public()?,
                 &Variant {
                     first: asset.file.clone(),
                     size: asset.size,
-                    files: vec![asset.clone()],
+                    files: vec![asset],
                 },
                 stop,
                 |_| {},
             )
-            .await
+            .await?;
+        Ok(path)
     }
 }
 
@@ -146,13 +196,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn model_named_projectors_support_prefix_and_suffix_conventions() {
+        assert_eq!(
+            rank("mmproj-gemma-3-4b-it-F16.gguf", "gemma-3-4b-it-Q4_K.gguf"),
+            Some(0)
+        );
+        assert_eq!(
+            rank("Qwen2.5-VL-7B-mmproj-BF16.gguf", "Qwen2.5-VL-7B.gguf"),
+            Some(1)
+        );
+        assert_eq!(
+            rank("Qwen2.5-VL-7B-Q4_K_M.gguf", "Qwen2.5-VL-7B.gguf"),
+            None
+        );
+    }
+
+    #[test]
     fn remote_selection_prioritizes_model_directory_then_precision() {
         let asset = |name: &str| Asset {
             file: ModelFile::new("example/model", &"a".repeat(40), name).unwrap(),
             sha: "b".repeat(64),
             size: 10,
         };
-        let dir = Path::new("quant");
+        let dir = Path::new("quant/weights.gguf");
         let root = [asset("mmproj-F32.gguf"), asset("mmproj-F16.gguf")];
         assert_eq!(
             preferred(root.to_vec(), dir).unwrap().file.name,

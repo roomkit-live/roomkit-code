@@ -19,7 +19,7 @@ pub(super) fn render(call: &ToolCall) -> Vec<Line> {
     lines
 }
 
-fn json(value: &Value, limit: usize) -> String {
+pub(super) fn json(value: &Value, limit: usize) -> String {
     // Stop the serializer as soon as its text cannot fit the renderer.
     struct Prefix {
         text: String,

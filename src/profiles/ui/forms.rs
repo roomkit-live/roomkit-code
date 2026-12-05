@@ -336,6 +336,7 @@ async fn agent_form(
         None
     };
     let default = Agent {
+        global: false,
         id: next_id("agent", |id| {
             store.scope(id).is_some() || elsewhere.iter().any(|used| used == id)
         }),

@@ -5,6 +5,7 @@ use roomkit_ai::{
 };
 use roomkit_providers_python_forms::Form;
 use std::time::Duration;
+use tokio::io::AsyncBufReadExt;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Default)]

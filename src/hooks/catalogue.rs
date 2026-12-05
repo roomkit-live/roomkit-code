@@ -15,17 +15,18 @@ pub(super) struct Entry {
     /// The project's scripts the command launches, as reviewed: part of
     /// what `id` identifies when there is any.
     scripts: Vec<Script>,
+    workspace: PathBuf,
 }
 
 /// One project script a hook's command launches.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Script {
     invoked: PathBuf,
     path: PathBuf,
     /// Its path within the project, as the review panel lists it.
     shown: String,
     /// Its content's digest when it was reviewed.
-    digest: String,
+    digest: Option<String>,
 }
 
 /// The most scripts of the project one command's review covers, and the
@@ -118,9 +119,10 @@ fn scripts(command: &str, workspace: &Path) -> Vec<Script> {
         let launched = launched(simple, &mut directory, workspace);
         if let Some(invoked) = launched.filter(|p| found.iter().all(|known| known.invoked != *p))
             && let Ok(path) = invoked.canonicalize()
-            && path.starts_with(&root)
-            && let Some(digest) = digest(&path)
+            && !path.is_dir()
+            && (path.starts_with(&root) || invoked.starts_with(workspace))
         {
+            let digest = path.starts_with(&root).then(|| digest(&path)).flatten();
             let shown = path.strip_prefix(&root).unwrap_or(&path);
             found.push(Script {
                 shown: shown.to_string_lossy().into_owned(),
@@ -176,10 +178,8 @@ impl Entry {
     /// they were reviewed. A hook whose script changed since does not run until
     /// it is reviewed again.
     pub fn scripts_unchanged(&self) -> bool {
-        self.scripts.iter().all(|script| {
-            script.invoked.canonicalize().ok().as_ref() == Some(&script.path)
-                && digest(&script.path).as_ref() == Some(&script.digest)
-        })
+        self.scripts.iter().all(|s| s.digest.is_some())
+            && scripts(&self.hook.command, &self.workspace) == self.scripts
     }
 
     /// The project scripts this hook's review covers, by their path within
@@ -321,6 +321,7 @@ impl Catalogue {
                                     hook: hook.clone(),
                                     source: path.clone(),
                                     scripts,
+                                    workspace: self.workspace.clone(),
                                 });
                             }
                         }

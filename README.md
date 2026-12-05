@@ -17,13 +17,14 @@ one interface and continue it in the other.
 ## What it does
 
 - **Choose your provider:** Gemini, OpenRouter, Anthropic Messages, OpenAI-compatible endpoints,
-  ChatGPT and Google sign-in, OpenCode Go or local GGUF models with llama.cpp. Configure
+  ChatGPT and Google sign-in, OpenCode Go or local models with llama.cpp and Apple Silicon Uzu. Configure
   connections and agents in the app.
 - **Control changes:** Ask requests approval for writes and commands; Plan is
   for investigation and planning; Yolo allows the agent to act without those
   prompts. These permissions are not an operating-system sandbox.
 - **Work through a task:** file and code tools, shell commands, plans, delegated
   tasks, streamed answers and visible tool results.
+- Talk to GPT-Live or Gemini Live, connect an ACP editor, or give an agent access to a selected desktop with Cua Driver.
 - **Keep your work:** local conversation history, resume, input recall,
   context and token usage, and a sidebar showing changed files.
 - **Extend the agent:** project `AGENTS.md`, skills, MCP servers and command hooks.

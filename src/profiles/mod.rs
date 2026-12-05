@@ -150,6 +150,11 @@ fn list_price(
 }
 
 impl Profiles {
+    pub(crate) async fn close_models(&self) {
+        self.local_models.close().await;
+        self.uzu.close().await;
+    }
+
     /// No person answers approvals in this launch.
     pub(crate) fn unattended(&self) -> bool {
         self.unattended

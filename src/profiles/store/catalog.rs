@@ -49,9 +49,12 @@ impl ProfileStore {
     /// this project's MCP servers and skills.
     pub(in crate::profiles) fn agent(&self, id: &str) -> Option<Agent> {
         if let Some(agent) = self.project.value.agents.get(id) {
-            return Some(agent.clone());
+            let mut agent = agent.clone();
+            agent.global = false;
+            return Some(agent);
         }
         let mut agent = self.global.value.agents.get(id)?.clone();
+        agent.global = true;
         let extension = self.project.value.extensions.get(id).cloned();
         let extension = extension.unwrap_or_default();
         agent.skills = extension.skills;

@@ -14,7 +14,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream as StdStream;
 use std::process::Stdio;
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::{AsyncReadExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -79,9 +79,16 @@ impl Worker {
             .stdin(Stdio::from(OwnedFd::from(inherited)))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .process_group(0)
             .kill_on_drop(true)
             .spawn()?;
         Ok(Running { child, control })
+    }
+
+    pub(super) async fn close(&self) {
+        if let Some(mut running) = self.running.lock().await.take() {
+            let _ = running.child.kill().await;
+        }
     }
 
     async fn connect(&self) -> io::Result<UnixStream> {
@@ -104,9 +111,9 @@ impl Worker {
             roomkit_ai::schema_for_generate(ctx, true, false, "uzu")?;
             let mut socket = self.connect().await.map_err(transport_error)?;
             wire::write(&mut socket, &wire::request(ctx)?).await.map_err(transport_error)?;
-            let mut lines = BufReader::new(socket).lines();
-            while let Some(line) = lines.next_line().await.map_err(transport_error)? {
-                let reply: Reply = serde_json::from_str(&line).map_err(|e| transport_error(e.into()))?;
+            let mut reader = BufReader::new(socket);
+            while let Some(line) = wire::read(&mut reader).await.map_err(transport_error)? {
+                let reply: Reply = serde_json::from_slice(&line).map_err(|e| transport_error(e.into()))?;
                 let As(event) = reply.map_err(ProviderError::from)?;
                 let done = matches!(event, StreamEvent::Done(_));
                 yield event;
@@ -146,11 +153,10 @@ pub(crate) async fn run(model: &str, max_tokens: Option<u32>) -> crate::Result<(
 async fn serve(provider: &impl AiProvider, socket: UnixStream) -> io::Result<()> {
     let (reader, mut writer) = socket.into_split();
     let mut reader = BufReader::new(reader);
-    let mut line = String::new();
-    if reader.read_line(&mut line).await? == 0 {
+    let Some(line) = wire::read(&mut reader).await? else {
         return Ok(());
-    }
-    let As(request): As<AiContext> = serde_json::from_str(&line)?;
+    };
+    let As(request): As<AiContext> = serde_json::from_slice(&line)?;
     let mut events = provider.generate_structured_stream(&request);
     tokio::select! {
         biased;

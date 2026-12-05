@@ -77,6 +77,9 @@ pub(crate) struct Provider {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Agent {
+    /// Origin of the effective profile, supplied by its owning store.
+    #[serde(skip)]
+    pub global: bool,
     pub id: String,
     pub label: String,
     pub provider: String,

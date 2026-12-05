@@ -727,7 +727,7 @@ Choosing a file that is not installed starts a background transfer and opens **M
 
 In **/models → Installed · Hugging Face**, select a file to use it or delete it from disk. Deletion asks for confirmation, removes that quantization and keeps weights shared with other snapshots of the repository. Choose another model first if this instance has it selected in a conversation or agent. Cancelling a download releases its partial files and unshared shards. Closing the application or losing the connection keeps partial data for a retry.
 
-For a vision-capable GGUF, enable **Image input** in the agent profile. RoomKit Code reuses a cached vision projector or downloads one from the exact model revision on first use. For weights outside the Hub cache, place the matching projector beside the weights as `mmproj-F16.gguf` or `mmproj.gguf`. The first request can take longer while the projector downloads and loads. If llama.cpp reports an unknown pre-tokenizer, select a newer executable for the connection.
+For a vision-capable GGUF, enable **Image input** in the agent profile. RoomKit Code reuses a cached vision projector or downloads one from the exact model revision on first use. For weights outside the Hub cache, place the matching projector beside the weights as `mmproj-F16.gguf` or `mmproj.gguf`. Removing a GGUF in **/downloads** keeps companion projectors in the shared Hub cache. The first request containing an image can take longer while the projector downloads and loads. Global agents need an absolute path, a `~/` path or a library model. If llama.cpp reports an unknown pre-tokenizer, select a newer executable for the connection.
 
 After an interruption, selecting the same file resumes the transfer when the server supports byte ranges. The application verifies each shard against its SHA-256 before publishing the model in the Hugging Face Hub cache. It checks existing blobs under the same lock as downloads and fetches a replacement if their contents differ. **/model** lists installed models offline. The sidebar and footer show the model name and quantization. The saved profile retains the model repository, revision and filename for Hub selections.
 
@@ -1546,12 +1546,12 @@ Saved connections are private settings on the host.
 
 With the desktop tools enabled, you can also ask the agent to observe a window
 before choosing a machine. If one desktop is available, its name appears in the
-first approval. With several, picking one approves that call. Under **Other**,
+first approval. With several, choose the machine first, then review the full action in its approval card. Under **Other**,
 enter a saved machine name or `space:local:ubuntu` for a one-off connection.
 The selection applies to that agent in that conversation for the current launch.
-Ask and Plan show the selected desktop again on each observation. Yolo asks for
-the first desktop choice and then runs observations directly. Change or clear
-the selection in **/machines**. Shell commands and file tools use the agent's
+Ask and Plan show the selected desktop again on each observation. Yolo asks
+for approval on first automatic selection and then allows observations and input on that machine. Change or clear
+the selection in **/machines**. A delegated task uses the desktop selected for its own agent in the parent conversation. Shell commands and file tools use the agent's
 workspace.
 
 Select **Test connection** on a machine to make a real window-list request.
@@ -1559,6 +1559,7 @@ You can also test a saved connection by name from the command line.
 
 ```sh
 roomkit-code --check-computer "Ubuntu demo"
+roomkit-code /path/to/project --check-computer
 ```
 
 Unattended launches use the local driver or the explicit `[computer]` launcher

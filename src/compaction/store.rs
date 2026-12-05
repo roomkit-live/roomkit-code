@@ -116,11 +116,8 @@ impl Store {
     fn read(&self, room: &str) -> (Record, Option<Unreadable>) {
         let path = self.path(room);
         let read = || -> std::io::Result<Record> {
-            let file = std::fs::File::open(&path)?;
-            if file.metadata()?.len() > MAX_BYTES {
-                return Err(std::io::Error::other("compaction record too large"));
-            }
-            Ok(serde_json::from_reader(std::io::BufReader::new(file))?)
+            let bytes = crate::storage::read_regular(&path, MAX_BYTES)?;
+            Ok(serde_json::from_slice(&bytes)?)
         };
         let error = match read() {
             Ok(record) => return (record, None),
