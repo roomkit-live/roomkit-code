@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `make docker-executor` runs the worker from the signed release binary in a distroless sandbox: non-root, read-only, without capabilities or a shell, on a private checkout of your committed history. Add `docker-compose.tools.yml` for Git and Rust to run `cargo_test`. [Docker sandbox](USER_GUIDE.md#docker-sandbox-for-an-executor)
+- Closing the native desktop window on a Wayland session no longer crashes RoomKit Code before it ends the call and the session.
 
 ## [0.7.1]
 
