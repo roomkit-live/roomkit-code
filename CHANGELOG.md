@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop code blocks and shell commands have a copy button. Click a configured agent or provider to edit it, or use its more-actions button for other operations. The desktop configuration pages group provider fields and keep search and actions above the scrolling list.
+
 - The conversation status explains when a response reaches its token limit, exhausts its tool rounds, or ends after tool use without an answer. The macOS Dock icon has an opaque background and standard padding, and the sidebar logo sits below the window controls with more clearance. The desktop message editor uses the same text size as agent replies. Sent user messages use the compact text style.
 
 - The terminal and desktop embed Uzu 0.7.9 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. Its agent form shows the default output budget when the field is empty. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)

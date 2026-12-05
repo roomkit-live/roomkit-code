@@ -181,7 +181,9 @@ async fn connect_and_edit(catalogue: &Catalogue) {
     assert_eq!(connection["authentication"]["key"], "go-test-key");
 
     // Editing opens the same form, the key masked and kept when left empty.
+    let direct = providers(&app, "configure:opencode-go-1").await;
     let edit = providers(&app, "edit:opencode-go-1").await;
+    assert_eq!(form(&direct).fields, form(&edit).fields);
     let key = form(&edit)
         .fields
         .into_iter()

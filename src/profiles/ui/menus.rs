@@ -139,7 +139,11 @@ pub(in crate::profiles) fn provider_choices(
     ));
     entries.extend(store.providers().profiles.values().map(|p| {
         choice(
-            Action::OpenProvider(&p.id).to_string(),
+            Action::OpenProvider {
+                id: &p.id,
+                edit: false,
+            }
+            .to_string(),
             &p.label,
             format!("{} · {}", p.id, p.base_url),
         )
@@ -181,7 +185,7 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
     choices(
         current,
         "agents",
-        "Agents · global and this project's · shared conversation",
+        "Agents · global and project profiles",
         entries,
     )
 }

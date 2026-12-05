@@ -58,7 +58,7 @@ impl Profiles {
         let cancel = if command == "agents" {
             Action::OpenAgent(id)
         } else {
-            Action::OpenProvider(id)
+            Action::OpenProvider { id, edit: false }
         };
         let confirm = Action::ConfirmDelete {
             command,

@@ -227,13 +227,7 @@ impl Profiles {
         current: SessionConfig,
     ) -> Result<CommandResult, String> {
         if self.resources.tasks.root_of(current.room.as_str()) != current.room.as_str()
-            && matches!(
-                action,
-                Action::SelectAgent(_)
-                    | Action::EditAgent(_)
-                    | Action::Delete { .. }
-                    | Action::ConfirmDelete { .. }
-            )
+            && action.requires_parent_conversation()
         {
             return Err("Return to the parent conversation before editing agents".into());
         }
@@ -262,7 +256,9 @@ impl Profiles {
             }
             Action::Model(id) => self.model(kit, state, current, id).await,
             Action::Providers => Ok(provider_choices(&state.store, &current)),
-            Action::OpenProvider(id) => Ok(provider_menu(&current, id, &provider(&state, id)?)),
+            Action::OpenProvider { id, edit } => {
+                self.open_provider(state, &current, id, edit).await
+            }
             Action::AddOpenAi => {
                 api_key_provider_form(&mut state, &current, Target::Provider(None))
             }

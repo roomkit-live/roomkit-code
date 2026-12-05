@@ -27,7 +27,10 @@ pub(in crate::profiles) enum Action<'a> {
     /// is the whole argument.
     Model(&'a str),
     Providers,
-    OpenProvider(&'a str),
+    OpenProvider {
+        id: &'a str,
+        edit: bool,
+    },
     AddProvider,
     AddOpenAi,
     AddVoiceProvider(uuid::Uuid),
@@ -55,6 +58,16 @@ pub(in crate::profiles) enum Action<'a> {
 }
 
 impl<'a> Action<'a> {
+    pub(super) fn requires_parent_conversation(&self) -> bool {
+        matches!(
+            self,
+            Self::SelectAgent(_)
+                | Self::EditAgent(_)
+                | Self::Delete { .. }
+                | Self::ConfirmDelete { .. }
+        )
+    }
+
     /// The action `arguments` name for `command`. `list` and `delete <id>`
     /// are the words a person types for the structured `` and `delete:<id>`.
     pub(in crate::profiles) fn parse(command: &'a str, arguments: &'a str) -> Result<Self, String> {
@@ -86,7 +99,8 @@ impl<'a> Action<'a> {
         let model = parts.next().unwrap_or_default();
         Ok(match (command, action) {
             ("providers", "" | "list") => Self::Providers,
-            ("providers", "open") => Self::OpenProvider(id),
+            ("providers", "configure") => Self::OpenProvider { id, edit: true },
+            ("providers", "open") => Self::OpenProvider { id, edit: false },
             ("providers", "add-voice") if id == "settings" => Self::AddVoiceProvider(
                 uuid::Uuid::parse_str(model).map_err(|_| "Reopen /voice settings")?,
             ),
@@ -126,7 +140,7 @@ impl<'a> Action<'a> {
             Self::Delete { .. } | Self::ConfirmDelete { .. } | Self::Account(..) => false,
             Self::Effort(_)
             | Self::Providers
-            | Self::OpenProvider(_)
+            | Self::OpenProvider { .. }
             | Self::AddProvider
             | Self::AddOpenAi
             | Self::EditProvider(_)
@@ -155,7 +169,7 @@ impl Action<'_> {
             Self::AddVoiceProvider(_) => "providers",
             Self::Account(..)
             | Self::Providers
-            | Self::OpenProvider(_)
+            | Self::OpenProvider { .. }
             | Self::AddProvider
             | Self::AddOpenAi
             | Self::EditProvider(_)
@@ -184,7 +198,8 @@ impl fmt::Display for Action<'_> {
             Self::Account(service, action) => f.write_str(&service.action(*action)),
             Self::Providers | Self::Agents => Ok(()),
             Self::Effort(text) | Self::Model(text) => f.write_str(text),
-            Self::OpenProvider(id) | Self::OpenAgent(id) => write!(f, "open:{id}"),
+            Self::OpenProvider { id, edit: true } => write!(f, "configure:{id}"),
+            Self::OpenProvider { id, edit: false } | Self::OpenAgent(id) => write!(f, "open:{id}"),
             Self::AddVoiceProvider(menu) => write!(f, "add-voice:settings:{menu}"),
             Self::AddProvider | Self::AddAgent => f.write_str("add"),
             Self::AddOpenAi => f.write_str("add-openai"),
@@ -237,7 +252,14 @@ mod tests {
             Action::Model("vendor/model:latest"),
             Action::Model(""),
             Action::Providers,
-            Action::OpenProvider("local"),
+            Action::OpenProvider {
+                id: "local",
+                edit: false,
+            },
+            Action::OpenProvider {
+                id: "local",
+                edit: true,
+            },
             Action::AddProvider,
             Action::AddOpenAi,
             Action::AddVoiceProvider(uuid::Uuid::nil()),

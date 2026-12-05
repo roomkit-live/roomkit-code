@@ -279,6 +279,14 @@ async fn deleting_a_chatgpt_connection_keeps_account_management_separate_and_nev
                 .contains("fixture-secret")
         );
     }
+    let missing_account = invoke(&app, "providers", "configure:oauth")
+        .await
+        .unwrap_err();
+    assert!(
+        missing_account
+            .to_string()
+            .contains("Unknown ChatGPT account")
+    );
     remove(&mut app, "providers", "oauth").await;
     assert!(!state.path().join("auth/accounts.json").exists());
     assert!(mock.requests.lock().unwrap().is_empty());
