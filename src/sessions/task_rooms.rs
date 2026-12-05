@@ -26,7 +26,11 @@ pub(crate) async fn open_task(
     let mut next = current.clone();
     next.room = room.clone();
     next.agent = agent;
-    next.title = format!("Task for {} · /back returns", task.agent);
+    next.title = if sessions.profiles.gui {
+        format!("Task for {}", task.agent)
+    } else {
+        format!("Task for {} · /back returns", task.agent)
+    };
     next.mode = Some(sessions.policy.state(room.as_str()));
     next.group = Some(root);
     // Stopping the run stops the task: a message never cuts it to be sent.

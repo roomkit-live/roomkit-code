@@ -1004,7 +1004,13 @@ five minutes, like any card, and stopping the task withdraws it.
 The status line says when a task starts and how it ended, and its end leaves a
 line in the conversation that asked for it. The sidebar's
 **Tasks** lists the conversation's tasks that run, then the latest ended,
-with how long they ran and what they consumed. **/tasks**, a click on a task,
+with how long they ran and what they consumed. In the desktop app, click a task
+under **Details → Tasks** to enter its room. The footer opens a single active
+task directly. With several tasks, it opens the overview. Each row shows the
+assignment and status, including the worker or queue reason when available.
+Choose **Back to conversation** at the top of a task room to return.
+
+In the terminal, **/tasks**, a click on a task,
 or the footer's **Tasks** status, which F6 opens while no process runs, show
 the conversation's tasks, those their agents handed on included: every one
 that runs, and the latest ended, those of earlier launches too. Open one to

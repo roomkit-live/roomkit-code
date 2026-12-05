@@ -14,6 +14,7 @@ mod metrics;
 mod panel;
 pub(crate) use panel::panel;
 mod queue;
+pub(crate) use queue::TaskPlacement;
 mod registry;
 mod revision;
 pub(crate) mod settings;

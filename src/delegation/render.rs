@@ -14,6 +14,7 @@ use super::panel::{COMMAND, Open};
 use super::{Task, Tasks};
 
 use crate::panel_action::Verb;
+use crate::remote::pool::{Scheduler, TaskPlacement};
 
 /// How many ended tasks the sidebar lists under those that run.
 const ENDED_LISTED: usize = 3;
@@ -32,13 +33,15 @@ const INPUT_BYTES: usize = 4096;
 /// The panel `open` shows: the list of tasks, or the task it selected.
 pub(super) async fn panel(
     kit: &RoomKit<SqliteStore>,
-    tasks: &Tasks,
+    profiles: &crate::profiles::Profiles,
     open: &Open,
     organization: Option<String>,
 ) -> PanelSpec {
+    let tasks = &profiles.resources.tasks;
     let spec = PanelSpec::new(open.id.clone(), COMMAND, "Tasks · this conversation", "")
         .with_dismiss(Verb::Dismiss.to(&open.id));
     let mut spec = match &open.selected {
+        None if profiles.gui => overview(spec, tasks, open, profiles.executors.active().as_deref()),
         None => list(spec, tasks, open),
         Some(id) => detail(spec, kit, tasks, open, id, organization).await,
     };
@@ -92,6 +95,59 @@ fn list(mut spec: PanelSpec, tasks: &Tasks, open: &Open) -> PanelSpec {
             .push_str(&format!("\n{hidden} more tasks are not listed.\n")),
     }
     spec
+}
+
+/// Task rooms in stable tree order; the room owns its transcript and controls.
+fn overview(
+    mut spec: PanelSpec,
+    tasks: &Tasks,
+    open: &Open,
+    pool: Option<&Scheduler>,
+) -> PanelSpec {
+    let listed = tasks.family(&open.room);
+    let shown = shown(&listed);
+    let active = listed.iter().filter(|(_, task)| task.running()).count();
+    spec.body = match listed.len() {
+        0 => "No delegated tasks yet.".into(),
+        n => format!("{active} active · {} finished", n - active),
+    };
+    if shown.len() < listed.len() {
+        spec.body
+            .push_str(&format!(" · Showing {} of {}", shown.len(), listed.len()));
+    }
+    for (_, task) in listed.iter().filter(|(_, t)| shown.contains(&t.id)) {
+        let (label, detail, _) = desktop_row(task, pool);
+        spec.actions
+            .push(action(open, Verb::Open(&task.id), &label, &detail));
+    }
+    spec
+}
+
+fn desktop_row(task: &Task, pool: Option<&Scheduler>) -> (String, String, SidebarTone) {
+    let agent = clip(&task.agent, AGENT_CHARS);
+    let label = task.label();
+    let placement = pool.and_then(|p| p.task_placement(&task.room));
+    if let Some(TaskPlacement::Waiting(reason)) = &placement
+        && task.running()
+    {
+        return (
+            label,
+            cut(&format!("Queued · {reason}\n{agent}"), 512).into(),
+            SidebarTone::Warning,
+        );
+    }
+    let tone = match task.ended {
+        None => SidebarTone::Accent,
+        Some((_, super::Outcome::Completed)) => SidebarTone::Success,
+        Some((_, super::Outcome::Failed)) => SidebarTone::Error,
+        Some(_) => SidebarTone::Warning,
+    };
+    let who = match placement {
+        Some(TaskPlacement::Assigned(worker)) => worker,
+        _ => agent,
+    };
+    let detail = format!("{}\n{who}", task.summary());
+    (label, cut(&detail, 512).into(), tone)
 }
 
 /// The IDs of the tasks the list shows, [`LISTED`] at most: every one that
@@ -197,7 +253,12 @@ fn details(task: &Task) -> String {
 
 /// The sidebar's list of `room`'s tasks: those that run, then the latest
 /// ended.
-pub(super) fn sidebar(tasks: &Tasks, room: &str) -> SidebarSection {
+pub(super) fn sidebar(
+    tasks: &Tasks,
+    room: &str,
+    gui: bool,
+    pool: Option<&Scheduler>,
+) -> SidebarSection {
     let listed: Vec<Task> = tasks
         .family(room)
         .into_iter()
@@ -208,6 +269,16 @@ pub(super) fn sidebar(tasks: &Tasks, room: &str) -> SidebarSection {
     let mut entries: Vec<SidebarEntry> = running
         .chain(ended.take(ENDED_LISTED))
         .map(|task| {
+            if gui {
+                let (label, detail, tone) = desktop_row(task, pool);
+                let entry = SidebarEntry::new(label).with_tone(tone);
+                if task.room == room {
+                    return entry.with_detail(format!("Current room · {detail}"));
+                }
+                return entry
+                    .with_detail(detail)
+                    .with_action(crate::profiles::sidebar::action(COMMAND, task.id.clone()));
+            }
             let tone = if task.running() {
                 SidebarTone::Accent
             } else {
@@ -225,11 +296,19 @@ pub(super) fn sidebar(tasks: &Tasks, room: &str) -> SidebarSection {
     }
     let root = tasks.root_of(room);
     if root != room {
-        let action = crate::profiles::sidebar::action(COMMAND, format!("open {root}"));
-        let back = SidebarEntry::new("← Back to the conversation")
-            .with_detail("/back")
-            .with_tone(SidebarTone::Accent)
-            .with_action(action);
+        let action = if gui {
+            crate::profiles::sidebar::action("back", "")
+        } else {
+            crate::profiles::sidebar::action(COMMAND, format!("open {root}"))
+        };
+        let back = SidebarEntry::new(if gui {
+            "Back to conversation"
+        } else {
+            "← Back to the conversation"
+        })
+        .with_detail(if gui { "" } else { "/back" })
+        .with_tone(SidebarTone::Accent)
+        .with_action(action);
         entries.insert(0, back);
     }
     SidebarSection::new("Tasks", SidebarContent::Entries { entries })
@@ -295,13 +374,15 @@ mod tests {
             tasks.ended(task(&format!("e{n}"), true));
         }
         tasks.started(task("r", false));
-        let SidebarContent::Entries { entries } = sidebar(&tasks, "main").content else {
+        let SidebarContent::Entries { entries } = sidebar(&tasks, "main", false, None).content
+        else {
             panic!("Expected entries");
         };
         let details: Vec<&str> = entries.iter().map(|e| e.detail.as_str()).collect();
         assert_eq!(entries.len(), 1 + ENDED_LISTED, "{details:?}");
         assert!(details[0].starts_with("running"), "{details:?}");
-        let SidebarContent::Entries { entries } = sidebar(&tasks, "other").content else {
+        let SidebarContent::Entries { entries } = sidebar(&tasks, "other", false, None).content
+        else {
             panic!("Expected entries");
         };
         assert_eq!(entries[0].label, "No tasks");

@@ -1186,3 +1186,57 @@ async fn a_task_s_room_says_how_to_go_back() {
     app.close().await.unwrap();
     server.abort();
 }
+
+/// Desktop clicks from both the live overview and the sidebar enter the scoped room directly.
+#[tokio::test]
+async fn desktop_task_navigation_opens_the_room_while_the_worker_streams() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let (base, requests, server) = attentive_worker().await;
+    let mut settings = settings(project.path(), state.path(), &base);
+    settings.gui = true;
+    with_a_reviewer(&settings).await;
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let (client, host) = connection(NonZeroUsize::new(1_024).unwrap());
+    let view = tokio::spawn(
+        app.session()
+            .run_with_commands(host, app.router(&settings.workspace)),
+    );
+    snapshot_of(&client, "main").await;
+    client
+        .try_send(submit(1, "main", "code", "Review the diff"))
+        .unwrap();
+    until_requested(&requests, |r| r.to_string().contains(WORKER)).await;
+    let task = app.profiles.resources.tasks.of("main").remove(0).1;
+    client.try_send(invoke(2, "main", "tasks", "")).unwrap();
+    let spec = until(&client, |event| match event {
+        Event::Panel { panel, .. } if panel.command == "tasks" => Some(panel.clone()),
+        _ => None,
+    })
+    .await;
+    assert_eq!(spec.body, "1 active · 0 finished");
+    assert_eq!(spec.actions[0].label, task.preview());
+    assert!(spec.actions[0].description.contains("running"));
+    client
+        .try_send(invoke(3, "main", "tasks", &spec.actions[0].value))
+        .unwrap();
+    assert_eq!(
+        snapshot_of(&client, &task.room)
+            .await
+            .selected_agent
+            .as_str(),
+        "review"
+    );
+    assert!(!app.profiles.resources.tasks.panel.is_open());
+    client.try_send(invoke(4, &task.room, "back", "")).unwrap();
+    snapshot_of(&client, "main").await;
+    client
+        .try_send(invoke(5, "main", "tasks", &task.id))
+        .unwrap();
+    snapshot_of(&client, &task.room).await;
+    assert!(app.kit.cancel_task(&task.id, Default::default()).await);
+    drop(client);
+    view.await.unwrap().unwrap();
+    app.close().await.unwrap();
+    server.abort();
+}

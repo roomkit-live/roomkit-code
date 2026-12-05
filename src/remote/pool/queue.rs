@@ -50,6 +50,27 @@ pub(super) fn delegated_turn(request: &TurnRequest) -> bool {
         && request.event.source.channel_id == roomkit::model::ChannelId::system()
 }
 
+/// Placement of the original delegated task, independent of later chat in its room.
+pub(crate) enum TaskPlacement {
+    Waiting(String),
+    Assigned(String),
+}
+
+impl super::Scheduler {
+    pub(crate) fn task_placement(&self, room: &str) -> Option<TaskPlacement> {
+        let state = lock(&self.queue.state);
+        let entry = state
+            .active
+            .values()
+            .chain(state.recent.iter().rev())
+            .find(|e| e.room == room && e.delegated_turn.is_some())?;
+        Some(match &entry.placement {
+            Some(worker) => TaskPlacement::Assigned(worker.clone()),
+            None => TaskPlacement::Waiting(entry.reason.clone()),
+        })
+    }
+}
+
 impl Entry {
     fn accepts(&self, w: &Worker) -> bool {
         !self.refused.contains(&w.instance)

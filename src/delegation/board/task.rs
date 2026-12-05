@@ -96,6 +96,19 @@ impl Task {
         }
     }
 
+    /// A short assignment for desktop navigation, including restored tasks with no saved input.
+    pub(crate) fn label(&self) -> String {
+        let preview = self.preview();
+        if preview.is_empty() {
+            format!(
+                "Task for {}",
+                self.agent.chars().take(40).collect::<String>()
+            )
+        } else {
+            preview
+        }
+    }
+
     /// The task on one line, cut at [`TASK_PREVIEW`] characters.
     pub(crate) fn preview(&self) -> String {
         preview(&self.input)

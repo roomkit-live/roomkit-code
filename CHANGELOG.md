@@ -4,6 +4,8 @@
 
 - Agent profiles have optional **Description** and **When to delegate** fields. The conversation agent can identify a specialist by name and use their profile when handing over work.
 
+- In the desktop app, clicking a delegated task opens its conversation directly. The task list shows the assignment, state, duration and executor placement when available. A fixed button in the task room returns to the parent conversation.
+
 - Desktop code blocks and shell commands have a copy button. Edit, activate or delete agents directly from the desktop catalogue. The agent editor lists models for the selected connection and links to the model library. RoomKit generates an internal UUID for each new agent. The desktop configuration pages group provider fields and keep search and actions above the scrolling list.
 
 - The conversation status explains when a response reaches its token limit, exhausts its tool rounds, or ends after tool use without an answer. The macOS Dock icon has an opaque background and standard padding, and the sidebar logo sits below the window controls with more clearance. The desktop message editor uses the same text size as agent replies. Sent user messages use the compact text style.

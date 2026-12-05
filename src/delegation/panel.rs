@@ -100,8 +100,18 @@ pub(crate) async fn handle(
         tasks.panel.close();
         return Ok(CommandResult::Events(Vec::new()));
     };
+    if sessions.profiles.gui
+        && let Some(id) = &open.selected
+    {
+        let task = tasks
+            .find(room, id)
+            .ok_or("This conversation has no such task")?;
+        let next = sessions::task_rooms::open_task(sessions, current, &task).await?;
+        tasks.panel.close();
+        return Ok(next);
+    }
     open.id = uuid::Uuid::new_v4().to_string();
-    let spec = render::panel(kit, tasks, &open, current.organization.clone()).await;
+    let spec = render::panel(kit, &sessions.profiles, &open, current.organization.clone()).await;
     tasks.panel.set(Some(open));
     Ok(CommandResult::Events(vec![Event::Panel {
         conversation: room.into(),
@@ -234,12 +244,17 @@ pub(crate) async fn live(
     let room = current.room.as_str();
     super::spending::read(kit, profiles, tasks, current).await;
     let related = related_cost(kit, profiles, tasks, current).await;
-    let update = update(kit, tasks, current).await;
+    let update = update(kit, profiles, current).await;
     let follows = update.as_ref().is_some_and(|(_, follows)| *follows);
     let counting = tasks.family(room).iter().any(|(_, task)| task.running());
     Live {
         panel: update.map(|(event, _)| event),
-        section: render::sidebar(tasks, room),
+        section: render::sidebar(
+            tasks,
+            room,
+            profiles.gui,
+            profiles.executors.active().as_deref(),
+        ),
         cost: Event::RelatedCostUpdated {
             conversation: room.into(),
             cost: related,
@@ -276,9 +291,10 @@ fn poll(follows: bool, counting: bool) -> Option<Duration> {
 /// and whether it follows a task that runs.
 async fn update(
     kit: &RoomKit<SqliteStore>,
-    tasks: &Tasks,
+    profiles: &crate::profiles::Profiles,
     current: &SessionConfig,
 ) -> Option<(Event, bool)> {
+    let tasks = &profiles.resources.tasks;
     let open = tasks.panel.get().filter(|open| shown_in(open, current))?;
     let follows = open
         .selected
@@ -288,7 +304,7 @@ async fn update(
     let organization = current.organization.clone();
     let event = Event::PanelUpdated {
         conversation: current.room.as_str().into(),
-        panel: render::panel(kit, tasks, &open, organization).await,
+        panel: render::panel(kit, profiles, &open, organization).await,
     };
     Some((event, follows))
 }
