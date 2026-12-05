@@ -159,63 +159,66 @@ pub(super) use parse::value;
 use parse::*;
 
 impl Profiles {
-    pub async fn handle(
-        &self,
-        kit: &RoomKit<SqliteStore>,
-        terminal: &ChannelId,
+    // A command can await a provider, a model catalogue, or a full agent switch.
+    // Box the dispatch future so callers do not carry its largest branch on their stack.
+    pub fn handle<'a>(
+        &'a self,
+        kit: &'a RoomKit<SqliteStore>,
+        terminal: &'a ChannelId,
         request: Request,
         current: SessionConfig,
-    ) -> Result<CommandResult, String> {
-        match request.command {
-            Command::Search {
-                name,
-                search,
-                query,
-            } => {
-                let choices = if name == "agents"
-                    && let Some(form) = search.strip_prefix("profile-models ")
+    ) -> impl Future<Output = Result<CommandResult, String>> + 'a {
+        Box::pin(async move {
+            match request.command {
+                Command::Search {
+                    name,
+                    search,
+                    query,
+                } => {
+                    let choices = if name == "agents"
+                        && let Some(form) = search.strip_prefix("profile-models ")
+                    {
+                        self.editor_models(current.room.as_str(), form, &query)
+                            .await?
+                    } else if let Some(args) = search.strip_prefix("gguf ") {
+                        local::search(&name, args, &query).await?
+                    } else {
+                        return Err("Unknown search".into());
+                    };
+                    Ok(CommandResult::Events(vec![Event::SearchResults {
+                        conversation: current.room.as_str().into(),
+                        request: request.id,
+                        search: search.into(),
+                        choices,
+                    }]))
+                }
+                Command::Invoke { name, arguments } => {
+                    if let Some(args) = arguments.strip_prefix("gguf ") {
+                        return self.local_action(kit, current, &name, args).await;
+                    }
+                    if let Some(args) = arguments.strip_prefix("mirai ") {
+                        return self.mirai_action(kit, current, &name, args).await;
+                    }
+                    if name == "models" {
+                        return self.marketplace(current, &arguments).await;
+                    }
+                    let action = Action::parse(&name, &arguments)?;
+                    self.invoke(kit, terminal, action, current).await
+                }
+                Command::SubmitForm { name, form, values }
+                    if name == "providers" && crate::accounts::callback_form_id(&form) =>
                 {
-                    // Provider discovery can carry a large HTTP future. Keep it off the
-                    // stack shared by all profile commands, including terminal commands.
-                    Box::pin(self.editor_models(current.room.as_str(), form, &query)).await?
-                } else if let Some(args) = search.strip_prefix("gguf ") {
-                    local::search(&name, args, &query).await?
-                } else {
-                    return Err("Unknown search".into());
-                };
-                Ok(CommandResult::Events(vec![Event::SearchResults {
-                    conversation: current.room.as_str().into(),
-                    request: request.id,
-                    search: search.into(),
-                    choices,
-                }]))
-            }
-            Command::Invoke { name, arguments } => {
-                if let Some(args) = arguments.strip_prefix("gguf ") {
-                    return self.local_action(kit, current, &name, args).await;
+                    self.accounts
+                        .submit_callback(current.room.as_str(), &form, &values)
+                        .await
                 }
-                if let Some(args) = arguments.strip_prefix("mirai ") {
-                    return self.mirai_action(kit, current, &name, args).await;
+                Command::SubmitForm { name, form, values } => {
+                    self.submit(kit, terminal, (&name, &form), &values, current)
+                        .await
                 }
-                if name == "models" {
-                    return self.marketplace(current, &arguments).await;
-                }
-                let action = Action::parse(&name, &arguments)?;
-                self.invoke(kit, terminal, action, current).await
+                _ => Err("Unsupported profile request".into()),
             }
-            Command::SubmitForm { name, form, values }
-                if name == "providers" && crate::accounts::callback_form_id(&form) =>
-            {
-                self.accounts
-                    .submit_callback(current.room.as_str(), &form, &values)
-                    .await
-            }
-            Command::SubmitForm { name, form, values } => {
-                self.submit(kit, terminal, (&name, &form), &values, current)
-                    .await
-            }
-            _ => Err("Unsupported profile request".into()),
-        }
+        })
     }
 
     /// Does what `action` asks when it is one that takes the profiles' lock
