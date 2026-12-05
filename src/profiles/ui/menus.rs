@@ -138,7 +138,7 @@ pub(in crate::profiles) fn provider_choices(
         "Use Gemini with a Google account and a Cloud quota project",
     ));
     entries.extend(store.providers().profiles.values().map(|p| {
-        choice(
+        let mut entry = choice(
             Action::OpenProvider {
                 id: &p.id,
                 edit: false,
@@ -146,7 +146,28 @@ pub(in crate::profiles) fn provider_choices(
             .to_string(),
             &p.label,
             format!("{} · {}", p.id, p.base_url),
-        )
+        );
+        let kind = p
+            .subscription()
+            .map_or(p.kind.info().label, |service| service.name);
+        let authentication = match p.authentication {
+            Authentication::None => "No credentials",
+            Authentication::Stored { .. } => "Saved API key",
+            Authentication::Environment { .. } => "Environment variable",
+            Authentication::ChatGpt { .. } => "ChatGPT account",
+            Authentication::Google { .. } => "Google account",
+        };
+        entry.provider_profile = Some(Box::new(roomkit_tui::protocol::ProviderProfileSummary {
+            kind: kind.into(),
+            endpoint: if p.kind.is_local() {
+                "On this device"
+            } else {
+                &p.base_url
+            }
+            .into(),
+            authentication: authentication.into(),
+        }));
+        entry
     }));
     choices(
         current,

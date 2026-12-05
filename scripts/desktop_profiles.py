@@ -19,7 +19,7 @@ def seed_connections(path):
 
 def inspect_provider_layout(find, process, window):
     button = Atspi.Role.PUSH_BUTTON
-    labels = ["Imported connection", *CONNECTIONS]
+    labels = sorted(["Imported connection", *CONNECTIONS])
 
     def rectangles(names):
         nodes = [control(name, button) for name in names]
@@ -31,9 +31,11 @@ def inspect_provider_layout(find, process, window):
         click(find("Providers", button))
         find("Add provider", button)
 
-    def wide_grid():
+    def wide_directory():
         cells = rectangles(labels)
-        return (len({cell.x for cell in cells}) == 3 and len({cell.y for cell in cells}) == 3
+        return (len(cells) == len(labels) and len({cell.x for cell in cells}) == 1
+                and all(a.y + a.height <= b.y for a, b in zip(cells, cells[1:]))
+                and control("Endpoint", Atspi.Role.LABEL) is not None
                 and all(0 < cell.width and 0 < cell.height and 0 <= cell.x <= 1240 - cell.width
                         and 0 <= cell.y <= 820 - cell.height for cell in cells))
 
@@ -42,7 +44,7 @@ def inspect_provider_layout(find, process, window):
         if not cells:
             return False
         first, second = cells
-        return first.x == second.x and first.y < second.y and second.x + second.width <= 620
+        return first.x == second.x and first.y + first.height <= second.y and second.x + second.width <= 620
 
     open_catalogue()
     click(find("Agents", button))
@@ -50,7 +52,7 @@ def inspect_provider_layout(find, process, window):
     assert add_agent.get_extents(Atspi.CoordType.SCREEN).height <= 28
     open_catalogue()
     xdo("windowsize", window, "1240", "820")
-    wait_for(wide_grid, "all eight providers fit across the window", process)
+    wait_for(wide_directory, "eight providers in aligned directory rows", process)
     click(find(CONNECTIONS[-1], button))
     find("Name *", Atspi.Role.ENTRY)
     open_catalogue()
@@ -76,7 +78,7 @@ def inspect_agents(find, process):
     button = Atspi.Role.PUSH_BUTTON
     click(find("Agents", button))
     find("Add agent", button)
-    find("Configured", Atspi.Role.LABEL)
+    find("Project agents", Atspi.Role.LABEL)
     active = find("Code", button)
     assert "In use" in active.get_description()
     click(active)
@@ -163,7 +165,7 @@ def inspect_compact_details(find):
 def edit_connection(find):
     button = Atspi.Role.PUSH_BUTTON
     click(find("Providers", button))
-    find("Configured", Atspi.Role.LABEL)
+    find("Configured providers", Atspi.Role.LABEL)
     find("Connection options", Atspi.Role.LABEL)
     click(find("Add provider", button))
     find("Provider connection", Atspi.Role.LABEL)
