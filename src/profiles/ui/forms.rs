@@ -509,7 +509,7 @@ fn generation_fields(
         "Output budget (advanced)",
         a.max_output_tokens
             .map_or_else(String::new, |n| n.to_string()),
-        output_budget_help(a, store),
+        &output_budget_help(a, store),
         false,
         FieldKind::Text,
     )];
@@ -549,10 +549,15 @@ fn generation_fields(
     fields
 }
 
-fn output_budget_help(agent: &Agent, store: &ProfileStore) -> &'static str {
-    if store.uses_llama_cpp(agent) {
-        "Empty uses the llama.cpp default of 1024 tokens per generation, including reasoning"
-    } else {
-        "Empty = Auto (includes reasoning); enter a token count only to set a fixed limit"
+fn output_budget_help(agent: &Agent, store: &ProfileStore) -> String {
+    match store.provider(&agent.provider).map(|provider| provider.kind) {
+        Some(ProviderKind::Uzu) => format!(
+            "Empty uses the Uzu default of {} tokens per generation, including reasoning",
+            roomkit_providers_uzu::UzuConfig::default().max_tokens
+        ),
+        Some(ProviderKind::LlamaCpp) => {
+            "Empty uses the llama.cpp default of 1024 tokens per generation, including reasoning".into()
+        }
+        _ => "Leave empty to use this connection’s output policy, or enter a fixed limit for reasoning and the answer".into(),
     }
 }
