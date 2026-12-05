@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Agent profiles have optional **Description** and **When to delegate** fields. The conversation agent can identify a specialist by name and use their profile when handing over work.
-- The conversation status explains when a response reaches its token limit, exhausts its tool rounds, or ends after tool use without an answer. The macOS Dock icon now has an opaque background and standard padding. Drafts and sent messages share the same compact text style in the desktop conversation.
+- The conversation status explains when a response reaches its token limit, exhausts its tool rounds, or ends after tool use without an answer. The macOS Dock icon has an opaque background and standard padding, and the sidebar logo sits below the window controls with more clearance. Drafts and sent messages share the same compact text style in the desktop conversation.
 
 - The terminal and desktop embed Uzu 0.7.9 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. Its agent form shows the default output budget when the field is empty. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
 

@@ -260,7 +260,7 @@ impl Dialogue {
         done: bool,
         preview: &watch::Sender<String>,
     ) -> Option<Heard> {
-        let mut user = self.user.lock().unwrap_or_else(|e| e.into_inner());
+        let mut user = crate::sync::lock(&self.user);
         if *user.job.finalized.borrow() {
             *user = Utterance::default();
         }
@@ -289,11 +289,7 @@ impl Dialogue {
 
 impl ReasoningBackend for Dialogue {
     fn run(&self, request: ReasoningRequest) -> ReasoningStream<'_> {
-        let matched = self
-            .delegations
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(&request.delegation_id);
+        let matched = crate::sync::lock(&self.delegations).remove(&request.delegation_id);
         Box::pin(async_stream::try_stream! {
             let job = matched.ok_or("The delegated utterance is no longer available")?;
             let result = self.delegate(&job).await?;
