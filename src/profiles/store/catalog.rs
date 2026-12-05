@@ -251,15 +251,6 @@ impl ProfileStore {
         refuse_shared(&self.other_projects()?, id)
     }
 
-    /// IDs other projects' own agents use, for a new agent's default ID.
-    pub(in crate::profiles) fn other_ids(&self) -> Vec<String> {
-        self.other_projects()
-            .unwrap_or_default()
-            .into_iter()
-            .flat_map(|other| other.value.agents.into_keys())
-            .collect()
-    }
-
     /// Every other project's agent file, read under the caller's edit lease. An
     /// unreadable one refuses the change rather than missing a conflict.
     fn other_projects(&self) -> Result<Vec<Document<Project>>, String> {

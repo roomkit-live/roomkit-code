@@ -351,7 +351,9 @@ async fn an_id_another_project_owns_is_never_shared() {
     );
     assert!(!state.path().join("agents.json").exists());
     // A new agent's default ID avoids the IDs other projects use.
-    assert_eq!(proposed_id(&b).await, "agent-2");
+    let first_id = uuid::Uuid::parse_str(&proposed_id(&b).await).unwrap();
+    assert_eq!(first_id.get_version_num(), 4);
+    assert_ne!(first_id.to_string(), proposed_id(&b).await);
 
     // An ID nobody else uses moves to every project.
     let mut solo = shared_agent("solo", &provider).to_vec();

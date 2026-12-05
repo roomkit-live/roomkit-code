@@ -1,6 +1,6 @@
 //! Desktop distribution of RoomKit Code. Both frontends share one application.
 
-use roomkit_gui::ChoiceRole;
+use roomkit_gui::{ChoiceRole, ProfileAction};
 
 fn main() -> std::process::ExitCode {
     roomkit_code::run_with_workspace(|client, observer, tools, history, remove| {
@@ -8,6 +8,8 @@ fn main() -> std::process::ExitCode {
         roomkit_gui::Workspace::new(history, remove)
             .with_choice_roles(profile_choice)
             .with_profile_editor(profile_editor)
+            .with_profile_actions(profile_actions)
+            .with_agent_model_search(|form| format!("profile-models {form}"))
             .with_agent_tools(roomkit_code::agent_profile_tools())
             .with_italic_messages(roomkit_code::is_session_correspondence)
             .run("RoomKit Code", client, observer, tools)
@@ -22,6 +24,18 @@ fn profile_editor(command: &str, value: &str) -> Option<String> {
         ("providers", _) => Some(format!("configure:{id}")),
         _ => None,
     }
+}
+
+fn profile_actions(command: &str, value: &str) -> Vec<ProfileAction> {
+    let Some(id) = value.strip_prefix("open:").filter(|id| !id.is_empty()) else {
+        return Vec::new();
+    };
+    let primary = match command {
+        "agents" => ProfileAction::Activate(format!("select:{id}")),
+        "providers" => ProfileAction::Models(format!("test:{id}")),
+        _ => return Vec::new(),
+    };
+    vec![primary, ProfileAction::Remove(format!("delete:{id}"))]
 }
 
 // Profile action values belong to RoomKit Code. The generic window only knows their visual role.

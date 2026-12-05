@@ -19,6 +19,36 @@ struct Served {
 }
 
 impl Profiles {
+    pub(super) async fn model_options(&self, provider: &Provider) -> Result<Vec<Choice>, String> {
+        match provider.kind {
+            ProviderKind::LlamaCpp => crate::sync::blocking(|| {
+                let cache = crate::local_models::cache::Cache::locate()?;
+                Ok(cache
+                    .models()
+                    .into_iter()
+                    .map(|f| Choice::new(f.id(), f.name))
+                    .collect())
+            }),
+            ProviderKind::Uzu => {
+                let entries = crate::local_models::mirai::models().await?;
+                Ok(entries
+                    .into_iter()
+                    .filter(|e| e.installed)
+                    .map(|e| {
+                        self.uzu.remember(&e.checkpoint.repo, &e.capabilities);
+                        Choice::new(&e.checkpoint.repo, &e.checkpoint.repo)
+                    })
+                    .collect())
+            }
+            _ => Ok(self
+                .served(provider)
+                .await?
+                .into_iter()
+                .map(|m| Choice::new(m.id, m.name))
+                .collect()),
+        }
+    }
+
     /// The models `provider` serves: a ChatGPT account's, as the account
     /// lists them; any other connection's, as its server's `GET /models`
     /// does.
@@ -73,22 +103,39 @@ impl Profiles {
     /// and the compaction takes it as its ceiling. The
     /// same model keeps its capacity.
     pub(super) fn switch(&self, state: &State, agent: &mut Agent, model: &str) {
-        if agent.model != model && !state.store.uses_llama_cpp(agent) {
-            agent.context_window = self.reported(&agent.provider, model);
-            if state
+        if agent.model != model {
+            agent.model = model.into();
+            self.model_defaults(state, agent, true, true);
+        }
+    }
+
+    /// Apply defaults for a newly selected model, preserving explicit form edits.
+    pub(super) fn model_defaults(
+        &self,
+        state: &State,
+        agent: &mut Agent,
+        inherit_context: bool,
+        inherit_effort: bool,
+    ) {
+        if state.store.uses_llama_cpp(agent) {
+            return;
+        }
+        if inherit_context {
+            agent.context_window = self.reported(&agent.provider, &agent.model);
+        }
+        if inherit_effort
+            && state
                 .store
                 .provider(&agent.provider)
                 .is_some_and(|p| p.kind == ProviderKind::Uzu)
-                && agent.reasoning_effort.as_deref().is_some_and(|level| {
-                    self.uzu
-                        .known(model)
-                        .is_none_or(|caps| caps.effort_value(level).is_none())
-                })
-            {
-                agent.reasoning_effort = None;
-            }
+            && agent.reasoning_effort.as_deref().is_some_and(|level| {
+                self.uzu
+                    .known(&agent.model)
+                    .is_none_or(|caps| caps.effort_value(level).is_none())
+            })
+        {
+            agent.reasoning_effort = None;
         }
-        agent.model = model.into();
     }
 
     /// The models `provider` serves, each opening the form of a new agent

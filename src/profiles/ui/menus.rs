@@ -173,13 +173,7 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
                 },
                 agent.label
             ),
-            format!(
-                "{} · {} · {} · {}",
-                agent.id,
-                scope.value(),
-                agent.provider,
-                agent.model
-            ),
+            format!("{} · {} · {}", scope.value(), agent.provider, agent.model),
         ));
     }
     choices(

@@ -712,7 +712,7 @@ the usual RoomKit Code tools.
 Open **/effort** to set reasoning for this conversation. On checkpoints that
 can disable reasoning, RoomKit starts with reasoning off. Choose **Reasoning on**
 for a switch-only model or a supported level such as **medium**. To make it
-the agent default in the desktop, open **Agents → Edit agent → Model → Reasoning effort**
+the agent default in the desktop, open **Agents → your agent → Model → Reasoning effort**
 and save. When the model emits reasoning, the conversation shows a live **Thinking**
 block that folds when it ends. Uzu defaults to 1,024 output tokens per generation, shared by reasoning and the answer. Set **Output budget (advanced)** in **/agents → Edit agent** to use a different limit.
 
@@ -747,7 +747,7 @@ that reasoning be disabled. For a new project the same settings are available as
 
 ### Sampling and thinking for a GGUF
 
-In the desktop app, open **Agents → your agent → Edit agent → Model → Advanced GGUF settings**. In the terminal, the same fields are in **/agents → your agent → Edit agent**. Use **/model → GGUF generation settings** for the current conversation's model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
+In the desktop app, open **Agents → your agent → Model → Advanced GGUF settings**. In the terminal, the same fields are in **/agents → your agent → Edit agent**. Use **/model → GGUF generation settings** for the current conversation's model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
 
 Qwen4-35B-A3B recommends these two configurations. Enter the values for the mode you want. Changing effort alone keeps the sampling values you entered. [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B#api-usage)
 
@@ -908,9 +908,15 @@ was using it opens a new conversation with another agent it can use. A new
 global agent never inherits the choices a project kept for an earlier one with
 the same ID.
 
-In the desktop **Agents** page, open a profile and choose **Edit agent**.
+On the desktop **Agents** page, click an agent or its pencil to edit it. The check
+activates the agent in this conversation, and the trash button opens a deletion
+confirmation. RoomKit generates an internal UUID when you create an agent.
+Existing agents keep their IDs.
 **General** contains the identity, scope and instructions. **Model** contains the
-connection, model capabilities and token limits. In **Tools**, search by name,
+connection, model capabilities and token limits. Use **Choose model** to search
+the models available on that connection. **Open model library** takes you to
+model downloads. If you changed the form, **Save and open model library** saves
+your edits first. In **Tools**, search by name,
 tool ID or group and check the tools the agent can use. The selection persists
 when you change the search or switch tabs. **Save** applies all three tabs.
 In the terminal, enter comma-separated tool IDs in **Tools**. An empty selection

@@ -3,6 +3,36 @@
 use super::*;
 
 impl Profiles {
+    /// Look up the provider currently selected in an open agent draft without replacing that form.
+    pub(super) async fn editor_models(
+        &self,
+        room: &str,
+        form: &str,
+        provider: &str,
+    ) -> Result<Vec<Choice>, String> {
+        let connection = {
+            let state = self.state.lock().await;
+            let Some(PendingUi::Profile(pending)) = &state.pending else {
+                return Err("Reopen the agent editor".into());
+            };
+            let offered = pending.form.fields.iter().find(|f| f.name == "provider").is_some_and(|f|
+                matches!(&f.kind, FieldKind::Choice { choices } if choices.iter().any(|c| c.value == provider)));
+            if pending.room != room
+                || pending.form.id.as_str() != form
+                || !matches!(pending.target, Target::Agent(_))
+                || !offered
+            {
+                return Err("Choose a connection in the current agent editor".into());
+            }
+            state
+                .store
+                .provider(provider)
+                .cloned()
+                .ok_or("Unknown provider")?
+        };
+        self.model_options(&connection).await
+    }
+
     /// Open a connection’s actions or the appropriate editor for a direct catalogue click.
     pub(super) async fn open_provider(
         &self,
@@ -346,12 +376,6 @@ async fn agent_form(
     if store.providers().profiles.is_empty() {
         return Err("Add a connection with /providers first".into());
     }
-    // Only a new agent's default ID avoids other projects' IDs.
-    let elsewhere = if existing.is_none() {
-        store.other_ids()
-    } else {
-        Vec::new()
-    };
     let (connection, model) = existing
         .map(|a| (a.provider.as_str(), a.model.as_str()))
         .or_else(|| preset.map(|(p, m, _)| (p, m)))
@@ -366,9 +390,7 @@ async fn agent_form(
     };
     let default = Agent {
         global: false,
-        id: next_id("agent", |id| {
-            store.scope(id).is_some() || elsewhere.iter().any(|used| used == id)
-        }),
+        id: uuid::Uuid::new_v4().to_string(),
         label: "New agent".into(),
         provider: preset.map_or("", |p| p.0).into(),
         model: preset.map_or("", |p| p.1).into(),

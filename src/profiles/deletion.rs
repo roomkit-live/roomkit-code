@@ -67,7 +67,7 @@ impl Profiles {
         Ok(choices(
             &current,
             command,
-            &format!("Delete {label} ({id})?"),
+            &format!("Delete {label}?"),
             vec![
                 choice(cancel.to_string(), "Cancel", "Keep this profile"),
                 choice(confirm.to_string(), "Delete", description),
@@ -213,7 +213,7 @@ fn agent_deletion(
     let next = if current.agent.as_str() != id {
         "The active agent stays selected.".into()
     } else if let Some((next, _)) = others.iter().find(|(a, _)| a.id != id) {
-        format!("Switch to {} ({}).", next.label, next.id)
+        format!("Switch to {}.", next.label)
     } else {
         "Return to setup; add an agent to send new messages.".into()
     };
