@@ -5925,12 +5925,13 @@ dependencies = [
 [[package]]
 name = "roomkit-gui"
 version = "0.1.0"
-source = "git+https://github.com/roomkit-live/roomkit-gui?rev=ac763c7a570c4fea3cd26b73ebcf031250619717#ac763c7a570c4fea3cd26b73ebcf031250619717"
+source = "git+https://github.com/roomkit-live/roomkit-gui?rev=5741a6a3b97b8192463083df8788a808e0b4d517#5741a6a3b97b8192463083df8788a808e0b4d517"
 dependencies = [
  "base64 0.23.1",
  "roomkit-tui",
  "rune",
  "rune-kit",
+ "tempfile",
 ]
 
 [[package]]

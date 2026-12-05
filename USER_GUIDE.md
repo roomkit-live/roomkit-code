@@ -202,6 +202,10 @@ uses reverse video to keep the area visible.
 
 ## Desktop interface
 
+Use **Sidebar layout** at the bottom left to choose **Fit to window**, **Icons only** or
+**Expand on hover**. The hover mode opens over the conversation and the app remembers
+your choice for future launches.
+
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
 scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
