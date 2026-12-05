@@ -1,32 +1,33 @@
 # Changelog
 
-## Unreleased
-
-- **Local Uzu on Apple Silicon.** The desktop now waits for the inference worker to accept a conversation before sending its prompt. This fixes an intermittent connection failure that could end a reply before its first token, including while another conversation was being cancelled.
-
-## [0.7.0]
+## [0.7.1]
 
 ### Conversations and editors
 
-- **Talk and type in the same conversation.** Press **Ctrl+G** in the terminal or desktop to start or end a call. In `/voice settings`, choose GPT-Live or Gemini Live, an API-key connection, a voice and your audio devices. Ask the voice agent to hand a coding task to the current room’s agent. You can hang up while the work continues and review its tool approvals in the conversation. [Voice setup](https://github.com/roomkit-live/roomkit-code/blob/v0.7.0/USER_GUIDE.md#voice-conversations)
-- **Use RoomKit Code from your editor.** ACP v1 editors such as Zed can launch `roomkit-code --acp`, supply stdio MCP servers, approve tool calls and cancel a turn. Reopening a saved thread restores its messages and tool calls. [Editor setup](https://github.com/roomkit-live/roomkit-code/blob/v0.7.0/USER_GUIDE.md#acp-editors)
+- **Talk and type in the same conversation.** Press **Ctrl+G** in the terminal or desktop to start or end a call. In `/voice settings`, choose GPT-Live or Gemini Live, an API-key connection, a voice and your audio devices. Ask the voice agent to hand a coding task to the current room’s agent. You can hang up while the work continues and review its tool approvals in the conversation. [Voice setup](https://github.com/roomkit-live/roomkit-code/blob/v0.7.1/USER_GUIDE.md#voice-conversations)
+- **Use RoomKit Code from your editor.** ACP v1 editors such as Zed can launch `roomkit-code --acp`, supply stdio MCP servers, approve tool calls and cancel a turn. Reopening a saved thread restores its messages and tool calls. [Editor setup](https://github.com/roomkit-live/roomkit-code/blob/v0.7.1/USER_GUIDE.md#acp-editors)
 
 ### Models and agents
 
-- Open `/models` to search Hugging Face for GGUFs as you type, browse Mirai checkpoints and download models in the background. Apple Silicon Macs running macOS 26.4 or later can run Mirai models locally with the bundled Uzu provider. Choose a checkpoint marked **Tool calling** for coding tasks. [Local model library](https://github.com/roomkit-live/roomkit-code/blob/v0.7.0/USER_GUIDE.md#local-model-library)
+- Local Uzu conversations on Apple Silicon now wait for the inference worker to accept the connection before sending a prompt. This fixes an intermittent failure where a reply ended before its first token, including when another conversation was cancelled.
+- Open `/models` to search Hugging Face for GGUFs as you type, browse Mirai checkpoints and download models in the background. Apple Silicon Macs running macOS 26.4 or later can run Mirai models locally with the bundled Uzu provider. Choose a checkpoint marked **Tool calling** for coding tasks. [Local model library](https://github.com/roomkit-live/roomkit-code/blob/v0.7.1/USER_GUIDE.md#local-model-library)
 - llama.cpp agents remember sampling and reasoning settings for each GGUF. Enable **Image input** on a vision model to send pasted images or window screenshots. For Hub models, the matching vision projector downloads with the first image. Each connection can use its own `llama-server` executable.
 - In the desktop **Agents** editor, search for tools by name and enable them individually. In `/providers`, choose **Add OpenAI API** to connect directly with an API key.
 
 ### Desktop control and remote work
 
-- Enable **Computer use** in `/agents` and choose a desktop in `/machines`. An agent can inspect a window, click or type with `computer_act`, bring the window to the foreground and read the result. Vision agents can request a screenshot with a coordinate grid. Ask mode shows the machine, window and action for approval. Plan mode allows approved observations and blocks input. Run `roomkit-code --check-computer "NAME"` to test a saved connection. [Local desktops and Cua Spaces](https://github.com/roomkit-live/roomkit-code/blob/v0.7.0/USER_GUIDE.md#desktop-control-with-cua-driver)
+- Enable **Computer use** in `/agents` and choose a desktop in `/machines`. An agent can inspect a window, click or type with `computer_act`, bring the window to the foreground and read the result. Vision agents can request a screenshot with a coordinate grid. Ask mode shows the machine, window and action for approval. Plan mode allows approved observations and blocks input. Run `roomkit-code --check-computer "NAME"` to test a saved connection. [Local desktops and Cua Spaces](https://github.com/roomkit-live/roomkit-code/blob/v0.7.1/USER_GUIDE.md#desktop-control-with-cua-driver)
 - Start a Linux executor with `make docker-executor` to run delegated work in a separate checkout using Docker Compose.
 
 ### Installation and rollback
 
 - The same executable opens the terminal or the native desktop. Linux supports x86-64 and ARM64 with glibc 2.35 or later and the ALSA runtime, with desktop support for X11 and Wayland. macOS supports Intel and Apple Silicon from macOS 12.
 - Install `minisign` before using `install.sh`. The installer now verifies the signed checksum by default. Project hook approvals also track changes to the scripts they launch, and private state-file reads reject symlinks.
-- **Before upgrading from 0.6.0**, privately back up `connections.json`, `agents.json` and each `projects/<project-hash>/agents.json` in your RoomKit Code state directory, plus any TOML launch configuration you edit. These files can contain credentials. `--rollback` restores only the executable. If you save an OpenAI API or Uzu connection, a custom llama-server path, per-model generation settings, the off reasoning effort or desktop tools, close Code and restore the affected 0.6.0 files before reopening it. [Installation and updates](https://github.com/roomkit-live/roomkit-code/blob/v0.7.0/USER_GUIDE.md#binary-installation-and-updates)
+- **Before upgrading from 0.6.0**, privately back up `connections.json`, `agents.json` and each `projects/<project-hash>/agents.json` in your RoomKit Code state directory, plus any TOML launch configuration you edit. These files can contain credentials. `--rollback` restores only the executable. If you save an OpenAI API or Uzu connection, a custom llama-server path, per-model generation settings, the off reasoning effort or desktop tools, close Code and restore the affected 0.6.0 files before reopening it. [Installation and updates](https://github.com/roomkit-live/roomkit-code/blob/v0.7.1/USER_GUIDE.md#binary-installation-and-updates)
+
+## [0.7.0]
+
+The source was tagged, but the Apple Silicon Uzu test failed during the release build. The fix and the features introduced by this tag are included in 0.7.1. [Tagged source](https://github.com/roomkit-live/roomkit-code/tree/v0.7.0)
 
 ## [0.6.0]
 
