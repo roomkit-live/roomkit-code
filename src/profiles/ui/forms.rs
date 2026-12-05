@@ -2,6 +2,35 @@
 //! was submitted with.
 use super::*;
 
+impl Profiles {
+    /// Open a connection’s actions or the appropriate editor for a direct catalogue click.
+    pub(super) async fn open_provider(
+        &self,
+        mut state: tokio::sync::MutexGuard<'_, State>,
+        current: &SessionConfig,
+        id: &str,
+        edit: bool,
+    ) -> Result<CommandResult, String> {
+        let profile = state.store.provider(id).ok_or("Unknown provider")?;
+        if !edit {
+            return Ok(provider_menu(current, id, profile));
+        }
+        if let Some((service, account)) = profile.authentication.account() {
+            let account = account.to_owned();
+            drop(state);
+            self.accounts
+                .handle(
+                    current.room.as_str(),
+                    service,
+                    crate::accounts::Action::Account(&account),
+                )
+                .await
+        } else {
+            connection_form(&mut state, current, Some(id))
+        }
+    }
+}
+
 /// Opens the form of a new connection, or of connection `id`: its own form
 /// for a subscription with a pasted key.
 pub(super) fn connection_form(
