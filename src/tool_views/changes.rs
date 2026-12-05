@@ -35,7 +35,9 @@ impl ToolRenderer for Changes {
             "edit" => {
                 more_text(&call.arguments["old_text"]) || more_text(&call.arguments["new_text"])
             }
-            "shell" => more_text(&data["stdout"]["text"]) || more_text(&data["stderr"]["text"]),
+            "shell" | crate::names::RUN_TESTS => {
+                more_text(&data["stdout"]["text"]) || more_text(&data["stderr"]["text"])
+            }
             "diff" => diff_line_count(data) > 2,
             "patch" => {
                 let previews = items(&data["previews"]);
@@ -58,11 +60,6 @@ impl ToolRenderer for Changes {
             .collect()
     }
 
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "Debt recorded when the limit was set: split it, never grow it"
-    )]
     fn render_styled(&self, call: &ToolCall, expanded: bool) -> Vec<Line> {
         let mut lines = Vec::new();
         let limit = if expanded { 96 } else { 2 };
@@ -150,39 +147,10 @@ impl ToolRenderer for Changes {
             && let Some(result) = output::<PatchResult>(call)
         {
             patch(&mut lines, &result, limit);
-        } else if call.name == "shell"
+        } else if matches!(call.name.as_str(), "shell" | crate::names::RUN_TESTS)
             && let Some(result) = output::<ShellResult>(call)
         {
-            lines.push(vec![Span::new(
-                format!("$ {}", super::labels::literal(argument(call, "command"))),
-                Tone::Code,
-            )]);
-            lines.push(vec![shell_status(&result)]);
-            lines.push(vec![Span::new(
-                format!("cwd: {}", super::labels::literal(&result.cwd)),
-                Tone::Muted,
-            )]);
-            // Keep recovery handles in the preview before potentially long output.
-            for (name, captured) in [("stdout", &result.stdout), ("stderr", &result.stderr)] {
-                if let Some(archive) = &captured.archive {
-                    super::processes::archive(&mut lines, name, archive);
-                }
-            }
-            for (name, captured, tone) in [
-                ("stdout", &result.stdout, Tone::Text),
-                ("stderr", &result.stderr, Tone::Warning),
-            ] {
-                if !captured.text.is_empty() {
-                    lines.push(vec![Span::new(name, Tone::Muted)]);
-                    excerpt(&mut lines, &captured.text, "", tone, limit);
-                }
-                if captured.truncated {
-                    lines.push(vec![Span::new(
-                        format!("{name}: {} bytes omitted", captured.omitted_bytes),
-                        Tone::Warning,
-                    )]);
-                }
-            }
+            command_details(&mut lines, call, &result, limit);
         } else {
             return super::fallback::render(call);
         }
@@ -323,6 +291,49 @@ fn diff(lines: &mut Vec<Line>, diff: &DiffResult, limit: usize) -> usize {
         )]);
     }
     rendered
+}
+
+fn command_details(lines: &mut Vec<Line>, call: &ToolCall, result: &ShellResult, limit: usize) {
+    let status = shell_status(result);
+    if call.name == crate::names::RUN_TESTS {
+        // The trusted first line carries the runner verdict and elapsed time.
+        if let Some(header) = call.text.lines().next() {
+            lines.push(vec![Span::new(header, status.tone)]);
+        } else {
+            lines.push(vec![status]);
+        }
+    } else {
+        lines.push(vec![Span::new(
+            format!("$ {}", super::labels::literal(argument(call, "command"))),
+            Tone::Code,
+        )]);
+        lines.push(vec![status]);
+    }
+    lines.push(vec![Span::new(
+        format!("cwd: {}", super::labels::literal(&result.cwd)),
+        Tone::Muted,
+    )]);
+    // Keep recovery handles in the preview before potentially long output.
+    for (name, captured) in [("stdout", &result.stdout), ("stderr", &result.stderr)] {
+        if let Some(archive) = &captured.archive {
+            super::processes::archive(lines, name, archive);
+        }
+    }
+    for (name, captured, tone) in [
+        ("stdout", &result.stdout, Tone::Text),
+        ("stderr", &result.stderr, Tone::Warning),
+    ] {
+        if !captured.text.is_empty() {
+            lines.push(vec![Span::new(name, Tone::Muted)]);
+            excerpt(lines, &captured.text, "", tone, limit);
+        }
+        if captured.truncated {
+            lines.push(vec![Span::new(
+                format!("{name}: {} bytes omitted", captured.omitted_bytes),
+                Tone::Warning,
+            )]);
+        }
+    }
 }
 
 /// How a shell command ended. One that runs on in the background as a

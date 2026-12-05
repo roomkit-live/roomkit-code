@@ -1,13 +1,12 @@
 //! Resource-based placement for the experimental Redis executor pool.
-mod cargo_test;
 mod composer;
 mod consultation;
 pub(crate) use consultation::{ANSWER_PEER, ASK_PEER, PeerTool};
 mod coordinator;
 mod followup;
-pub(crate) use cargo_test::{CARGO_TEST, CargoTest};
 pub(crate) use coordinator::Coordinator;
 pub(crate) use followup::session_placement;
+pub(crate) use roomkit_tools_coding_agent::{CARGO_TEST, cargo_test::CargoTest};
 mod inventory;
 pub(crate) use inventory::{Inventory, LIST_EXECUTORS};
 mod lease;

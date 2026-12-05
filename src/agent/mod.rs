@@ -31,7 +31,7 @@ use std::{path::Path, sync::Arc};
 
 use crate::{Result, profiles::model::Agent};
 
-mod computer;
+use roomkit_tools_coding_agent::computer;
 mod preamble;
 mod resources;
 mod tools;

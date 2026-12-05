@@ -1,81 +1,38 @@
-//! Observe file effects where tools execute, after their approval.
-
-use std::sync::Arc;
-
-use roomkit::model::Metadata;
-use roomkit_ai::{AiTool, Tool, ToolFuture, current_tool_call};
+//! Track file changes and persist the workspace comparison through cancellation.
+use super::{Change, Effect, Files, Snapshot};
+use roomkit_ai::Tool;
+use roomkit_tools_coding_agent::middleware::{self, FileObserver};
 use roomkit_tools_fs::{PatchOperation, PatchResult};
 use serde_json::Value;
-
-use super::{Change, Effect, Files, Snapshot};
-
-pub(crate) struct Tracked {
-    inner: Arc<dyn Tool>,
-    /// The tool `inner` serves: a call to another passes on unobserved.
-    name: String,
-    files: Arc<Files>,
-}
-
+use std::sync::Arc;
 impl Files {
-    /// Record what `write`, `edit`, `patch` and `read` report, and compare the
-    /// project around each `shell` command. Other tools pass through unchanged.
     pub fn wrap(self: &Arc<Self>, inner: Arc<dyn Tool>) -> Arc<dyn Tool> {
-        Arc::new(Tracked {
-            name: inner.definition().name,
-            inner,
-            files: self.clone(),
-        })
+        middleware::with_file_observer(inner, self.clone())
     }
 }
-
-impl Tool for Tracked {
-    fn definition(&self) -> AiTool {
-        self.inner.definition()
-    }
-
-    fn handler(&self, name: String, arguments: Metadata) -> ToolFuture {
-        let call = current_tool_call().filter(|_| name == self.name);
-        let Some((room, copy)) =
-            call.and_then(|call| Some((call.room_id?.to_string(), call.structured_content)))
-        else {
-            return self.inner.handler(name, arguments);
-        };
-        let files = self.files.clone();
-        if name == "shell" {
-            let call = self.inner.handler(name, arguments);
-            return Box::pin(async move {
-                // A failed command may still have changed files: compare either way.
-                let comparison = Comparison {
-                    before: Some(files.snapshot().await),
-                    files,
-                    room,
-                };
-                let result = call.await;
-                comparison.finish().await;
-                result
-            });
+impl FileObserver for Files {
+    type Pending = Comparison;
+    async fn begin(self: Arc<Self>, room: String) -> Comparison {
+        Comparison {
+            before: Some(self.snapshot().await),
+            files: self,
+            room,
         }
-        let call = self.inner.handler(name.clone(), arguments);
-        Box::pin(async move {
-            let result = call.await;
-            // A served tool answers the text the model reads and leaves its
-            // data as the call's structured copy.
-            let data = copy.get().and_then(|copy| copy.get("data"));
-            if let (Ok(_), Some(data)) = (&result, data) {
-                let (effects, read) = reported(&name, &data);
-                if !effects.is_empty() || read.is_some() {
-                    files.observed(&room, effects, read).await;
-                }
-            }
-            result
-        })
+    }
+    async fn finish(&self, pending: Comparison) {
+        pending.finish().await;
+    }
+    async fn observed(&self, room: &str, name: &str, data: &Value) {
+        let (effects, read) = reported(name, data);
+        if !effects.is_empty() || read.is_some() {
+            self.observed(room, effects, read).await;
+        }
     }
 }
-
 /// The comparison around one shell call. Cancelling the turn or a tool timeout
 /// drops the call, possibly after the command changed files: the comparison
 /// then still runs, in a task of its own.
-struct Comparison {
+pub struct Comparison {
     files: Arc<Files>,
     room: String,
     before: Option<Option<Snapshot>>,

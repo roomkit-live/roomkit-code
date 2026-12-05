@@ -19,18 +19,21 @@ pub(crate) const REMOTE_AGENT: &str = "remote-linux";
 /// The tool an agent asks the person a question with.
 pub(crate) const ASK_USER: &str = "ask_user";
 
+/// Run a test executable and report its exit status.
+pub(crate) use roomkit_tools_coding_agent::RUN_TESTS;
+
 /// Optional tools that observe the configured desktop.
-pub(crate) const COMPUTER_ACT: &str = "computer_act";
-pub(crate) const COMPUTER_LIST_WINDOWS: &str = "computer_list_windows";
-pub(crate) const COMPUTER_INSPECT_WINDOW: &str = "computer_inspect_window";
+pub(crate) use roomkit_tools_coding_agent::COMPUTER_ACT;
+pub(crate) use roomkit_tools_coding_agent::COMPUTER_INSPECT_WINDOW;
+pub(crate) use roomkit_tools_coding_agent::COMPUTER_LIST_WINDOWS;
 
+pub(crate) use roomkit_tools_coding_agent::LIST_SESSIONS;
 /// The tools of the correspondence between sessions.
-pub(crate) const SEND_MESSAGE: &str = "send_message";
-pub(crate) const LIST_SESSIONS: &str = "list_sessions";
+pub(crate) use roomkit_tools_coding_agent::SEND_MESSAGE;
 
+pub(crate) use roomkit_tools_coding_agent::ANSWER_PEER;
+pub(crate) use roomkit_tools_coding_agent::ASK_PEER;
+pub(crate) use roomkit_tools_coding_agent::CARGO_TEST;
 /// The executor pool's tools: its inventory, a commit's tests on a worker,
 /// and the consultation between the tasks of one conversation.
-pub(crate) const LIST_EXECUTORS: &str = "list_executors";
-pub(crate) const CARGO_TEST: &str = "cargo_test";
-pub(crate) const ASK_PEER: &str = "ask_peer";
-pub(crate) const ANSWER_PEER: &str = "answer_peer";
+pub(crate) use roomkit_tools_coding_agent::LIST_EXECUTORS;

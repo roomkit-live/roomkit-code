@@ -4,7 +4,7 @@ mod cursor;
 mod delegated;
 mod delivery;
 mod worker;
-pub(crate) use worker::WorkerReply;
+pub(crate) use worker::{WorkerReply, respond as respond_to_worker};
 mod directory;
 mod dispatch;
 mod executor;
@@ -28,8 +28,6 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::sync::watch;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-
-pub(crate) use tools::SEND_MESSAGE;
 
 /// Live items and restored system rows share the same author and message ID.
 pub(crate) fn emphasis(message: &Message) -> Option<roomkit_tui::render::Emphasis> {

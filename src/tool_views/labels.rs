@@ -34,6 +34,7 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
     };
     let on = |verb: &str, name: &str| text(name).map(|value| format!("{verb} {value}"));
     match call.name.as_str() {
+        crate::names::RUN_TESTS => on("Run tests with", "program"),
         "read" => on("Read", "path"),
         "code_outline" => on("Outline", "path"),
         "list" => Some(format!("List {}", text("path").as_deref().unwrap_or("."))),
