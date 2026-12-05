@@ -25,8 +25,10 @@ async fn listed(app: &Application) -> Vec<String> {
     };
     choices
         .into_iter()
-        .filter(|choice| choice.value.starts_with("open:"))
-        .map(|choice| choice.description)
+        .filter_map(|choice| {
+            let id = choice.value.strip_prefix("open:")?;
+            Some(format!("{id} · {}", choice.description))
+        })
         .collect()
 }
 
