@@ -1,6 +1,20 @@
+# A RoomKit Code pool worker in a Linux sandbox, next to a private Redis.
+#
+# scripts/start-docker-executor.sh (make docker-executor) imports a project's
+# committed history into the worker's private checkout, then starts both
+# services; USER_GUIDE.md describes the whole setup.
+#
+# The worker runs the distroless image as the non-root user 65532, with a
+# read-only root filesystem, no capabilities and a memory limit. It sees its
+# private checkout and state volumes, never the host's files. Add
+# docker-compose.tools.yml for a worker with git and Rust.
+
+name: roomkit-executor
+
 services:
   redis:
     image: redis:7.4.7-alpine
+    # Loopback only: every member of the pool is trusted with its tasks.
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
@@ -12,11 +26,16 @@ services:
       - redis-data:/data
 
   worker:
-    build: .
+    build:
+      context: .
+      args:
+        ROOMKIT_CODE_VERSION: ${ROOMKIT_CODE_VERSION:-}
+    image: roomkit-code-executor:local
     init: true
     depends_on:
       redis:
         condition: service_healthy
+    # Pool options have no environment binding, so they arrive as arguments.
     command:
       - /workspace/project
       - --serve-pool
@@ -25,6 +44,7 @@ services:
       - "${WORKER_NAME:-linux-worker}"
       - --worker-label
       - "${WORKER_LABEL:-role=linux-test}"
+    # Reach a model served on the host.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -32,10 +52,39 @@ services:
       ROOMKIT_BASE_URL: ${ROOMKIT_BASE_URL:-http://host.docker.internal:8080/v1}
       ROOMKIT_MODEL: ${ROOMKIT_MODEL:-trymirai/Qwen3.8-27B-M}
     volumes:
-      - worker-workspace:/workspace
-      - worker-state:/home/worker/.local/share/roomkit-code
+      - workspace:/workspace
+      - state:/state
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    # The worker advertises the memory it can see: this limit becomes its
+    # cgroup cap, so placement by min_ram_mib stays honest.
+    mem_limit: ${WORKER_MEMORY:-2g}
+
+  # Run by scripts/start-docker-executor.sh with a Git bundle on stdin.
+  seed:
+    build:
+      context: .
+      target: seed
+    image: roomkit-code-seed:local
+    profiles: [seed]
+    network_mode: none
+    volumes:
+      - workspace:/workspace
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   redis-data:
-  worker-workspace:
-  worker-state:
+  workspace:
+  state:

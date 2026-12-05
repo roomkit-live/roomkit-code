@@ -17,6 +17,12 @@ check: fmt-check clippy test doc package-check terminal-check distribution-check
 docker-executor:
 	bash scripts/start-docker-executor.sh
 
+# The Docker executor end to end, on the release its images carry: the
+# distroless sandbox, then the worker with git and Rust.
+.PHONY: docker-check
+docker-check:
+	python3 scripts/check-docker-executor.py
+
 # The executor pool and session groups on a loopback Redis, which each
 # scenario starts in Docker: CI runs them on Linux after `make check`.
 .PHONY: redis-check

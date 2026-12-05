@@ -1,0 +1,50 @@
+name: Docker executor
+
+# The images carry a published release, so the example is checked when its
+# own files change and once each release completes.
+on:
+  push:
+    branches: ['**']
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - 'docker-compose*.yml'
+      - scripts/start-docker-executor.sh
+      - scripts/check-docker-executor.py
+      - scripts/executor_fixture.py
+      - scripts/fixture_http.py
+      - scripts/pty_checks.py
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - 'docker-compose*.yml'
+      - scripts/start-docker-executor.sh
+      - scripts/check-docker-executor.py
+      - scripts/executor_fixture.py
+      - scripts/fixture_http.py
+      - scripts/pty_checks.py
+      - .github/workflows/docker.yml
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # After a release, the released commit's example.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - name: Install the ALSA runtime for the coordinator on the host
+        run: sudo apt-get update && sudo apt-get install -y libasound2t64
+      - run: make docker-check

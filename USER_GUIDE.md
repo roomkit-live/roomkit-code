@@ -1202,12 +1202,13 @@ To exercise overlapping tasks locally with two workers and scripted models, run
 For peer questions and tests at a shared Git revision, see
 [Developing across executor workspaces](#developing-across-executor-workspaces).
 
-### Try a Linux executor with Docker Compose
+## Docker sandbox for an executor
 
-From the RoomKit Code checkout, start a worker with Git, Cargo and an isolated
-Linux copy of your project. This requires Docker Compose with BuildKit, Bash,
-and a tool-capable OpenAI-compatible model server reachable from the container.
-For example, with a server listening on port 8080 of your Mac:
+From the RoomKit Code checkout, start a pool worker in a container that sees
+a private copy of your project and nothing of the host. This requires Docker
+Compose 2.24 or later with BuildKit, Bash, Git, and a tool-capable
+OpenAI-compatible model server reachable from the container. For example,
+with a server listening on port 8080 of your machine:
 
 ```sh
 WORKER_REPO=/path/to/your/git/project \
@@ -1215,13 +1216,20 @@ ROOMKIT_BASE_URL=http://host.docker.internal:8080/v1 \
 ROOMKIT_MODEL=your-served-model make docker-executor
 ```
 
-`WORKER_REPO` defaults to the current repository. The helper builds the
-image, imports the committed Git history into a private volume, and starts
-Redis and the non-root worker. The first import checks out the project's
-current commit. Later imports make new commits available for pinned tests and
-preserve edits in the worker's checkout. Uncommitted host files stay on the
-host. To advance the ordinary checkout too, run
-`docker compose exec worker git -C /workspace/project switch --detach refs/roomkit/incoming`
+The image carries the published release binary for the version in the
+checkout's `Cargo.toml`, verified like `install.sh` does. Set
+`ROOMKIT_CODE_VERSION` to use another published release. The worker runs in a
+distroless image with no shell, package manager or Git, as the non-root user
+65532, on a read-only root filesystem, without Linux capabilities and within
+`WORKER_MEMORY` (2 GiB by default). Redis listens on the host's loopback only.
+
+`WORKER_REPO` defaults to the current repository. The helper imports its
+committed Git history into a private volume, then starts Redis and the worker.
+The first import checks out the project's current commit. Later imports make
+new commits available for pinned tests and preserve edits in the worker's
+checkout. Uncommitted host files stay on the host, and the worker's edits stay
+in its volume. To advance the worker's checkout too, run
+`docker compose run --rm --entrypoint git seed -C /workspace/project switch --detach refs/roomkit/incoming`
 while the worker is idle.
 
 Start the coordinator using the Redis address printed by the helper:
@@ -1231,15 +1239,25 @@ ROOMKIT_EXECUTOR_REDIS_URL=redis://127.0.0.1:6379/0 roomkit-code --executor-pool
 ```
 
 Open `/executors` to see `linux-worker` with the label `role=linux-test`.
-Delegate to that worker to inspect its checkout. To enable pinned Rust tests,
-open `docker compose run --rm --no-deps worker /workspace/project --local`,
+Delegate to that worker to inspect and edit its checkout.
+
+For pinned Rust tests, the worker needs Git and Cargo. Export
+`COMPOSE_FILE=docker-compose.yml:docker-compose.tools.yml` before running
+`make docker-executor` and every later `docker compose` command: the worker
+then runs a Debian image with Git, Rust and a C compiler, still as user 65532,
+with a writable root filesystem and 4 GiB by default. rustup installs a
+toolchain the project pins. Open
+`docker compose run --rm --no-deps worker /workspace/project --local`,
 add `cargo_test` to the Code profile in `/agents`, save, and exit.
 Run `docker compose restart worker` while idle to publish the updated profile.
 The coordinator can then request a Linux test at the printed commit SHA.
+
 Use `docker compose logs worker` to inspect startup and `docker compose down`
-to stop the stack. The named volumes retain the checkout and worker settings.
-Set `REDIS_PORT` to use a different host port and `WORKER_GROUP` to change
-the pool name on both ends.
+to stop the stack. The named volumes retain the checkout and worker settings;
+`docker compose down --volumes` removes them. Set `REDIS_PORT` to use a
+different host port, `WORKER_GROUP` to change the pool name on both ends, and
+`WORKER_NAME` or `WORKER_LABEL` to describe the worker. `make docker-check`
+runs both setups end to end with scripted models.
 
 ## Developing across executor workspaces
 

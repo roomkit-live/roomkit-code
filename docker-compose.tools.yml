@@ -1,0 +1,17 @@
+# Added to docker-compose.yml, gives the worker git and Rust so cargo_test
+# runs, including at a pinned commit:
+#
+#     COMPOSE_FILE=docker-compose.yml:docker-compose.tools.yml make docker-executor
+#
+# rustup installs the toolchain a project pins and Cargo fills its registry
+# under /opt/rust, so the root filesystem stays writable. Tests build and run
+# their binaries in /tmp, on disk rather than the base file's noexec tmpfs.
+
+services:
+  worker:
+    build:
+      target: executor-tools
+    image: roomkit-code-executor-tools:local
+    read_only: false
+    tmpfs: !reset []
+    mem_limit: ${WORKER_MEMORY:-4g}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `make docker-executor` runs the worker from the signed release binary in a distroless sandbox: non-root, read-only, without capabilities or a shell, on a private checkout of your committed history. Add `docker-compose.tools.yml` for Git and Rust to run `cargo_test`. [Docker sandbox](USER_GUIDE.md#docker-sandbox-for-an-executor)
+
 ## [0.7.1]
 
 ### Conversations and editors
