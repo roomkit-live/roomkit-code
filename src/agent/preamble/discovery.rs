@@ -76,6 +76,7 @@ fn usage(tool: &AiTool) -> &'static str {
     match tool.name.as_str() {
         "list" | "glob" | "grep" | "read" | "code_outline" => "Explore source files",
         "edit" | "write" | "patch" | "diff" => "Change or compare files",
+        crate::names::RUN_TESTS => "Run a test executable and inspect its verdict",
         "shell" => "Run a shell command",
         "memory" if tool.parameters.pointer("/properties/reference").is_some() => {
             "Recall earlier workspace conversations or use project notes"

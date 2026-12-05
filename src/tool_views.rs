@@ -60,7 +60,14 @@ fn register(renderers: &mut impl Registry, workspace: &std::path::Path) {
             },
         );
     }
-    for name in ["write", "edit", "diff", "patch", "shell"] {
+    for name in [
+        "write",
+        "edit",
+        "diff",
+        "patch",
+        "shell",
+        crate::names::RUN_TESTS,
+    ] {
         renderers.add(name, changes::Changes);
     }
     for name in [
@@ -451,6 +458,8 @@ fn outline(page: CodeOutlinePage, expanded: bool) -> Vec<Line> {
     let language = match page.language {
         CodeLanguage::Rust => "rust",
         CodeLanguage::Python => "python",
+        CodeLanguage::Typescript => "typescript",
+        CodeLanguage::Tsx => "tsx",
     };
     let mut lines = vec![vec![
         Span::new(&page.path, Tone::Code),

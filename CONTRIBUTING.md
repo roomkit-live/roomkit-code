@@ -47,6 +47,13 @@ also exclude local planning and credentials. Do not force-add ignored files.
 
 ## Adding tools and providers
 
+Implement coding-agent tools in the `roomkit-tools` repository. Its RoomKit
+adapter exposes reusable tools such as `RunTests`. Its
+`roomkit-tools-coding-agent` crate owns the tools for coding-agent hosts,
+including argument validation, definitions and dispatch. RoomKit Code supplies
+session routing, permission decisions, profile selection and UI through the
+host interfaces. Engine-served tools come from RoomKit.
+
 For a selectable native tool, add its ID, label, group and approval rule to
 `STANDARD` or `OPTIONAL` in `src/tool_catalog.rs`, then bind its RoomKit
 adapter in `src/agent/tools.rs`. The terminal, desktop, new-profile defaults

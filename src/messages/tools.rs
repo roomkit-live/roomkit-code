@@ -7,26 +7,23 @@ use super::{
     reply,
     request::origin,
 };
-use roomkit::model::{Metadata, RoomId};
-use roomkit_ai::{AiTool, Tool, ToolError, ToolFuture, ToolResult};
-use serde::Deserialize;
+use roomkit::model::{Room, RoomId};
+use roomkit_ai::{Tool, ToolError};
+use roomkit_tools_coding_agent::sessions::{Mailbox, MessageInput};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 use super::Kit;
-pub(crate) use crate::names::{LIST_SESSIONS, SEND_MESSAGE};
 
 impl Messages {
     pub(crate) fn tools(self: &Arc<Self>, pool_enabled: bool) -> Vec<Arc<dyn Tool>> {
         let Some(context) = self.interactive.get() else {
             return Vec::new();
         };
-        let mut tools: Vec<Arc<dyn Tool>> =
-            vec![Arc::new(SessionTool::Send(self.clone(), pool_enabled))];
-        if context.group_enabled || pool_enabled {
-            tools.push(Arc::new(SessionTool::List(self.clone())));
-        }
-        tools
+        roomkit_tools_coding_agent::sessions::tools(
+            self.clone(),
+            context.group_enabled || pool_enabled,
+        )
     }
 
     async fn sessions(&self, kit: &Kit, room: &roomkit::model::Room) -> Result<Value, ToolError> {
@@ -83,76 +80,25 @@ impl Messages {
     }
 }
 
-enum SessionTool {
-    Send(Arc<Messages>, bool),
-    List(Arc<Messages>),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Input {
-    to: Option<String>,
-    reply_to: Option<String>,
-    text: String,
-}
-
-impl Tool for SessionTool {
-    fn definition(&self) -> AiTool {
-        let (name, description, parameters) = match self {
-            Self::List(_) => (
-                LIST_SESSIONS,
-                "List the sessions this conversation can contact, including its delegated executor sessions. Copy the exact to address into send_message.",
-                json!({"type":"object","properties":{},"additionalProperties":false}),
-            ),
-            Self::Send(m, pool)
-                if *pool || m.interactive.get().is_some_and(|c| c.group_enabled) =>
-            {
-                (
-                    SEND_MESSAGE,
-                    "Write to a session using its exact to address from list_sessions or the child_room_id returned by delegate_task. Supply text. For a reply use reply_to with the incoming message ID instead of to. Continue working after sending.",
-                    json!({"type":"object","required":["text"],"additionalProperties":false,"properties":{"to":{"type":"string","description":"Recipient for a new message. Leave empty when replying."},"reply_to":{"type":"string","description":"Received message ID for a reply. Leave empty for a new message."},"text":{"type":"string","maxLength":4000}}}),
-                )
-            }
-            Self::Send(..) => return reply_definition(),
-        };
-        AiTool {
-            name: name.into(),
-            description: description.into(),
-            parameters,
-            changes_state: false,
-            tags: vec![],
-            defer_loading: false,
+impl Mailbox for Messages {
+    type Context = Kit;
+    async fn open(&self, room: &Room) -> Result<Kit, ToolError> {
+        let kit = self
+            .kit()
+            .ok_or_else(|| ToolError::refused("Session unavailable"))?;
+        if !super::writable(&kit, &room.id, room.organization_id.clone())
+            .await
+            .map_err(ToolError::refused)?
+        {
+            return Err(ToolError::refused("The session is read-only"));
         }
+        Ok(kit)
     }
-
-    fn handler(&self, name: String, args: Metadata) -> ToolFuture {
-        let messages = match self {
-            Self::Send(m, _) if name == SEND_MESSAGE => m.clone(),
-            Self::List(m) if name == LIST_SESSIONS => m.clone(),
-            _ => return Box::pin(std::future::ready(Err(ToolError::unserved(name)))),
-        };
-        Box::pin(async move {
-            let room = roomkit_ai::current_tool_room()
-                .ok_or_else(|| ToolError::refused("Missing session"))?;
-            let kit = messages
-                .kit()
-                .ok_or_else(|| ToolError::refused("Session unavailable"))?;
-            if !super::writable(&kit, &room.id, room.organization_id.clone())
-                .await
-                .map_err(ToolError::refused)?
-            {
-                return Err(ToolError::refused("The session is read-only"));
-            }
-            let result = if name == LIST_SESSIONS {
-                if !args.is_empty() {
-                    return Err(ToolError::refused("list_sessions takes no arguments"));
-                }
-                messages.sessions(&kit, &room).await?
-            } else {
-                send(&messages, &kit, &room, args).await?
-            };
-            Ok(ToolResult::Json(result))
-        })
+    async fn list(&self, kit: &Kit, room: &Room) -> Result<Value, ToolError> {
+        self.sessions(kit, room).await
+    }
+    async fn send(&self, kit: &Kit, room: &Room, input: MessageInput) -> Result<Value, ToolError> {
+        send(self, kit, room, input).await
     }
 }
 
@@ -160,10 +106,8 @@ async fn send(
     messages: &Messages,
     kit: &Kit,
     room: &roomkit::model::Room,
-    args: Metadata,
+    input: MessageInput,
 ) -> Result<Value, ToolError> {
-    let input: Input = serde_json::from_value(args.into())
-        .map_err(|_| ToolError::refused("Use text and exactly one of to or reply_to"))?;
     check_text(&input.text).map_err(ToolError::refused)?;
     // Some providers fill an unused optional string with an empty value.
     let to = input.to.filter(|s| !s.trim().is_empty());
@@ -246,13 +190,4 @@ async fn initiate(
     Ok(
         json!({"status":"sent","message_id":id,"to":target,"delivery":"Continue working. An explicit reply arrives asynchronously."}),
     )
-}
-
-pub(super) fn reply_definition() -> AiTool {
-    AiTool {
-        name: SEND_MESSAGE.into(),
-        description: "Reply to an incoming session message using its message_id as reply_to. Include only information intended for its sender.".into(),
-        parameters: json!({"type":"object","required":["text","reply_to"],"additionalProperties":false,"properties":{"reply_to":{"type":"string"},"text":{"type":"string","maxLength":4000}}}),
-        changes_state:false, tags: Vec::new(), defer_loading:false,
-    }
 }

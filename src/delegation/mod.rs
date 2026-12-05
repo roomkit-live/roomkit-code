@@ -32,8 +32,7 @@ use std::time::{Duration, Instant};
 use roomkit::model::{ChannelId, RoomEvent};
 use roomkit::tasks::{DelegateHandler, DelegateHandlerOptions};
 use roomkit::{HookTrigger, RoomKit};
-use roomkit_ai::AiTool;
-use roomkit_ai::tasks::{DELEGATE_TOOL, SetupDelegationOptions, setup_delegation};
+use roomkit_ai::tasks::{SetupDelegationOptions, setup_delegation};
 use roomkit_providers_sqlite::SqliteStore;
 use serde_json::Value;
 
@@ -42,15 +41,7 @@ pub(crate) const DELEGATE: &str = "delegate_task";
 
 /// The argument a model could share the conversation's channels with, which
 /// this application refuses: it shares the terminal itself.
-pub(crate) const SHARE_CHANNELS: &str = "share_channels";
-
-/// The argument a model hands the worker what it needs besides the task in.
-const CONTEXT: &str = "context";
-
-/// How the tool describes [`CONTEXT`]: models pass it a sentence unless told
-/// it takes an object, and the engine refuses the call (seen with
-/// ornith-1.5-35b).
-const CONTEXT_DESCRIPTION: &str = "Optional. A JSON object, never a string, of what the agent needs besides the task, as named values, for example {\"files\": [\"src/main.rs\"], \"branch\": \"main\"}. It reads it with the task, as data.";
+pub(crate) use roomkit_tools_coding_agent::delegation::{SHARE_CHANNELS, definitions, tool};
 
 /// What a delegated task's worker reads with its mode at each turn.
 pub(crate) const WORKER: &str = "You are working on a task another agent handed you, in a conversation of your own, which the person can open and write in. An action that needs their approval asks them and waits: if it is refused, do not retry it or use another tool to get around it, and say in your answer what you could not do. Do what the mode allows, then answer with your result, complete and self-contained: it goes back to the agent that asked, as the task's result.";
@@ -189,51 +180,6 @@ pub(crate) fn serve(
     setup_delegation(agent.clone(), handler, options)?;
     kit.setup_task_tools(agent)?;
     Ok(())
-}
-
-/// The three tools as every agent's requests declare them, which its system
-/// prompt lists and its context breakdown counts: the engine serves them to
-/// the agent's turns, so they are no tool the agent was built with.
-pub(crate) fn definitions() -> Vec<AiTool> {
-    let engine = |definition: Value| AiTool {
-        name: definition["name"].as_str().unwrap_or_default().to_owned(),
-        description: definition["description"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-        parameters: definition["parameters"].clone(),
-        tags: Vec::new(),
-        changes_state: false,
-        defer_loading: false,
-    };
-    vec![
-        tool(),
-        engine(roomkit::tasks::task_status_definition()),
-        engine(roomkit::tasks::cancel_task_definition()),
-    ]
-}
-
-/// The engine's generic tool without `share_channels`, its agents listed in
-/// each turn's instruction (`Roster::instruction`).
-fn tool() -> AiTool {
-    let mut tool = DELEGATE_TOOL.clone();
-    tool.description = "Hand a task to another agent of this project, which works on it in the \
-        background, in a conversation of its own, while you go on. Its result comes back to you \
-        in a later message, which you then pass on. Write a complete task: the agent reads none \
-        of this conversation, only the task and its context. The agents you can choose are listed \
-        in this turn's application instruction."
-        .into();
-    if let Some(properties) = tool
-        .parameters
-        .get_mut("properties")
-        .and_then(Value::as_object_mut)
-    {
-        properties.shift_remove(SHARE_CHANNELS);
-        if let Some(context) = properties.get_mut(CONTEXT) {
-            context["description"] = CONTEXT_DESCRIPTION.into();
-        }
-    }
-    tool
 }
 
 /// Records each task as it starts and ends, naming its agent by label: the

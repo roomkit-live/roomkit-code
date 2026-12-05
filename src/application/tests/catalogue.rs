@@ -242,7 +242,13 @@ async fn missing_desktop_launcher_explains_recovery_to_the_model_and_tool_card()
 }
 
 #[tokio::test]
-async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
+async fn legacy_projects_migrate_defaults_and_preserve_restricted_profiles() {
+    for schema in [4, 5, 6] {
+        check_profile_migration(schema).await;
+    }
+}
+
+async fn check_profile_migration(schema: u32) {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let mock = Mock::start(vec![]).await;
@@ -252,13 +258,14 @@ async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
     app.close().await.unwrap();
     drop(app);
     let mut document: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    document["schema"] = json!(4);
-    // A saved schema-4 profile, independent of the defaults of the build reading it.
+    document["schema"] = json!(schema);
+    // Use the actual historical inventory, independent of today’s defaults.
     let saved_tools: Vec<_> = "code_outline list glob grep read diff write edit patch shell \
         web_fetch web_search process_start process_status process_read process_write process_stop \
         output_read output_forget plan_create plan_read plan_list plan_update plan_delete \
         docs_list docs_search docs_read"
         .split_ascii_whitespace()
+        .chain((schema == 6).then_some("memory"))
         .collect();
     document["agents"]["code"]["tools"] = json!(saved_tools);
     let mut restricted = document["agents"]["code"].clone();
@@ -273,7 +280,7 @@ async fn a_schema_4_project_moves_to_the_current_schema_with_its_selections() {
     let names: BTreeSet<_> = inventory.iter().map(|tool| tool.name.as_str()).collect();
     let expected: BTreeSet<_> = saved_tools
         .into_iter()
-        .chain(["memory", "send_message"])
+        .chain(["memory", "run_tests", "send_message"])
         .chain(crate::permissions::MODE_TOOLS)
         .collect();
     assert_eq!(names, expected);

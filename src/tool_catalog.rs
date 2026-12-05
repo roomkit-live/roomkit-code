@@ -64,6 +64,7 @@ const STANDARD: &[Entry] = &[
     ("write", "Write files", CHANGE_FILES, MUTATION),
     ("edit", "Edit files", CHANGE_FILES, MUTATION),
     ("patch", "Apply patches", CHANGE_FILES, MUTATION),
+    (crate::names::RUN_TESTS, "Run tests", "Terminal", COMMAND),
     ("shell", "Run shell commands", "Terminal", COMMAND),
     (
         "web_fetch",

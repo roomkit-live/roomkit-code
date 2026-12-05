@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Current `agents.json` version; older supported files migrate through `Project::migrate`.
-pub(crate) const PROJECT_SCHEMA: u32 = 6;
+pub(crate) const PROJECT_SCHEMA: u32 = 7;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -161,11 +161,11 @@ pub(super) struct Project {
     pub extensions: BTreeMap<String, Extension>,
 }
 impl Project {
-    /// Keep restricted inventories intact. Profiles using every previous default gain memory.
+    /// Keep restricted inventories intact. Only complete legacy inventories gain newly introduced default tools.
     pub(super) fn migrate(&mut self) -> Result<bool, String> {
         match self.schema {
             PROJECT_SCHEMA => Ok(false),
-            4 | 5 => {
+            4..=6 => {
                 // These were the defaults in those profiles, even when the current
                 // catalog gains or retires a tool.
                 let previous = "code_outline list glob grep read diff write edit patch shell \
@@ -174,12 +174,18 @@ impl Project {
                     plan_update plan_delete docs_list docs_search docs_read"
                     .split_ascii_whitespace();
                 for agent in self.agents.values_mut() {
-                    if agent.tools.len() == previous.clone().count()
-                        && previous
+                    let defaults = previous
+                        .clone()
+                        .chain((self.schema == 6).then_some("memory"));
+                    if agent.tools.len() == defaults.clone().count()
+                        && defaults
                             .clone()
                             .all(|old| agent.tools.iter().any(|t| t == old))
                     {
-                        agent.tools.push("memory".into());
+                        if self.schema < 6 {
+                            agent.tools.push("memory".into());
+                        }
+                        agent.tools.push(crate::names::RUN_TESTS.into());
                     }
                 }
                 self.schema = PROJECT_SCHEMA;
