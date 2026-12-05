@@ -30,14 +30,24 @@ impl Updates {
         }
         events
     }
-    pub fn sidebar(&self) -> SidebarSection {
+    pub fn sidebar(&self, gui: bool) -> SidebarSection {
+        let action = SidebarAction::new("update", "");
+        if gui {
+            return SidebarSection::new(
+                format!("v{CURRENT}"),
+                SidebarContent::Entries {
+                    entries: Vec::new(),
+                },
+            )
+            .with_action(action);
+        }
         SidebarSection::new(
             "Application",
             SidebarContent::Entries {
                 entries: vec![
                     SidebarEntry::new(self.label())
                         .with_tone(SidebarTone::Muted)
-                        .with_action(SidebarAction::new("update", "")),
+                        .with_action(action),
                 ],
             },
         )

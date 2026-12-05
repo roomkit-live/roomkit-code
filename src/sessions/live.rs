@@ -157,7 +157,9 @@ async fn events(
     if let Some(section) = services.hooks.sidebar(current) {
         sidebar.sections.push(section);
     }
-    sidebar.sections.push(services.updates.sidebar());
+    sidebar
+        .sections
+        .push(services.updates.sidebar(profiles.gui));
     events.extend(profiles.diagnostics.local.lines(room, sources.opened));
     let downloads = &profiles.local_models.downloads;
     downloads.show_progress(&mut events);

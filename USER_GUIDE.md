@@ -2728,6 +2728,7 @@ still newer, served as the latest, would be offered.
 
 Start `roomkit-code /path/to/project`. Configure a provider with `/providers`
 and an agent with `/agents`. The welcome screen shows the running version.
+In the desktop app, click the version number at the bottom of **Details** to open `/update`.
 Managed distribution installations check GitHub at most once per day in the
 background, with a local cache; failures do not prevent conversations. No project,
 conversation or provider information is sent. `/update` checks immediately and
