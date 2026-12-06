@@ -206,7 +206,16 @@ impl Model {
                         event = roomkit_providers_client::items::next(&mut stream) => event,
                     };
                     let Some(event) = next else { break };
-                    yield event?;
+                    let event = event?;
+                    // The last generation of a multi-round turn can be warm even when
+                    // its first request had to prefill the entire conversation.
+                    if let roomkit_ai::StreamEvent::Done(done) = &event
+                        && let Some(miss) = done.metadata.get("uzu_cache_miss")
+                        && !ctx.response_metadata.contains_key("uzu_cache_miss")
+                    {
+                        ctx.response_metadata.insert("uzu_cache_miss", miss.clone());
+                    }
+                    yield event;
                 }
             }
             if self.inference.stop.is_cancelled() {
