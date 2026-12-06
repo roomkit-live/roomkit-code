@@ -95,7 +95,7 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     if let Some(model) = cli.uzu_worker {
         // The control socket lives exactly as long as the desktop parent. Exit
         // this private process even if a native inference task is still blocked.
-        match providers::uzu::worker::run(&model, cli.max_output_tokens).await {
+        match providers::uzu::worker::run(&model, cli.max_output_tokens, cli.context_window).await {
             Ok(()) => std::process::exit(0),
             Err(error) => {
                 stderr::say(&format!("Local inference worker: {error}"));

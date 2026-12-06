@@ -138,6 +138,40 @@ async fn worker_exit_while_accepting_a_request_wakes_the_client() -> crate::Resu
 }
 
 #[test]
+fn wire_preserves_screenshot_pixels_and_the_originating_call() -> crate::Result<()> {
+    use roomkit_ai::{AiContentPart, AiImagePart, AiMessageContent, AiToolResultPart};
+    let uri = "data:image/png;base64,AQID";
+    let tool = AiToolResultPart::new(
+        "capture-1",
+        "inspect",
+        serde_json::json!([
+            {"type":"text","text":"Window"},
+            {"type":"image","url":uri}
+        ]),
+    );
+    let context = AiContext {
+        messages: vec![AiMessage::new(
+            AiRole::Tool,
+            AiMessageContent::Parts(vec![AiContentPart::ToolResult(tool)]),
+        )],
+        ..Default::default()
+    };
+    let parsed = AiContext::read(wire::request(&context)?)?;
+    let AiMessageContent::Parts(parts) = &parsed.messages[0].content else {
+        return Err("missing parts".into());
+    };
+    let [AiContentPart::ToolResult(result)] = parts.as_slice() else {
+        return Err("missing screenshot".into());
+    };
+    assert_eq!(result.tool_call_id, "capture-1");
+    assert_eq!(
+        result.split_for_message(),
+        ("Window".into(), vec![AiImagePart::new(uri)])
+    );
+    Ok(())
+}
+
+#[test]
 fn wire_preserves_native_tool_results_and_typed_schema_errors() -> crate::Result<()> {
     use roomkit_ai::{
         AiContentPart, AiMessageContent, AiToolResultPart, ResponseSchemaError,

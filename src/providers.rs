@@ -60,6 +60,7 @@ impl AiProvider for CodeProvider {
         match self {
             Self::Gemini { vision, .. } | Self::Anthropic { vision, .. } => *vision,
             Self::OpenRouter { provider, vision } => *vision && provider.supports_vision(),
+            Self::Uzu(p) => p.supports_vision(),
             Self::Local(p) => p.supports_vision(),
             _ => native_call!(self, supports_vision()),
         }

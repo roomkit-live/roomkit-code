@@ -24,8 +24,20 @@ impl State {
                 .provider(&profile.provider)
                 .map(|p| p.kind)
                 .unwrap_or_default();
-            view.can_attach_images =
-                served && profile.vision && kind != crate::providers::ProviderKind::Uzu;
+            view.can_attach_images = served
+                && if kind == crate::providers::ProviderKind::Uzu {
+                    self.runtime
+                        .slots
+                        .get(view.agent.as_str())
+                        .and_then(|slot| slot.configuration(view.room.as_str()).ok())
+                        .is_some_and(|agent| {
+                            agent
+                                .provider()
+                                .is_some_and(roomkit_ai::AiProvider::supports_vision)
+                        })
+                } else {
+                    profile.vision
+                };
             // Match the engine's usage identity, including Responses over OAuth.
             let effort = if kind == crate::providers::ProviderKind::LlamaCpp {
                 profile.local_effort()

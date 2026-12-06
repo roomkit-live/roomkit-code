@@ -107,7 +107,7 @@ mod tests {
     async fn uzu_coding_channels_forward_tool_rounds_and_chat_channels_filter_them()
     -> crate::Result<()> {
         let models = crate::providers::uzu::Models::default();
-        let Ok(inner) = models.provider(&crate::providers::uzu::default_model(), None) else {
+        let Ok(inner) = models.provider(&crate::providers::uzu::default_model(), None, None) else {
             return Ok(());
         };
         let coding = AgentProvider::new(inner.clone(), None, String::new());

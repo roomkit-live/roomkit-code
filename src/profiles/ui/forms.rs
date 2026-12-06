@@ -471,7 +471,14 @@ fn agent_identity_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {
             "context",
             "Context capacity",
             a.context_window.map_or_else(String::new, |n| n.to_string()),
-            "Effective server capacity in tokens; empty means unknown",
+            if store
+                .provider(&a.provider)
+                .is_some_and(|p| p.kind == ProviderKind::Uzu)
+            {
+                "Tokens to allocate in Uzu. Empty uses the engine recommendation. Windows above the speculative decoder limit use the main model alone."
+            } else {
+                "Effective server capacity in tokens; empty means unknown"
+            },
             false,
             FieldKind::Text,
         ),

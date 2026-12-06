@@ -159,12 +159,6 @@ pub(super) fn parse_agent(
                 .map(String::from)
                 .collect(),
         };
-    if store
-        .provider(&profile.provider)
-        .is_some_and(|p| p.kind == ProviderKind::Uzu)
-    {
-        profile.vision = false;
-    }
     if let Some(model) = gguf.filter(|_| store.uses_llama_cpp(&profile)) {
         generation::apply(&mut profile, model, values)?;
     }

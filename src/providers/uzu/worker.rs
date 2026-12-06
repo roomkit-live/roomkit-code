@@ -23,6 +23,7 @@ use wire::Reply;
 pub(super) struct Worker {
     model: String,
     max_tokens: u32,
+    context_window: Option<u32>,
     running: Mutex<Option<Running>>,
 }
 
@@ -36,6 +37,7 @@ impl Worker {
         Self {
             model: config.model.clone(),
             max_tokens: config.max_tokens,
+            context_window: config.context_window,
             running: Mutex::default(),
         }
     }
@@ -66,6 +68,9 @@ impl Worker {
             "SSL_CERT_FILE",
             "SSL_CERT_DIR",
         ];
+        if let Some(window) = self.context_window {
+            cmd.arg("--context-window").arg(window.to_string());
+        }
         let child = cmd
             .env_clear()
             .envs(
@@ -141,11 +146,15 @@ fn transport_error(error: io::Error) -> ProviderError {
 }
 
 /// The private worker entry point, before any application or room is opened.
-pub(crate) async fn run(model: &str, max_tokens: Option<u32>) -> crate::Result<()> {
+pub(crate) async fn run(
+    model: &str,
+    max_tokens: Option<u32>,
+    window: Option<u64>,
+) -> crate::Result<()> {
     let control = channel::nonblocking(StdStream::from(
         std::io::stdin().as_fd().try_clone_to_owned()?,
     ))?;
-    let provider = Arc::new(Uzu::new(super::config(model, max_tokens))?);
+    let provider = Arc::new(Uzu::new(super::config(model, max_tokens, window)?)?);
     while let Some(socket) = channel::accept(&control).await? {
         let provider = provider.clone();
         tokio::spawn(async move {

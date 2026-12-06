@@ -115,13 +115,15 @@ pub(super) fn request(ctx: &AiContext) -> Result<serde_json::Value, ProviderErro
         if let AiMessageContent::Parts(parts) = &msg.content {
             for (j, part) in parts.iter().enumerate() {
                 if let AiContentPart::ToolResult(tool) = part
-                    && matches!(tool.result, ToolResult::Json(_))
+                    && let ToolResult::Json(value) = &tool.result
                 {
                     let (text, images) = tool.split_for_message();
-                    if !images.is_empty() {
-                        return Err(error("Uzu does not support images in tool results"));
-                    }
-                    form["messages"][i]["content"][j]["result"] = text.into();
+                    form["messages"][i]["content"][j]["result"] = if images.is_empty() {
+                        text.into()
+                    } else {
+                        // split_for_message recognized a valid RoomKit array of typed parts.
+                        value.clone()
+                    };
                 }
             }
         }

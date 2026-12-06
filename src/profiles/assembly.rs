@@ -118,6 +118,7 @@ impl Profiles {
                     provider_instance,
                     conversation,
                     ceiling(profile, provider.kind),
+                    self.images.clone(),
                 )
                 .map_err(|e| e.to_string());
             }

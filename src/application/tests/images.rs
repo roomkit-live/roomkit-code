@@ -4,8 +4,8 @@ use roomkit_tui::{
     protocol::{ImageMessage, OperationId},
 };
 
-async fn next(client: &Client) -> Event {
-    tokio::time::timeout(Duration::from_secs(15), async {
+async fn next(client: &Client, timeout: Duration) -> Event {
+    tokio::time::timeout(timeout, async {
         loop {
             match client.try_recv() {
                 Ok(event) => return event,
@@ -36,7 +36,10 @@ pub(super) async fn attach(
         services: app.services.clone(),
     };
     let task = tokio::spawn(app.session().run_with_commands(host, handler));
-    assert!(matches!(next(&client).await, Event::Snapshot(_)));
+    assert!(matches!(
+        next(&client, Duration::from_secs(15)).await,
+        Event::Snapshot(_)
+    ));
     (client, task)
 }
 pub(super) fn request(app: &Application, command: Command) -> Request {
@@ -48,9 +51,13 @@ pub(super) fn request(app: &Application, command: Command) -> Request {
     )
 }
 pub(super) async fn completed(client: &Client) -> Vec<Event> {
+    completed_with_timeout(client, Duration::from_secs(15)).await
+}
+
+async fn completed_with_timeout(client: &Client, timeout: Duration) -> Vec<Event> {
     let mut events = vec![];
     loop {
-        let event = next(client).await;
+        let event = next(client, timeout).await;
         assert!(
             !matches!(&event, Event::Reply { error: Some(_), .. }),
             "{event:?}"
@@ -162,7 +169,7 @@ async fn invalid_images_and_text_only_agents_never_call_the_provider() {
             ))
             .unwrap();
         loop {
-            if let Event::Reply { error, .. } = next(&client).await {
+            if let Event::Reply { error, .. } = next(&client, Duration::from_secs(15)).await {
                 assert!(error.is_some());
                 break;
             }
@@ -173,4 +180,86 @@ async fn invalid_images_and_text_only_agents_never_call_the_provider() {
         task.await.unwrap().unwrap();
     }
     app.close().await.unwrap();
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[tokio::test]
+#[ignore = "requires the local Mirai catalogue and installed Qwen4-35B-A3B-M"]
+async fn uzu_accepts_pasted_images_for_the_visual_checkpoint_automatically() -> crate::Result<()> {
+    let root = tempfile::tempdir()?;
+    for (model, vision) in [
+        ("trymirai/Qwen3.5-0.8B-M", false),
+        ("trymirai/Qwen4-35B-A3B-M", true),
+    ] {
+        let state = tempfile::tempdir()?;
+        let cli = Cli::try_parse_from([
+            "roomkit-code",
+            root.path().to_str().unwrap(),
+            "--state-dir",
+            state.path().to_str().unwrap(),
+            "--provider",
+            "uzu",
+            "--model",
+            model,
+            "--session",
+            "main",
+            "--no-auto-title",
+            "--max-output-tokens",
+            "128",
+            "--context-window",
+            if vision { "1048576" } else { "8192" },
+        ])?;
+        let settings = Settings::load(&cli)?;
+        let app = Application::open(&settings, String::new()).await?;
+        assert_eq!(app.view.can_attach_images, vision);
+        if vision {
+            let (client, task) = attach(&app, root.path()).await;
+            use base64::Engine as _;
+            let mut png = Vec::new();
+            let mut encoder = png::Encoder::new(&mut png, 224, 224);
+            encoder.set_color(png::ColorType::Rgb);
+            let mut writer = encoder.write_header()?;
+            writer.write_image_data(&[255, 0, 0].repeat(224 * 224))?;
+            writer.finish()?;
+            let image = roomkit_tui::protocol::ImageUpload::png(
+                "sample.png",
+                base64::engine::general_purpose::STANDARD.encode(png),
+                224,
+                224,
+            );
+            client.try_send(request(
+                &app,
+                Command::SubmitImages {
+                    agent: app.view.agent.as_str().into(),
+                    message: Box::new(ImageMessage::new(
+                        "What color is the attached image? Answer with one color in English.",
+                        vec![image],
+                    )),
+                },
+            ))?;
+            completed_with_timeout(&client, Duration::from_secs(120)).await;
+            let timeline = app
+                .kit
+                .get_timeline(&app.view.room, Default::default())
+                .await?;
+            let answers: Vec<_> = timeline
+                .iter()
+                .filter(|e| e.source.channel_id.as_str() == app.view.agent.as_str())
+                .filter_map(|e| match &e.content {
+                    roomkit::model::EventContent::Text(text) => Some(&text.body),
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                answers
+                    .iter()
+                    .any(|answer| answer.to_ascii_lowercase().contains("red")),
+                "{answers:?}"
+            );
+            drop(client);
+            task.await??;
+        }
+        app.close().await?;
+    }
+    Ok(())
 }

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Uzu agents automatically accept image attachments and tool screenshots when their selected Mirai checkpoint supports vision.
+- The Uzu runtime uses the agent’s configured context capacity in both the desktop and terminal editions, including Qwen4’s full 1,048,576-token window.
+
 - When an agent’s tools change, its next turn in an open conversation receives the current tool list and discovery setting alongside the user’s message.
 
 - Desktop Voice settings, MCP servers and Skills have dedicated pages for audio devices, voice profiles, server tools and per-agent skill access.

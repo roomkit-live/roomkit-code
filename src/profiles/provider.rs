@@ -37,7 +37,11 @@ impl Profiles {
         provider: &Provider,
     ) -> Result<CodeProvider, String> {
         match provider.kind {
-            ProviderKind::Uzu => self.uzu.provider(&profile.model, profile.max_output_tokens),
+            ProviderKind::Uzu => self.uzu.provider(
+                &profile.model,
+                profile.max_output_tokens,
+                profile.context_window,
+            ),
             ProviderKind::LlamaCpp => self
                 .local_models
                 .provider(profile, provider, &self.workspace, self.diagnostics.clone())

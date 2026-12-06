@@ -34,6 +34,10 @@ impl Capabilities {
         self.0.iter().any(|value| value == tag)
     }
 
+    pub(crate) fn vision(&self) -> bool {
+        self.has("vision")
+    }
+
     pub(crate) fn tools(&self) -> bool {
         self.has("tools") || self.has("requires_tools")
     }
@@ -54,6 +58,9 @@ impl Capabilities {
             "Text chat"
         }
         .to_owned();
+        if self.vision() {
+            features.push_str(" · vision");
+        }
         if self.has("reasoning") {
             features.push_str(" · reasoning");
         }
@@ -100,9 +107,12 @@ impl Capabilities {
     }
 }
 
+type Catalogue = std::sync::Mutex<std::collections::HashMap<String, Capabilities>>;
+
 pub(crate) struct Model {
     pub(super) native: Uzu,
     config: UzuConfig,
+    known: std::sync::Arc<Catalogue>,
     inference: std::sync::Arc<Inference>,
 }
 
@@ -114,8 +124,7 @@ struct Inference {
 }
 
 struct Loaded {
-    model: String,
-    max_tokens: u32,
+    config: UzuConfig,
     engine: Engine,
 }
 
@@ -127,7 +136,7 @@ enum Engine {
 
 impl Loaded {
     fn matches(&self, config: &UzuConfig) -> bool {
-        self.model == config.model && self.max_tokens == config.max_tokens
+        &self.config == config
     }
 }
 
@@ -167,8 +176,7 @@ impl Inference {
             }
             *active = Some(Loaded {
                 engine: Engine::new(config, self.desktop)?,
-                model: config.model.clone(),
-                max_tokens: config.max_tokens,
+                config: config.clone(),
             });
         }
         Ok(active.downgrade())
@@ -176,6 +184,12 @@ impl Inference {
 }
 
 impl Model {
+    pub(super) fn supports_vision(&self) -> bool {
+        crate::sync::lock(&self.known)
+            .get(&self.config.model)
+            .is_some_and(Capabilities::vision)
+    }
+
     pub(super) fn events<'a>(&'a self, ctx: &'a AiContext) -> ProviderStream<'a> {
         Box::pin(async_stream::try_stream! {
             let active = self.inference.acquire(&self.config).await?;
@@ -206,21 +220,26 @@ impl Model {
 /// A generation must fit reasoning, the visible reply and complete tool arguments.
 pub(crate) const DEFAULT_OUTPUT_BUDGET: u32 = 8192;
 
-fn config(model: &str, max_tokens: Option<u32>) -> UzuConfig {
-    UzuConfig {
+fn config(model: &str, max_tokens: Option<u32>, window: Option<u64>) -> Result<UzuConfig, String> {
+    let context_window = window
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|_| "Uzu context window exceeds the supported token count")?;
+    Ok(UzuConfig {
+        context_window,
         model: model.into(),
         download_missing: false,
         max_tokens: max_tokens.unwrap_or(DEFAULT_OUTPUT_BUDGET),
         ..UzuConfig::default()
-    }
+    })
 }
 
 /// Profile handles share a single active inference runtime across conversations.
 #[derive(Default)]
 pub(crate) struct Models {
     inference: std::sync::Arc<Inference>,
-    known: std::sync::Mutex<std::collections::HashMap<String, Capabilities>>,
-    loaded: std::sync::Mutex<std::collections::HashMap<(String, u32), std::sync::Weak<Model>>>,
+    known: std::sync::Arc<Catalogue>,
+    loaded: std::sync::Mutex<std::collections::HashMap<UzuConfig, std::sync::Weak<Model>>>,
 }
 
 impl Models {
@@ -243,7 +262,10 @@ impl Models {
 
     pub(crate) async fn guard_removal(&self, aliases: &[String]) -> Result<impl Drop + '_, String> {
         let active = self.inference.active.read().await;
-        if active.as_ref().is_some_and(|m| aliases.contains(&m.model)) {
+        if active
+            .as_ref()
+            .is_some_and(|m| aliases.contains(&m.config.model))
+        {
             return Err("This checkpoint is loaded for inference. Use another model or close the application first.".into());
         }
         Ok(active)
@@ -261,7 +283,7 @@ impl Models {
         if let Some(caps) = self.known(model) {
             return Ok(caps);
         }
-        let provider = self.provider(model, None)?;
+        let provider = self.provider(model, None, None)?;
         self.capabilities(&provider).await
     }
 
@@ -294,18 +316,18 @@ impl Models {
         &self,
         model: &str,
         max_tokens: Option<u32>,
+        window: Option<u64>,
     ) -> Result<CodeProvider, String> {
-        let config = config(model, max_tokens);
+        let config = config(model, max_tokens, window)?;
         let mut loaded = crate::sync::lock(&self.loaded);
         loaded.retain(|_, uzu| uzu.strong_count() > 0);
-        let slot = loaded
-            .entry((config.model.clone(), config.max_tokens))
-            .or_default();
+        let slot = loaded.entry(config.clone()).or_default();
         if let Some(live) = slot.upgrade() {
             return Ok(CodeProvider::Uzu(live));
         }
         let live = std::sync::Arc::new(Model {
             inference: self.inference.clone(),
+            known: self.known.clone(),
             native: Uzu::new(config.clone()).map_err(|e| e.to_string())?,
             config,
         });
@@ -335,7 +357,9 @@ pub(crate) fn text_request(ctx: &roomkit_ai::AiContext) -> roomkit_ai::AiContext
             parts.retain(|p| {
                 matches!(
                     p,
-                    roomkit_ai::AiContentPart::Text(_) | roomkit_ai::AiContentPart::Thinking(_)
+                    roomkit_ai::AiContentPart::Text(_)
+                        | roomkit_ai::AiContentPart::Thinking(_)
+                        | roomkit_ai::AiContentPart::Image(_)
                 )
             });
             return !parts.is_empty();
@@ -354,9 +378,32 @@ mod tests {
     };
 
     #[test]
-    fn coding_generations_allow_room_for_tools_and_respect_fixed_limits() {
-        assert_eq!(super::config("qwen", None).max_tokens, 8192);
-        assert_eq!(super::config("qwen", Some(1024)).max_tokens, 1024);
+    fn chat_without_tools_keeps_user_images() {
+        let parts = vec![AiContentPart::Image(roomkit_ai::AiImagePart::new(
+            "data:image/png;base64,AQID",
+        ))];
+        let ctx = AiContext {
+            messages: vec![AiMessage::new(
+                AiRole::User,
+                AiMessageContent::Parts(parts.clone()),
+            )],
+            ..Default::default()
+        };
+        assert_eq!(
+            text_request(&ctx).messages[0].content,
+            AiMessageContent::Parts(parts)
+        );
+    }
+
+    #[test]
+    fn coding_generations_allow_room_for_tools_and_respect_fixed_limits() -> crate::Result<()> {
+        let default = super::config("qwen", None, None)?;
+        assert_eq!(default.max_tokens, 8192);
+        assert_eq!(default.context_window, None);
+        let custom = super::config("qwen", Some(1024), Some(1_048_576))?;
+        assert_eq!(custom.max_tokens, 1024);
+        assert_eq!(custom.context_window, Some(1_048_576));
+        Ok(())
     }
 
     #[test]
@@ -401,8 +448,8 @@ mod tests {
         }
         let models = super::Models::default();
         let id = super::default_model();
-        let agent = models.provider(&id, None)?;
-        let title = models.provider(&id, None)?;
+        let agent = models.provider(&id, None, None)?;
+        let title = models.provider(&id, None, None)?;
         assert!(matches!((agent, title),
             (super::CodeProvider::Uzu(a), super::CodeProvider::Uzu(b)) if std::sync::Arc::ptr_eq(&a, &b)
         ));
@@ -414,8 +461,8 @@ mod tests {
     async fn switching_waits_for_active_uzu_requests_and_releases_the_previous_runtime()
     -> crate::Result<()> {
         let models = super::Models::new(true);
-        let first = super::config("first", None);
-        let second = super::config("second", None);
+        let first = super::config("first", None, Some(262144))?;
+        let second = super::config("first", None, Some(1048576))?;
         let in_flight = models.inference.acquire(&first).await?;
         assert!(
             tokio::time::timeout(
@@ -429,7 +476,7 @@ mod tests {
         let current = models.inference.acquire(&second).await?;
         assert!(current.as_ref().is_some_and(|m| m.matches(&second)));
         drop(current);
-        assert!(models.guard_removal(&["second".into()]).await.is_err());
+        assert!(models.guard_removal(&["first".into()]).await.is_err());
         models.close().await;
         assert!(models.inference.acquire(&first).await?.is_none());
         Ok(())

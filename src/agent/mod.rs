@@ -146,7 +146,8 @@ pub(crate) async fn create(
     // An unattended launch's agent is told nothing of its jobs' end.
     let shell = shell_facts(unattended);
     let policy = extensions.policy.clone();
-    let vision = profile.vision && provider.supports_vision();
+    let vision =
+        (profile.vision || matches!(provider, CodeProvider::Uzu(_))) && provider.supports_vision();
     let mut tools = native_tools(root, resources, policy, vision, profile).await?;
     let recall = tools::add_memory(&mut tools, profile, &extensions);
     let mut tools = selected(profile, tools, (unattended, extensions.planning));
@@ -251,9 +252,10 @@ pub(crate) fn text_chat(
     provider: CodeProvider,
     conversation: Option<&str>,
     ceiling: Option<u64>,
+    images: Arc<dyn ImageResolver>,
 ) -> Result<(PreparedAgent, Inventory)> {
     let mut prompt = String::from(
-        "You are a local text chat assistant in RoomKit Code. Discuss the conversation and code supplied by the user. You have no access to workspace files or commands.",
+        "You are a local chat assistant in RoomKit Code. Discuss the conversation and code supplied by the user. You have no access to workspace files or commands.",
     );
     let specialty = profile.specialty();
     if !specialty.is_empty() {
@@ -271,6 +273,7 @@ pub(crate) fn text_chat(
     let memory = tiered_memory(channel, ceiling, &provider, &resources.compactions);
     let options = AiChannelOptions {
         system_prompt: Some(prompt),
+        image_resolver: Some(images),
         max_context_events: HISTORY,
         reasoning_effort: profile.reasoning_effort.clone(),
         memory: memory
