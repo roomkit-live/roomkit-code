@@ -171,6 +171,9 @@ def inspect_details(find, process, window):
     click(find("Details", button))
     find("20480 / 32768 tokens", Atspi.Role.LABEL)
     click(find("Close details", button))
+    # Closing the pane moves the composer. Wait for the new layout before
+    # the history check obtains the editor's screen coordinates.
+    wait_for(lambda: control("Close details", button) is None, "details pane closed", process)
 
 
 def inspect_compact_details(find):

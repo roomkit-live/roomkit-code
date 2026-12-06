@@ -182,10 +182,13 @@ def verify_history(find, process, model):
                              for node in descendants(Atspi.get_desktop(0))), text, process)
 
     button = Atspi.Role.PUSH_BUTTON
-    editor = find("Message", Atspi.Role.ENTRY)
-    click(editor)
+    entry = Atspi.Role.ENTRY
+    click(find("Message", entry))
+    wait_for(lambda: find("Message", entry).get_state_set().contains(Atspi.StateType.FOCUSED),
+             "composer focused after closing details", process)
     xdo("type", "Keep this draft")
-    wait_for(lambda: Atspi.Text.get_text(editor, 0, -1) == "Keep this draft", "draft before switching", process)
+    wait_for(lambda: Atspi.Text.get_text(find("Message", entry), 0, -1) == "Keep this draft",
+             "draft before switching", process)
     check_history_positions(find)
     check_history_scroll(find, process)
     search_history(find, "no such conversation")
