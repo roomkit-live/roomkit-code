@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 import time
 
+SCREENSHOT = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"}
+
 mode, pid_path, trace_path = sys.argv[1:]
 Path(pid_path).write_text(str(os.getpid()))
 for line in sys.stdin:
@@ -46,6 +48,8 @@ for line in sys.stdin:
         if mode == "crash":
             sys.exit(0)
         result = {"content": [{"type": "text", "text": "Fixture MCP result for " + name}]}
+        if mode == "image":
+            result = {"content": [{"type": "text", "text": "Screenshot"}, SCREENSHOT]}
         if mode == "desktop":
             args = request["params"]["arguments"]
             if name == "list_windows":
@@ -59,8 +63,7 @@ for line in sys.stdin:
                 assert name == "get_window_state"
                 assert args["pid"] == 12 and args["window_id"] == 34 and args["include_accessibility_tree"]
                 data = {"pid": 12, "window_id": 34, "tree_markdown": "selected: draft.txt"}
-                image = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"}
-                result = {"structuredContent": data, "content": [image] if args["include_screenshot"] else []}
+                result = {"structuredContent": data, "content": [SCREENSHOT] if args["include_screenshot"] else []}
         if mode == "memory":
             args = request["params"]["arguments"]
             assert set(args) == {"scope", "max_bytes", "input"} and args["max_bytes"] == 262144

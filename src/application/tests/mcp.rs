@@ -405,6 +405,48 @@ fn declared(request: &Value) -> Vec<String> {
         .collect()
 }
 
+// The coding slot gives each turn its own application instruction. Follow the
+// actual wire requests through that wrapper, including the provider's image role.
+#[tokio::test]
+async fn a_tool_screenshot_keeps_its_place_across_coding_turns() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![("mcp__demo__read", json!({}))]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    edit_profile(&mut app, "agents", "edit:code", &[("vision", "enabled")]).await;
+    configure(&app, root.path(), "demo", "image", "5").await;
+    app.policy.set("main", "yolo").unwrap();
+    for (operation, prompt) in [
+        ("capture", "Read the screenshot."),
+        ("follow-right", "What was on the right?"),
+        ("follow-left", "And on the left?"),
+    ] {
+        submit_prompt(&app, operation, prompt).await;
+    }
+    {
+        let requests = mock.requests.lock().unwrap();
+        assert_eq!(requests.len(), 4);
+        let mut previous: &[Value] = &[];
+        for request in &requests[1..] {
+            let messages = request["messages"].as_array().unwrap();
+            assert!(
+                messages.starts_with(previous),
+                "The previously sent messages changed"
+            );
+            let images = messages
+                .iter()
+                .filter_map(|message| message["content"].as_array())
+                .flatten()
+                .filter(|part| part["type"] == "image_url")
+                .count();
+            assert_eq!(images, 1);
+            previous = messages;
+        }
+    }
+    app.close().await.unwrap();
+}
+
 /// Tool Search for a full native profile also keeps a light MCP server available.
 #[tokio::test]
 async fn compact_tools_reveal_the_guide_and_keep_a_light_server_declared() {
