@@ -72,6 +72,9 @@ impl<'a> Action<'a> {
     /// are the words a person types for the structured `` and `delete:<id>`.
     pub(in crate::profiles) fn parse(command: &'a str, arguments: &'a str) -> Result<Self, String> {
         let arguments = arguments.trim();
+        if command == "setup" && arguments.is_empty() {
+            return Ok(Self::NewAgent(""));
+        }
         let listed = matches!(command, "agents" | "providers");
         if command == "effort" {
             return Ok(Self::Effort(arguments));

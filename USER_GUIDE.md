@@ -14,6 +14,15 @@ installs both interfaces. Run `roomkit-code` for the terminal or `roomkit-code -
 for the desktop. See [Desktop interface](#desktop-interface) for window controls.
 To talk to your coding agent from either interface, see [Voice conversations](#voice-conversations).
 
+## Your first conversation
+
+To start without a URL or model, choose **Set up your first agent** on the desktop
+welcome screen, or press **Enter** in the terminal. Choose how to connect, select a
+model and save your agent. The conversation is then ready for your first question.
+If you leave setup after saving a connection, open setup again to continue from
+model selection. With multiple saved connections you first choose which one to use.
+You can manage connections in **/providers** and agents in **/agents**.
+
 ## Run
 
 Install Rust through rustup. This checkout selects its pinned toolchain.
@@ -27,8 +36,7 @@ export ROOMKIT_MODEL=your-model
 cargo run --locked -- /path/to/project
 ```
 
-You can also launch without a URL/model and configure everything using
-**/providers**, then **/agents**. Messages are disabled until an agent is ready.
+To configure a model interactively, follow [Your first conversation](#your-first-conversation).
 
 For the official OpenAI API, choose **/providers → + Add OpenAI API**, paste
 the project API key and press **Ctrl+S**. This connection uses

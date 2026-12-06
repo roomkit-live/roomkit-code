@@ -71,14 +71,35 @@ impl State {
             view.pricing = None;
         }
         let key = (view.room.to_string(), view.agent.to_string());
+        view.commands.retain(|cmd| cmd.name != "setup");
         view.submission_error = if let Some(reason) = self.runtime.unfitted.get(&key) {
             Some(reason.clone())
         } else if self.runtime.is_remote(view.agent.as_str())
             || self.runtime.inventory.contains_key(view.agent.as_str())
         {
             None
+        } else if view.agent.as_str() == "code" && self.store.selected().is_none() {
+            // An unfinished first session already names the placeholder channel on disk.
+            let mut setup = roomkit_tui::protocol::CommandSpec::new(
+                "setup",
+                if self.store.providers().profiles.is_empty() {
+                    "An agent uses a model to answer questions about your project. Connect an account, an API key, or a local model to get started."
+                } else {
+                    "Your connection is saved. Choose a model for your agent, then send your first message."
+                },
+            );
+            setup.setup_label = Some("Set up your first agent".into());
+            view.commands.push(setup);
+            Some(
+                "Open /setup to connect a provider and choose a model for your first agent.".into(),
+            )
         } else {
-            Some(self.runtime.setup_error.clone().unwrap_or_else(|| "Configure a connection with /providers, then create or select an agent with /agents".into()))
+            Some(
+                self.runtime
+                    .setup_error
+                    .clone()
+                    .unwrap_or_else(|| "Select an agent with /agents.".into()),
+            )
         };
     }
 

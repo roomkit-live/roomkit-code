@@ -172,7 +172,7 @@ def edit_connection(find):
         action = find(label, button).get_extents(Atspi.CoordType.SCREEN)
         assert action.y + action.height <= search.y
     click(find("Add provider", button))
-    find("Provider connection", Atspi.Role.LABEL)
+    find("Provider connection", Atspi.Role.HEADING)
     click(find("Agents", button))
     find("Add agent", button)
     click(find("Providers", button))

@@ -371,10 +371,16 @@ async fn agent_form(
     } else {
         None
     };
+    let first_agent = existing.is_none() && store.agents().is_empty() && !model.is_empty();
     let default = Agent {
         global: false,
         id: uuid::Uuid::new_v4().to_string(),
-        label: "New agent".into(),
+        label: if first_agent {
+            "Project assistant"
+        } else {
+            "New agent"
+        }
+        .into(),
         provider: preset.map_or("", |p| p.0).into(),
         model: preset.map_or("", |p| p.1).into(),
         reasoning_effort: None,
@@ -410,7 +416,7 @@ async fn agent_form(
             .filter(|f| !uzu || f.name != "vision"),
     );
 
-    Ok(FormSpec::new(
+    let form = FormSpec::new(
         id,
         "agents",
         if uzu {
@@ -419,7 +425,12 @@ async fn agent_form(
             "Agent profile · save and select"
         },
         fields,
-    ))
+    );
+    Ok(if first_agent {
+        form.with_description("Your model is selected. Save to start chatting. You can change the name, instructions and tools later.")
+    } else {
+        form
+    })
 }
 
 fn agent_identity_fields(a: &Agent, store: &ProfileStore) -> Vec<FormField> {

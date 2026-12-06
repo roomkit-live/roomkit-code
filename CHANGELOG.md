@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The welcome screen guides new users from connecting a provider to choosing a model and sending their first message. In the terminal, press Enter or type `/setup` to continue.
+
 - Update local Uzu to 0.7.10 and add the experimental Linux Vulkan build option for both editions.
 
 - Uzu agents automatically accept image attachments and tool screenshots when their selected Mirai checkpoint supports vision.

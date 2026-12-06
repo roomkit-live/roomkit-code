@@ -18,6 +18,7 @@ import termios
 import time
 
 from desktop_composer import inspect_completions, verify_send_now
+from desktop_onboarding import first_conversation
 from desktop_profiles import (
     edit_connection, inspect_agents, inspect_compact_details, inspect_details, inspect_provider_layout,
     seed_connections,
@@ -276,8 +277,8 @@ def desktop(binary, args, env, project, model):
             model.replies[0] = held_reply
             click(find("Send", Atspi.Role.PUSH_BUTTON))
             try:
-                wait_for(lambda: (clock := control("Working… · ", Atspi.Role.LABEL))
-                         and re.fullmatch(r"Working… · [1-9][0-9]*s", clock.get_name()),
+                wait_for(lambda: (clock := control("Waiting for agent output… · ", Atspi.Role.LABEL))
+                         and re.fullmatch(r"Waiting for agent output… · [1-9][0-9]*s", clock.get_name()),
                          "elapsed working time", process)
                 click(find("Message", Atspi.Role.ENTRY))
                 xdo("type", "Follow up")
@@ -303,7 +304,7 @@ def desktop(binary, args, env, project, model):
             click(find("Answer", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.")
             assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None
-            wait_for(lambda: control("Working…") is None, "idle after the reply", process)
+            wait_for(lambda: control("Waiting for agent output…") is None, "idle after the reply", process)
             find("Execution completed", Atspi.Role.LABEL)
             assert model.said("Write the note.")
             assert len(model.requests) == 6
@@ -435,6 +436,7 @@ def main():
                 "--base-url", model.url, "--model", "fixture", "--no-update-check", "--no-auto-title",
                 "--mode", "ask", "--no-herdr"]
         try:
+            first_conversation(binary, root, env)
             seed_history(Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else binary, args, env, model)
             seed_connections(root / "state" / "connections.json")
             desktop(binary, args, env, project, model)

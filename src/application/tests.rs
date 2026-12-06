@@ -1778,19 +1778,32 @@ async fn unconfigured_start_can_create_profiles_without_a_dummy_model_or_endpoin
     let mut settings = settings(root.path(), state.path(), &provider.base_url);
     settings.base_url.clear();
     settings.model.clear();
-    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    let app = Application::open(&settings, String::new()).await.unwrap();
     assert!(app.view.model.is_none());
     assert!(app.view.submission_error.is_some());
+    let setup = || Command::Invoke {
+        name: "setup".into(),
+        arguments: String::new(),
+    };
+    let snap = app.session().snapshot().await.unwrap();
+    assert_eq!(snap.setup_action().unwrap().0.name, "setup");
+    let first = profile_command(&app, setup()).await.unwrap();
+    assert!(
+        matches!(first, CommandResult::Events(events) if matches!(&events[..], [Event::Choices { command, .. }] if command == "providers"))
+    );
     add_connection(&app, &[("id", "local"), ("url", &provider.base_url)]).await;
-    let CommandResult::Events(events) = profile_command(
-        &app,
-        Command::Invoke {
-            name: "providers".into(),
-            arguments: "test:local".into(),
-        },
-    )
-    .await
-    .unwrap() else {
+    settings.session = Some(app.view.room.to_string());
+    app.close().await.unwrap();
+    drop(app);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    assert!(
+        app.view
+            .submission_error
+            .as_deref()
+            .unwrap()
+            .contains("/setup")
+    );
+    let CommandResult::Events(events) = profile_command(&app, setup()).await.unwrap() else {
         panic!("Expected catalogue")
     };
     assert!(
@@ -1804,6 +1817,14 @@ async fn unconfigured_start_can_create_profiles_without_a_dummy_model_or_endpoin
     )
     .await;
     assert!(app.view.submission_error.is_none());
+    assert!(
+        app.session()
+            .snapshot()
+            .await
+            .unwrap()
+            .setup_action()
+            .is_none()
+    );
     assert_eq!(app.view.model.as_ref().unwrap().model, "discovered-model");
     turn_operation(&app, "first-configured-turn").await;
     assert_eq!(provider.requests.lock().unwrap().len(), 1);

@@ -71,9 +71,9 @@ roomkit-code /path/to/project
 roomkit-code --gui /path/to/project
 ```
 
-1. Add a connection in **Providers** (`/providers` in the terminal).
-2. Open **Agents** (`/agents` in the terminal), choose the connection and select a model.
-3. Ask the agent to explore your project, make a plan or implement a change.
+1. Choose **Set up your first agent** on the welcome screen. In the terminal, press **Enter** or type `/setup`.
+2. Choose your connection. Use **Sign in with ChatGPT** for a ChatGPT account, **Add OpenAI API** for an API key, or **Add provider** for a local model or another service.
+3. Choose a model and save your agent. You can keep the suggested name. Try asking “What does this project do?” in the conversation.
 
 ChatGPT and Google sign-in show a browser link and a private field for the return URL.
 You can open the link on your laptop when RoomKit Code runs on a remote machine.

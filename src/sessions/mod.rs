@@ -210,7 +210,7 @@ impl Sessions {
                 self.services.sidebar_changes.send_replace(());
                 return result;
             }
-            "providers" | "agents" | "model" | "models" | "effort" => {
+            "setup" | "providers" | "agents" | "model" | "models" | "effort" => {
                 return self
                     .profiles
                     .handle(&self.kit, &self.channel, request, current)

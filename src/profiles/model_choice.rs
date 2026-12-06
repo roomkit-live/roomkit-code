@@ -6,7 +6,7 @@ use roomkit_tui_engine::CommandResult;
 
 use super::discovery::discover;
 use super::ui::local::Destination;
-use super::ui::{Action, choice, choices};
+use super::ui::{Action, choice, choices, provider_choices};
 use super::*;
 use crate::providers::ProviderKind;
 
@@ -194,7 +194,7 @@ impl Profiles {
         };
         let Some(id) = Some(connection).filter(|c| !c.is_empty()).or(only) else {
             if connections.is_empty() {
-                return Err("Add a connection with /providers first".into());
+                return Ok(provider_choices(&state.store, &current));
             }
             let entries = connections
                 .values()

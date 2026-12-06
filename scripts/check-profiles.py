@@ -167,12 +167,11 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
 
     try:
         wait_for(b"RoomKit Code")
-        # Without an agent, the setup notice stays on the welcome screen.
-        wait_for(b"Configure a connection")
-        pump(0.3)
-        drawn = screen()
-        assert "RoomKit Code · Start a conversation" in drawn and "Configure a connection" in drawn, drawn
-        command("/providers", b"Providers")
+        wait_for(b"Set up your first agent")
+        wait_for(b"Press Enter to get started")
+        assert "Esc close" not in screen(), "A new installation should not open with an error"
+        offset = send(b"\r")
+        wait_for(b"+ Add OpenAI API", offset)
         send("+ Add OpenAI API")
         offset = send(b"\r")
         wait_for(b"OpenAI API connection", offset)
@@ -296,6 +295,8 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         assert secret.encode() not in next(state.glob("projects/*/history.sqlite3")).read_bytes()
         # List aliases and profile menus expose deletion, with Cancel selected first.
         command("/providers delete fixture", b"Provider is used by")
+        offset = send(b"\x1b")  # Dismiss the refusal before editing agents.
+        wait_for(b"Enter send", offset)
         command("/agents list", "Agents · global".encode())
         send("Second agent")
         offset = send(b"\r")
@@ -314,6 +315,9 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
             offset = send(b"\r")
             wait_for(b"Enter send", offset)
             assert identifier not in json.loads((state / "agents.json").read_text())["agents"]
+        if "Esc close" in screen():
+            offset = send(b"\x1b")
+            wait_for(b"Enter send", offset)
         command("/providers delete fixture", b"Delete Fixture provider")
         send(b"\x1b[B")
         offset = send(b"\r")
