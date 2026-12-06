@@ -47,7 +47,9 @@ fn profile_choice(command: &str, value: &str, selected_agent: &str) -> ChoiceRol
     let (action, id) = value.split_once(':').unwrap_or((value, ""));
     match (command, action) {
         ("agents", "new") if id.is_empty() => ChoiceRole::Create,
-        ("providers", "add") => ChoiceRole::Create,
+        ("providers", "add-local") => ChoiceRole::LocalRuntime,
+        ("providers", "hardware") => ChoiceRole::DeviceHardware,
+        ("providers", "add" | "add-api") => ChoiceRole::Create,
         (_, "open") => ChoiceRole::Configured {
             active: command == "agents" && id == selected_agent,
         },

@@ -2,6 +2,7 @@
 //! arguments, and written by the menus that offer it: one definition for
 //! both, so a menu cannot offer what the commands do not understand.
 
+use crate::providers::ProviderKind;
 use std::fmt;
 
 /// What `/providers`, `/agents`, `/effort` and `/model` are asked: the
@@ -32,6 +33,9 @@ pub(in crate::profiles) enum Action<'a> {
         edit: bool,
     },
     AddProvider,
+    AddApi,
+    AddLocal(ProviderKind),
+    Hardware,
     AddOpenAi,
     AddVoiceProvider(uuid::Uuid),
     EditProvider(&'a str),
@@ -108,6 +112,13 @@ impl<'a> Action<'a> {
                 uuid::Uuid::parse_str(model).map_err(|_| "Reopen /voice settings")?,
             ),
             ("providers", "add") => Self::AddProvider,
+            ("providers", "add-api") => Self::AddApi,
+            ("providers", "add-local") if model.is_empty() => Self::AddLocal(match id {
+                "uzu" => ProviderKind::Uzu,
+                "llamacpp" => ProviderKind::LlamaCpp,
+                _ => return Err("Unknown local runtime".into()),
+            }),
+            ("providers", "hardware") => Self::Hardware,
             ("providers", "add-openai") => Self::AddOpenAi,
             ("providers", "edit") => Self::EditProvider(id),
             ("providers", "subscription") => Self::AddSubscription(id),
@@ -145,6 +156,9 @@ impl<'a> Action<'a> {
             | Self::Providers
             | Self::OpenProvider { .. }
             | Self::AddProvider
+            | Self::AddApi
+            | Self::AddLocal(_)
+            | Self::Hardware
             | Self::AddOpenAi
             | Self::EditProvider(_)
             | Self::AddSubscription(_)
@@ -174,6 +188,9 @@ impl Action<'_> {
             | Self::Providers
             | Self::OpenProvider { .. }
             | Self::AddProvider
+            | Self::AddApi
+            | Self::AddLocal(_)
+            | Self::Hardware
             | Self::AddOpenAi
             | Self::EditProvider(_)
             | Self::AddSubscription(_)
@@ -205,6 +222,9 @@ impl fmt::Display for Action<'_> {
             Self::OpenProvider { id, edit: false } | Self::OpenAgent(id) => write!(f, "open:{id}"),
             Self::AddVoiceProvider(menu) => write!(f, "add-voice:settings:{menu}"),
             Self::AddProvider | Self::AddAgent => f.write_str("add"),
+            Self::AddLocal(kind) => write!(f, "add-local:{}", kind.info().id),
+            Self::Hardware => f.write_str("hardware"),
+            Self::AddApi => f.write_str("add-api"),
             Self::AddOpenAi => f.write_str("add-openai"),
             Self::EditProvider(id) | Self::EditAgent(id) => write!(f, "edit:{id}"),
             Self::AddSubscription(id) => write!(f, "subscription:{id}"),
@@ -264,6 +284,10 @@ mod tests {
                 edit: true,
             },
             Action::AddProvider,
+            Action::AddApi,
+            Action::AddLocal(ProviderKind::Uzu),
+            Action::AddLocal(ProviderKind::LlamaCpp),
+            Action::Hardware,
             Action::AddOpenAi,
             Action::AddVoiceProvider(uuid::Uuid::nil()),
             Action::EditProvider("local"),

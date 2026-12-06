@@ -20,6 +20,55 @@ pub(super) fn identity(id: &str, original: Option<&str>, exists: bool) -> Result
     }
     Ok(())
 }
+#[derive(Clone)]
+pub(super) enum ConnectionForm {
+    General(Option<String>),
+    NewLocal(ProviderKind),
+    Subscription {
+        subscription: &'static subscriptions::Subscription,
+        original: Option<String>,
+    },
+}
+
+impl ConnectionForm {
+    /// Read the saved connection and whether to offer the new connection's models.
+    pub(super) fn parse(
+        &self,
+        values: &FormValues,
+        state: &State,
+    ) -> Result<(Provider, bool), String> {
+        match self {
+            Self::NewLocal(kind) => {
+                let profile = Provider {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    kind: *kind,
+                    label: value(values, "label").trim().into(),
+                    base_url: String::new(),
+                    authentication: Authentication::None,
+                    subscription: None,
+                    llama_binary: crate::local_models::connection_binary(value(
+                        values,
+                        "llama_binary",
+                    ))?,
+                    timeout_seconds: 600,
+                };
+                Ok((profile, true))
+            }
+            Self::General(original) => Ok((
+                parse_provider(values, original.as_deref(), &state.store)?,
+                original.is_none(),
+            )),
+            Self::Subscription {
+                subscription,
+                original,
+            } => Ok((
+                subscription_form::parse(values, subscription, original.as_deref(), state)?,
+                original.is_none(),
+            )),
+        }
+    }
+}
+
 pub(super) fn parse_provider(
     values: &FormValues,
     original: Option<&str>,

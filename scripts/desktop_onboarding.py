@@ -29,12 +29,23 @@ def first_conversation(binary, root, env):
                     assert control("Send", button) is None
                     click(start)
                     if first_launch:
-                        click(find("Add provider", button))
+                        find("Run locally", Atspi.Role.LABEL)
+                        find("Hosted services & APIs", Atspi.Role.LABEL)
+                        click(find("Device hardware", button))
+                        click(find("Back to providers", button))
+                        click(find("Set up llama.cpp", button))
+                        find("llama-server executable", field)
+                        assert control("API base URL", field) is None
+                        assert control("API key", field) is None
+                        click(find("Close", button))
+                        click(find("Set up your first agent", button))
+                        click(find("Other API or server", button))
                         find("Provider connection", Atspi.Role.HEADING)
                         click(find("API base URL", field))
                         xdo("key", "ctrl+a")
                         xdo("type", model.url)
-                        assert Atspi.Text.get_text(find("API base URL", field), 0, -1) == model.url
+                        wait_for(lambda: Atspi.Text.get_text(find("API base URL", field), 0, -1) == model.url,
+                                 "custom endpoint entered", process)
                         click(find("Save", button))
                     candidate = find("first-model", button)
                     if not first_launch:

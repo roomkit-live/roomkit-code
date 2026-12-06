@@ -54,7 +54,7 @@ pub(super) fn provider_menu(
             ),
             choice(
                 Action::TestProvider(id).to_string(),
-                if provider.kind == ProviderKind::LlamaCpp {
+                if provider.kind.is_local() {
                     "Choose a local model"
                 } else {
                     "Test connection and list models"
@@ -142,11 +142,32 @@ pub(in crate::profiles) fn provider_choices(
     store: &ProfileStore,
     current: &SessionConfig,
 ) -> CommandResult {
+    let uzu_supported = crate::providers::uzu::check_platform().is_ok();
     let mut entries = vec![
         choice(
-            Action::AddProvider.to_string(),
-            "+ Add provider",
-            "Connect to a hosted API or a local model",
+            Action::AddLocal(ProviderKind::Uzu).to_string(),
+            if uzu_supported {
+                "Set up Uzu"
+            } else {
+                "Uzu requirements"
+            },
+            if uzu_supported {
+                "Run Mirai models on this device"
+            } else {
+                "See why Uzu is unavailable with this build or operating system"
+            },
+        )
+        .with_provider_brand("uzu"),
+        choice(
+            Action::AddLocal(ProviderKind::LlamaCpp).to_string(),
+            "Set up llama.cpp",
+            "Run GGUF models on this device",
+        )
+        .with_provider_brand("llamacpp"),
+        choice(
+            Action::Hardware.to_string(),
+            "Device hardware",
+            hardware::device().summary(),
         ),
         choice(
             Action::AddOpenAi.to_string(),
@@ -167,6 +188,11 @@ pub(in crate::profiles) fn provider_choices(
         )
         .with_provider_brand("google"),
     );
+    entries.push(choice(
+        Action::AddApi.to_string(),
+        "Other API or server",
+        "Connect Anthropic, Gemini, OpenRouter or a server with an OpenAI-compatible endpoint",
+    ));
     entries.extend(store.providers().profiles.values().map(|p| {
         let mut entry = choice(
             Action::OpenProvider {
@@ -187,6 +213,15 @@ pub(in crate::profiles) fn provider_choices(
             Authentication::ChatGpt { .. } => "ChatGPT account",
             Authentication::Google { .. } => "Google account",
         };
+        entry = entry.with_setting(
+            if p.kind.is_local() {
+                "Local connections"
+            } else {
+                "API and account connections"
+            },
+            roomkit_tui::protocol::SettingRole::Row,
+            "",
+        );
         entry.provider_brand = provider_brand(p).map(str::to_owned);
         entry.provider_profile = Some(Box::new(roomkit_tui::protocol::ProviderProfileSummary {
             kind: kind.into(),

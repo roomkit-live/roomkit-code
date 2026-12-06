@@ -56,27 +56,32 @@ impl Profiles {
                 )
                 .await
         } else {
-            connection_form(&mut state, current, Some(id))
+            connection_form(&mut state, current, id)
         }
     }
 }
 
-/// Opens the form of a new connection, or of connection `id`: its own form
-/// for a subscription with a pasted key.
+pub(super) fn new_connection_form(
+    state: &mut State,
+    current: &SessionConfig,
+    api_only: bool,
+) -> Result<CommandResult, String> {
+    state.store.providers().check_room()?;
+    let form = provider_form(None, uuid::Uuid::new_v4().to_string(), api_only);
+    Ok(open_form(
+        state,
+        current,
+        form,
+        Target::Connection(ConnectionForm::General(None)),
+    ))
+}
+
 pub(super) fn connection_form(
     state: &mut State,
     current: &SessionConfig,
-    id: Option<&str>,
+    id: &str,
 ) -> Result<CommandResult, String> {
-    let existing = match id {
-        Some(id) => Some(state.store.provider(id).ok_or("Unknown provider")?.clone()),
-        None => None,
-    };
-    let Some(existing) = existing else {
-        state.store.providers().check_room()?;
-        let form = provider_form(None, uuid::Uuid::new_v4().to_string());
-        return Ok(open_form(state, current, form, Target::Provider(None)));
-    };
+    let existing = state.store.provider(id).ok_or("Unknown provider")?.clone();
     if let Some((service, _)) = existing.authentication.account() {
         return Err(managed_account(service));
     }
@@ -84,17 +89,53 @@ pub(super) fn connection_form(
     let (form, target) = match existing.subscription() {
         Some(subscription) => (
             super::subscription_form::form(subscription, Some(&existing), form_id),
-            Target::Subscription {
+            Target::Connection(ConnectionForm::Subscription {
                 subscription,
                 original: Some(existing.id.clone()),
-            },
+            }),
         ),
         None => (
-            provider_form(Some(&existing), form_id),
-            Target::Provider(Some(existing.id.clone())),
+            provider_form(Some(&existing), form_id, false),
+            Target::Connection(ConnectionForm::General(Some(existing.id.clone()))),
         ),
     };
     Ok(open_form(state, current, form, target))
+}
+
+pub(super) fn local_provider_form(
+    state: &mut State,
+    current: &SessionConfig,
+    kind: ProviderKind,
+) -> Result<CommandResult, String> {
+    state.store.providers().check_room()?;
+    let llama = kind == ProviderKind::LlamaCpp;
+    let name = if llama { "llama.cpp" } else { "Uzu" };
+    let mut fields = vec![field(
+        "label",
+        "Name",
+        name,
+        "Name shown when choosing a connection for an agent",
+        true,
+        FieldKind::Text,
+    )];
+    if llama {
+        fields.push(llama_binary_field(None));
+    }
+    let format = if llama { "GGUF" } else { "Mirai" };
+    let form = FormSpec::new(uuid::Uuid::new_v4().to_string(), "providers", format!("Set up {name}"), fields)
+        .with_description(format!("Save this connection to choose an installed {format} model or browse the model library. Your prompts are processed on this computer."));
+    Ok(open_form(
+        state,
+        current,
+        form,
+        Target::Connection(ConnectionForm::NewLocal(kind)),
+    ))
+}
+
+fn llama_binary_field(path: Option<&std::path::Path>) -> FormField {
+    FormField::new("llama_binary", "llama-server executable", FieldKind::Text)
+        .with_value(path.and_then(std::path::Path::to_str).unwrap_or_default())
+        .with_help("Leave empty for the default runtime, or enter the path to your llama-server executable.")
 }
 
 /// Create a key-based connection from the provider menu or the voice agent editor.
@@ -120,7 +161,7 @@ pub(super) fn api_key_provider_form(
         llama_binary: None,
         timeout_seconds: 600,
     };
-    let mut form = provider_form(Some(&preset), uuid::Uuid::new_v4().to_string())
+    let mut form = provider_form(Some(&preset), uuid::Uuid::new_v4().to_string(), true)
         .with_description("Enter your OpenAI API key and save with Ctrl+S.");
     form.title = "OpenAI API connection".into();
     if voice {
@@ -148,10 +189,10 @@ pub(super) fn subscription_form(
         .filter(|s| matches!(s.credential, super::subscriptions::Credential::Key { .. }))
         .ok_or("Unknown subscription")?;
     state.store.providers().check_room()?;
-    let target = Target::Subscription {
+    let target = Target::Connection(ConnectionForm::Subscription {
         subscription,
         original: None,
-    };
+    });
     let form = super::subscription_form::form(subscription, None, uuid::Uuid::new_v4().to_string());
     Ok(open_form(state, current, form, target))
 }
@@ -227,7 +268,7 @@ pub(super) fn listable(model: &str) -> bool {
     !model.trim().is_empty() && model.len() <= 256 && !model.chars().any(char::is_control)
 }
 
-fn provider_type(kind: ProviderKind) -> FormField {
+fn provider_type(kind: ProviderKind, api_only: bool) -> FormField {
     field(
         "kind",
         "Provider type",
@@ -237,6 +278,7 @@ fn provider_type(kind: ProviderKind) -> FormField {
         FieldKind::Choice {
             choices: <ProviderKind as clap::ValueEnum>::value_variants()
                 .iter()
+                .filter(|candidate| !api_only || !candidate.is_local())
                 .filter(|&&candidate| {
                     candidate != ProviderKind::Uzu
                         || candidate == kind
@@ -251,7 +293,7 @@ fn provider_type(kind: ProviderKind) -> FormField {
     )
 }
 
-pub(super) fn provider_form(existing: Option<&Provider>, id: String) -> FormSpec {
+pub(super) fn provider_form(existing: Option<&Provider>, id: String, api_only: bool) -> FormSpec {
     let default = Provider {
         subscription: None,
         kind: ProviderKind::OpenAi,
@@ -290,12 +332,16 @@ pub(super) fn provider_form(existing: Option<&Provider>, id: String) -> FormSpec
                 true,
                 FieldKind::Text,
             ),
-            provider_type(p.kind),
+            provider_type(p.kind, api_only),
             field(
                 "url",
                 "API base URL",
                 &p.base_url,
-                "OpenAI API, Gemini, Anthropic and OpenRouter have default endpoints. For OpenAI-compatible servers, enter the API base URL. Leave empty for local providers.",
+                if api_only {
+                    "Enter the base URL for a compatible server, or leave empty for the official provider endpoint."
+                } else {
+                    "OpenAI API, Gemini, Anthropic and OpenRouter have default endpoints. For OpenAI-compatible servers, enter the API base URL. Leave empty for local providers."
+                },
                 false,
                 FieldKind::Text,
             ),
@@ -339,12 +385,9 @@ pub(super) fn provider_form(existing: Option<&Provider>, id: String) -> FormSpec
             ),
         ],
     );
-    if existing.is_none() || p.kind == ProviderKind::LlamaCpp {
-        form.fields.push(
-            FormField::new("llama_binary", "llama-server executable", FieldKind::Text)
-                .with_value(p.llama_binary.as_deref().and_then(std::path::Path::to_str).unwrap_or_default())
-                .with_help("Local llama.cpp only. Enter the path to llama-server, or leave empty for the default runtime."),
-        );
+    if (!api_only && existing.is_none()) || p.kind == ProviderKind::LlamaCpp {
+        form.fields
+            .push(llama_binary_field(p.llama_binary.as_deref()));
     }
     form
 }

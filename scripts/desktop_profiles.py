@@ -29,11 +29,11 @@ def inspect_provider_layout(find, process, window):
 
     def open_catalogue():
         click(find("Providers", button))
-        find("Add provider", button)
+        find("Other API or server", button)
 
     def wide_directory():
-        cells = rectangles(labels)
-        return (len(cells) == len(labels) and len({cell.x for cell in cells}) == 1
+        cells = rectangles(labels[:4])
+        return (len(cells) == 4 and len({cell.x for cell in cells}) == 1
                 and all(a.y + a.height <= b.y for a, b in zip(cells, cells[1:]))
                 and control("Endpoint", Atspi.Role.LABEL) is not None
                 and all(0 < cell.width and 0 < cell.height and 0 <= cell.x <= 1240 - cell.width
@@ -52,15 +52,34 @@ def inspect_provider_layout(find, process, window):
     assert add_agent.get_extents(Atspi.CoordType.SCREEN).height <= 28
     open_catalogue()
     xdo("windowsize", window, "1240", "820")
-    wait_for(wide_directory, "eight providers in aligned directory rows", process)
+    wait_for(wide_directory, "providers in aligned directory rows", process)
+    # The setup sections and directory share one scroll area. Reach the last saved connection.
+    first = find(labels[0], button).get_extents(Atspi.CoordType.SCREEN)
+    xdo("mousemove", str(first.x + first.width // 2), str(first.y + first.height // 2),
+        "click", "--repeat", "12", "5")
+    def last_rows_visible():
+        cells = rectangles(labels[-4:])
+        return (len(cells) == 4 and all(c.x == first.x and 0 < c.height and 0 <= c.y <= 820 - c.height for c in cells)
+                and all(a.y + a.height <= b.y for a, b in zip(cells, cells[1:])))
+    wait_for(last_rows_visible, "last saved providers after scrolling", process)
     click(find(CONNECTIONS[-1], button))
     find("Name *", Atspi.Role.ENTRY)
     open_catalogue()
     xdo("windowsize", window, "620", "600")
     wait_for(single_column, "single column on a narrow window", process)
-    click(find("Filter choices", Atspi.Role.ENTRY))
+    field = find("Filter choices", Atspi.Role.ENTRY)
+    click(field)
     xdo("type", CONNECTIONS[-1])
-    wait_for(lambda: control(labels[0], button) is None, "filtered narrow catalogue", process)
+    wait_for(lambda: Atspi.Text.get_text(field, 0, -1) == CONNECTIONS[-1]
+             and control(labels[0], button) is None, "filtered narrow catalogue", process)
+    # A stacked setup panel leaves less room for the results. Scroll the matched row into view.
+    bounds = field.get_extents(Atspi.CoordType.SCREEN)
+    xdo("mousemove", str(bounds.x + bounds.width // 2), str(bounds.y + bounds.height),
+        "click", "--repeat", "8", "5")
+    def visible_match():
+        cell = find(CONNECTIONS[-1], button).get_extents(Atspi.CoordType.SCREEN)
+        return 0 <= cell.y and cell.y + cell.height <= 600
+    wait_for(visible_match, "matching provider visible after scrolling", process)
     click(find(CONNECTIONS[-1], button))
     find("Name *", Atspi.Role.ENTRY)
     click(find("Agents", button))
@@ -148,7 +167,7 @@ def inspect_details(find, process, window):
     find("62.5% used", Atspi.Role.LABEL)
     # Clicking the configured connection uses the same action as the rail.
     click(find("Desktop connection", button))
-    find("Add provider", button)
+    find("Other API or server", button)
     click(find("Details", button))
     find("20480 / 32768 tokens", Atspi.Role.LABEL)
     click(find("Close details", button))
@@ -165,13 +184,13 @@ def inspect_compact_details(find):
 def edit_connection(find):
     button = Atspi.Role.PUSH_BUTTON
     click(find("Providers", button))
-    find("Configured providers", Atspi.Role.LABEL)
+    find("API and account connections", Atspi.Role.LABEL)
     search = find("Filter choices", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN)
-    for label in ["Add provider", "Add OpenAI API", "Sign in with ChatGPT",
+    for label in ["Other API or server", "Add OpenAI API", "Sign in with ChatGPT",
                   "Connect OpenCode Go", "Sign in with Google"]:
         action = find(label, button).get_extents(Atspi.CoordType.SCREEN)
         assert action.y + action.height <= search.y
-    click(find("Add provider", button))
+    click(find("Other API or server", button))
     find("Provider connection", Atspi.Role.HEADING)
     click(find("Agents", button))
     find("Add agent", button)

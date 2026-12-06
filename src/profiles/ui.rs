@@ -39,7 +39,7 @@ impl Pending {
     fn changed(&self, store: &ProfileStore) -> bool {
         match &self.target {
             Target::Agent(_) | Target::Generation { .. } => self.revisions.agents_changed(store),
-            Target::VoiceProvider(_) | Target::Provider(_) | Target::Subscription { .. } => {
+            Target::VoiceProvider(_) | Target::Connection(_) => {
                 self.revisions.providers_changed(store)
             }
             Target::ReasoningBudget { .. }
@@ -77,13 +77,8 @@ impl<'a> AgentEdit<'a> {
 
 #[derive(Clone)]
 enum Target {
-    Provider(Option<String>),
+    Connection(ConnectionForm),
     VoiceProvider(uuid::Uuid),
-    /// A subscription's connection with a pasted key, new or `original`.
-    Subscription {
-        subscription: &'static super::subscriptions::Subscription,
-        original: Option<String>,
-    },
     Agent(Option<String>),
     GoogleProject {
         account: String,
@@ -144,6 +139,7 @@ mod effort;
 mod forms;
 mod generation;
 mod google;
+mod hardware;
 pub(in crate::profiles) mod local;
 mod local_context;
 mod marketplace;
@@ -230,6 +226,13 @@ impl Profiles {
         current: &SessionConfig,
     ) -> Option<Result<CommandResult, String>> {
         let room = current.room.as_str();
+        if action == Action::Hardware
+            || (action == Action::AddLocal(ProviderKind::Uzu)
+                && crate::providers::uzu::check_platform().is_err())
+        {
+            self.state.lock().await.pending = None;
+            return Some(Ok(downloads::panel(current, hardware::panel().await)));
+        }
         Some(match action {
             Action::Effort(argument) => self.effort(kit, current, argument).await,
             Action::Delete { command, id } => self.delete(command, id, current.clone()).await,
@@ -284,6 +287,7 @@ impl Profiles {
         };
         match action {
             Action::Effort(_)
+            | Action::Hardware
             | Action::Delete { .. }
             | Action::ConfirmDelete { .. }
             | Action::Account(..) => {
@@ -294,14 +298,19 @@ impl Profiles {
             Action::OpenProvider { id, edit } => {
                 self.open_provider(state, &current, id, edit).await
             }
-            Action::AddOpenAi => {
-                api_key_provider_form(&mut state, &current, Target::Provider(None))
-            }
+            Action::AddLocal(kind) => local_provider_form(&mut state, &current, kind),
+            Action::AddOpenAi => api_key_provider_form(
+                &mut state,
+                &current,
+                Target::Connection(ConnectionForm::General(None)),
+            ),
             Action::AddVoiceProvider(menu) => {
                 api_key_provider_form(&mut state, &current, Target::VoiceProvider(menu))
             }
-            Action::AddProvider => connection_form(&mut state, &current, None),
-            Action::EditProvider(id) => connection_form(&mut state, &current, Some(id)),
+            Action::AddProvider | Action::AddApi => {
+                new_connection_form(&mut state, &current, action == Action::AddApi)
+            }
+            Action::EditProvider(id) => connection_form(&mut state, &current, id),
             Action::AddSubscription(id) => subscription_form(&mut state, &current, id),
             Action::TestProvider(id) => {
                 let provider = provider(&state, id)?;
@@ -445,20 +454,9 @@ impl Profiles {
                     .save_voice_connection(kit, &mut state, &next, values, *menu)
                     .await;
             }
-            Target::Provider(original) => {
-                let profile = parse_provider(values, original.as_deref(), &state.store)?;
-                created = original.is_none().then(|| profile.clone());
-                self.save_connection(kit, &mut state, &next, profile)
-                    .await?;
-            }
-            Target::Subscription {
-                subscription,
-                original,
-            } => {
-                let original = original.as_deref();
-                let profile =
-                    super::subscription_form::parse(values, subscription, original, &state)?;
-                created = original.is_none().then(|| profile.clone());
+            Target::Connection(connection) => {
+                let (profile, new) = connection.parse(values, &state)?;
+                created = new.then(|| profile.clone());
                 self.save_connection(kit, &mut state, &next, profile)
                     .await?;
             }

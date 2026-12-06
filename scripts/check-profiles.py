@@ -191,6 +191,7 @@ with tempfile.TemporaryDirectory(prefix="roomkit-profiles-") as directory:
         offset = send(b"\x1b")
         wait_for(b"Tab commands", offset)
         command("/providers", b"Providers")
+        send("Other API or server")
         offset = send(b"\r")
         wait_for(b"Provider connection", offset)
         fields(["fixture", "Fixture provider", None, f"http://127.0.0.1:{server.server_port}/v1", "<right>", secret, "", "30"])

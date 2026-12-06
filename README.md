@@ -72,7 +72,7 @@ roomkit-code --gui /path/to/project
 ```
 
 1. Choose **Set up your first agent** on the welcome screen. In the terminal, press **Enter** or type `/setup`.
-2. Choose your connection. Use **Sign in with ChatGPT** for a ChatGPT account, **Add OpenAI API** for an API key, or **Add provider** for a local model or another service.
+2. Choose your connection. For local inference, choose **Set up Uzu** (Mirai) or **Set up llama.cpp** (GGUF). For a hosted model, choose an account, API key or **Other API or server**.
 3. Choose a model and save your agent. You can keep the suggested name. Try asking “What does this project do?” in the conversation.
 
 ChatGPT and Google sign-in show a browser link and a private field for the return URL.
@@ -84,7 +84,7 @@ role (or equivalent permission). The project is saved with the connection.
 The next time you open the project form, its saved ID is prefilled. On first use
 the form can take its default from `GOOGLE_CLOUD_QUOTA_PROJECT`.
 
-To run a local model, select **Local llama.cpp** in `/providers`, then search Hugging Face from the model picker. For a new project with a GGUF already on disk:
+To run a local model, select **Set up llama.cpp** in `/providers`, then search Hugging Face from the model picker. For a new project with a GGUF already on disk:
 
 ```sh
 roomkit-code /path/to/project --provider llamacpp --model /path/to/model.gguf

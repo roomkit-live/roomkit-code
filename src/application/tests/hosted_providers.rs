@@ -76,6 +76,64 @@ async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoin
     app.close().await.unwrap();
 }
 
+#[tokio::test]
+async fn local_provider_shortcuts_save_without_api_credentials_and_open_model_selection() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    for kind in [ProviderKind::LlamaCpp, ProviderKind::Uzu] {
+        let id = kind.info().id;
+        let action = format!("add-local:{id}");
+        let result = profile_command(
+            &app,
+            Command::Invoke {
+                name: "providers".into(),
+                arguments: action.clone(),
+            },
+        )
+        .await
+        .unwrap();
+        let roomkit_tui_engine::CommandResult::Events(events) = result else {
+            panic!("expected local setup")
+        };
+        if kind == ProviderKind::Uzu && crate::providers::uzu::check_platform().is_err() {
+            assert!(
+                matches!(&events[..], [Event::Panel { panel, .. }] if panel.id == "device-hardware")
+            );
+            continue;
+        }
+        let [Event::Form { form, .. }] = &events[..] else {
+            panic!("expected local form")
+        };
+        assert!(
+            form.fields
+                .iter()
+                .all(|f| matches!(f.name.as_str(), "label" | "llama_binary"))
+        );
+        let result = submit_profile(&app, "providers", &action, &[("label", "Local test")])
+            .await
+            .unwrap();
+        assert!(
+            matches!(result, roomkit_tui_engine::CommandResult::Events(ref events) if matches!(&events[..], [Event::Choices { .. }] | [Event::Search { .. }]))
+        );
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(state.path().join("connections.json")).unwrap())
+                .unwrap();
+        let (key, p) = saved["profiles"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .find(|(_, p)| p["kind"] == id)
+            .unwrap();
+        assert!(uuid::Uuid::parse_str(key).is_ok());
+        assert_eq!(p["label"], "Local test");
+        assert_eq!(p["authentication"]["kind"], "none");
+    }
+    app.close().await.unwrap();
+}
+
 async fn choose_and_run(kind: ProviderKind, url: &str, model: &str) {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();

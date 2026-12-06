@@ -21,7 +21,7 @@ welcome screen, or press **Enter** in the terminal. Choose how to connect, selec
 model and save your agent. The conversation is then ready for your first question.
 If you leave setup after saving a connection, open setup again to continue from
 model selection. With multiple saved connections you first choose which one to use.
-You can manage connections in **/providers** and agents in **/agents**.
+In **/providers**, choose **Set up Uzu** for Mirai models or **Set up llama.cpp** for GGUF. **Device hardware** shows the processor, memory and detected graphics on the inference host. For hosted models, choose an account, an API key or **Other API or server**. Manage agents in **/agents**.
 
 ## Run
 
@@ -40,7 +40,7 @@ To configure a model interactively, follow [Your first conversation](#your-first
 
 For the official OpenAI API, choose **/providers → + Add OpenAI API**, paste
 the project API key and press **Ctrl+S**. This connection uses
-`https://api.openai.com/v1`. To use a custom server, choose **+ Add provider**
+`https://api.openai.com/v1`. To use a custom server, choose **Other API or server**
 and select **OpenAI-compatible**.
 
 For Anthropic, choose **Anthropic** as the provider type in **/providers**,
@@ -59,7 +59,7 @@ The explicit TOML equivalent is `[provider] kind = "anthropic"`.
 `ROOMKIT_API_KEY` takes precedence over `ANTHROPIC_API_KEY` when bootstrapping
 an Anthropic connection. Saved connections retain their selected authentication.
 
-To connect **Google Gemini** or **OpenRouter** with a key, open **/providers → + Add provider**,
+To connect **Google Gemini** or **OpenRouter** with a key, open **/providers → Other API or server**,
 select the provider type and leave the API base URL empty. Choose **Environment
 variable** and enter `GEMINI_API_KEY` or `OPENROUTER_API_KEY`, or choose **Stored
 API key**. Save the connection and pick a model. Gemini uses the Google AI Studio
@@ -739,8 +739,7 @@ cargo run --locked --release --manifest-path desktop/Cargo.toml --features uzu-v
 
 Choose a dense model such as Qwen3.5-0.8B-M on Linux. Qwen4-35B-A3B-M needs mixture-of-experts kernels that Uzu 0.7.10 implements on Metal. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.10/README.md#development).
 
-Open **/providers → + Add provider → Local Uzu**, leave the URL empty and
-select **No key**. Save, choose an installed Mirai model and create the agent.
+Open **/providers → Set up Uzu** and name the connection. Save, choose an installed Mirai model and create the agent.
 Use **/models → Browse Mirai** to install a missing checkpoint first. Uzu
 reuses the matching revision in `~/.cache/mirai`. If Mirai publishes a new
 revision, the model library shows whether that revision is installed.
@@ -761,7 +760,7 @@ For a new project, `--provider uzu` selects the provider's default model,
 
 ## Local GGUF models
 
-In **/providers**, add a connection of type **Local llama.cpp**, leave the URL empty and choose **No key**. Select a cached model or **Search Hugging Face**. The default search requests GGUF language models tagged `text-generation` or `image-text-to-text` on the Hub. Choose **Search all GGUF models** to include audio, other tasks and untagged models. Type in the search field: the most downloaded matching repositories appear as you type, with their download counts. Use Up and Down to highlight one and Enter to open it, or click it, then choose a GGUF file by quantization and size. A typed `owner/repository` is listed first, as **Open this repository**. **Back to search** in the file list returns to your search with its text. An empty search lists popular GGUF models.
+In **/providers**, choose **Set up llama.cpp** and save the connection. Select a cached model or **Search Hugging Face**. The default search requests GGUF language models tagged `text-generation` or `image-text-to-text` on the Hub. Choose **Search all GGUF models** to include audio, other tasks and untagged models. Type in the search field: the most downloaded matching repositories appear as you type, with their download counts. Use Up and Down to highlight one and Enter to open it, or click it, then choose a GGUF file by quantization and size. A typed `owner/repository` is listed first, as **Open this repository**. **Back to search** in the file list returns to your search with its text. An empty search lists popular GGUF models.
 
 Choosing a file that is not installed starts a background transfer and opens **Model downloads**. The panel shows a progress bar, bytes received and verification. Press **Esc** to keep chatting with the current model. Reopen **/downloads** to check progress, cancel a transfer or choose **Use** when the model is ready. Downloading never switches the conversation's model automatically. When configuring an agent, select the installed file in its model picker to finish setup.
 
