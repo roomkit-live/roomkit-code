@@ -221,6 +221,7 @@ pub(crate) async fn create(
             .clone()
             .map(|memory| memory as Arc<dyn roomkit_ai::memory::MemoryProvider>),
         evict_threshold_tokens: stored_result_threshold(ceiling),
+        replay_stored_tool_images: matches!(provider, CodeProvider::Uzu(_)),
         image_resolver: Some(images),
         human_input_handler: human_input,
         tool_search: Some(preamble.search),
