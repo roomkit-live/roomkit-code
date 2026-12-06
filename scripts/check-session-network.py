@@ -148,11 +148,15 @@ def run(options):
 
         duplicate = another_session("duplicate", "review", group)
         sender.send("@review AMBIGUOUS", "Recipient unavailable or ambiguous")
+        # Both failures have the same banner. Dismiss the first so the terminal
+        # must paint a fresh error for the closed recipient below.
+        os.write(sender.master, b"\x1b")
         duplicate.close()
         check_histories(stack, owner, peer)
         assert not unused.called.is_set()
         reviewer.close()
         sender.send("@review second question", "Recipient unavailable")
+        assert not unused.called.is_set()
         sender.close()
         agent_group = uuid.uuid4().hex
         workspace = peer.work / "agents" / "workspace"

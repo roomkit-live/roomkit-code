@@ -552,6 +552,9 @@ impl Profiles {
         };
         let catalogue = self.skills.snapshot();
         if !catalogue.entries.contains_key(name) && matches!(action, Action::Disable(_)) {
+            if self.gui {
+                return Ok(list(&catalogue, &current, &agent));
+            }
             return Ok(CommandResult::Events(vec![Event::Notice {
                 error: false,
                 conversation: current.room.as_str().into(),
@@ -607,7 +610,7 @@ impl Profiles {
         // The other agents hold the skills as they were read before.
         self.reinstall_others(kit, state, &agent.id, |other| !other.skills.is_empty())
             .await;
-        state.view(&mut current);
+        state.view(&mut current, &self.uzu);
         Ok(CommandResult::Switch(Box::new(current)))
     }
 

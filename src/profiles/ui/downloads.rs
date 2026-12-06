@@ -71,7 +71,7 @@ impl Profiles {
         }
         if let Some(value) = args.strip_prefix("use mirai://") {
             return self
-                .mirai_action(kit, current, "model", &format!("- use mirai://{value}"))
+                .mirai_action(kit, current, "models", &format!("- use mirai://{value}"))
                 .await;
         }
         if args == "close" {
@@ -125,12 +125,18 @@ impl Profiles {
                 Ok(result)
             }
             "use" => {
-                if self.resources.compactions.turning(current.room.as_str()) {
-                    return Err(
-                        "Wait for the current turn to finish before switching models".into(),
-                    );
-                }
-                self.local_action(kit, current, "model", &format!("- use {value}"))
+                let kind = ProviderKind::LlamaCpp;
+                let (dest, provider) = {
+                    let state = self.state.lock().await;
+                    match local::Destination::for_download(&state, &current, kind, "gguf", value)? {
+                        local::DownloadTarget::Connections(view) => return Ok(view),
+                        local::DownloadTarget::Agent(dest) => {
+                            let provider = dest.check(&state, &current, kind)?;
+                            (dest, provider)
+                        }
+                    }
+                };
+                self.use_installed(kit, current, &dest, (&provider, kind), value)
                     .await
             }
             _ => Err("Unknown download action".into()),
@@ -309,7 +315,7 @@ pub(super) fn model_panel(file: &ModelFile, confirmation: Option<&str>) -> Panel
             "Installed model",
             detail,
             vec![
-                Choice::new(format!("use {id}"), "Use in this conversation"),
+                Choice::new(format!("use {id}"), "Use model"),
                 Choice::new(format!("remove {id}"), "Delete from disk…"),
                 Choice::new("installed", "Installed GGUF models").with_model_library(Entry::Back),
             ],

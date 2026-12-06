@@ -111,16 +111,8 @@ pub(super) fn resource_sections(row: &Row) -> Vec<PanelSection> {
     ]
 }
 
-fn profile_name(p: &WorkerProfile) -> &str {
-    if p.label.trim().is_empty() {
-        &p.id
-    } else {
-        &p.label
-    }
-}
-
 fn profile_choice(name: &str, p: &WorkerProfile, default: bool) -> Choice {
-    let label = profile_name(p);
+    let label = p.display_name();
     let label = &label[..label.floor_char_boundary(240)];
     Choice::new(
         format!("profile:{name}/{}", p.id),
@@ -191,7 +183,7 @@ pub(super) fn profile_details(room: &str, rows: &[Row], name: &str, id: &str) ->
             actions,
         );
     };
-    let title = profile_name(p);
+    let title = p.display_name();
     report(
         room,
         &title[..title.floor_char_boundary(256)],

@@ -21,17 +21,34 @@ pub(crate) fn models() -> Vec<ModelInfo> {
 
 /// Mirai's chat encoding determines which requests the model can accept.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Capabilities(Vec<String>);
+pub(crate) struct Capabilities {
+    tags: Vec<String>,
+    pub(crate) context_window: Option<u64>,
+}
 
 impl From<Vec<String>> for Capabilities {
     fn from(tags: Vec<String>) -> Self {
-        Self(tags)
+        Self {
+            tags,
+            context_window: None,
+        }
     }
 }
 
 impl Capabilities {
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    ))]
+    pub(crate) fn from_model(tags: Vec<String>, context_window: Option<u64>) -> Self {
+        Self {
+            tags,
+            context_window,
+        }
+    }
+
     fn has(&self, tag: &str) -> bool {
-        self.0.iter().any(|value| value == tag)
+        self.tags.iter().any(|value| value == tag)
     }
 
     pub(crate) fn vision(&self) -> bool {
@@ -95,7 +112,7 @@ impl Capabilities {
     pub(crate) fn effort_value(&self, effort: &str) -> Option<&'static str> {
         let toggle_only = self.has("reasoning_toggle")
             && !self
-                .0
+                .tags
                 .iter()
                 .any(|tag| tag.starts_with("reasoning_effort_"));
         if toggle_only && matches!(effort, "low" | "medium" | "high" | "xhigh") {
@@ -352,7 +369,7 @@ impl Models {
             .await
             .map_err(|_| "Mirai catalogue timed out. Try /models again.")?
             .map_err(|_| "Could not read this Mirai model. Select a checkpoint in /models.")?;
-            let caps = Capabilities::from(info.capabilities);
+            let caps = Capabilities::from_model(info.capabilities, info.context_window);
             self.remember(uzu.native.model_name(), &caps);
             return Ok(caps);
         }
@@ -534,6 +551,9 @@ mod tests {
     async fn switching_waits_for_active_uzu_requests_and_releases_the_previous_runtime()
     -> crate::Result<()> {
         let root = tempfile::tempdir()?;
+        if super::check_platform().is_err() {
+            return Ok(());
+        }
         let models = super::Models::new(true, root.path().to_owned(), true);
         let first = super::config("first", None, Some(262144), None)?;
         let second = super::config("first", None, Some(1048576), None)?;

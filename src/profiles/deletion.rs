@@ -55,10 +55,12 @@ impl Profiles {
             global,
         }));
         // Both are read back by the command they are offered in.
-        let cancel = if command == "agents" {
-            Action::OpenAgent(id)
+        let cancel = if self.gui {
+            "list".to_owned()
+        } else if command == "agents" {
+            Action::OpenAgent(id).to_string()
         } else {
-            Action::OpenProvider { id, edit: false }
+            Action::OpenProvider { id, edit: false }.to_string()
         };
         let confirm = Action::ConfirmDelete {
             command,
@@ -69,7 +71,7 @@ impl Profiles {
             command,
             &format!("Delete {label}?"),
             vec![
-                choice(cancel.to_string(), "Cancel", "Keep this profile"),
+                choice(cancel, "Cancel", "Keep this profile"),
                 choice(confirm.to_string(), "Delete", description),
             ],
         ))

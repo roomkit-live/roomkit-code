@@ -97,8 +97,10 @@ impl Profiles {
         }
         provider.validate()?;
         let provider_instance = self.generation_provider(profile, provider).await?;
+        let mut window = None;
         if provider.kind == crate::providers::ProviderKind::Uzu {
             let caps = self.uzu.capabilities(&provider_instance).await?;
+            window = caps.context_window;
             if let Some(effort) = &profile.reasoning_effort
                 && caps.effort_value(effort).is_none()
             {
@@ -117,7 +119,7 @@ impl Profiles {
                     profile,
                     provider_instance,
                     conversation,
-                    ceiling(profile, provider.kind),
+                    ceiling(profile, provider.kind, window),
                     self.images.clone(),
                 )
                 .map_err(|e| e.to_string());
@@ -141,7 +143,7 @@ impl Profiles {
             delegation: !self.unattended,
             policy: self.policy.clone(),
             images: self.images.clone(),
-            ceiling: ceiling(profile, provider.kind),
+            ceiling: ceiling(profile, provider.kind, window),
             human_input: self.asking.clone(),
             conversation: conversation.map(str::to_owned),
         };

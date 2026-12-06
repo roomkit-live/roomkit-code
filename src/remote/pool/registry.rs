@@ -82,6 +82,16 @@ pub(crate) struct WorkerProfile {
     pub(crate) tools: Vec<String>,
 }
 
+impl WorkerProfile {
+    pub(super) fn display_name(&self) -> &str {
+        if self.label.trim().is_empty() {
+            &self.id
+        } else {
+            &self.label
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Worker {
     pub name: String,

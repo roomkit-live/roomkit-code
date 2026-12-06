@@ -1,46 +1,30 @@
 # Changelog
 
-## Unreleased
+## [0.8.0]
 
-- The welcome screen guides new users from connecting a provider to choosing a model and sending their first message. In the terminal, press Enter or type `/setup` to continue.
+### Installation and rollback
 
-- Update local Uzu to 0.7.10 and add the experimental Linux Vulkan build option for both editions.
+- **Before upgrading from 0.7.1**, close RoomKit Code and make a private backup of the state directory and any TOML file passed with `--config`. On macOS the default is `~/Library/Application Support/roomkit-code`. On Linux it is `$XDG_DATA_HOME/roomkit-code` or `~/.local/share/roomkit-code`. Back up the actual directory if you use `--state-dir`.
+- On first launch, global and project agent files (`agents.json` and `projects/<hash>/agents.json`) migrate to schema 7. Full tool profiles gain `run_tests`. **Rolling the binary back does not roll back these files.** To return to 0.7.1, close all instances, preserve any newer state you want to keep, roll back the binary and restore the backed-up agent files and configuration before opening it. Restoring the entire old state also reverts subsequent conversations.
+- On Apple Silicon, embedded Uzu now requires **macOS 27 or later** (0.7.1 supported 26.4). Other providers remain available on earlier supported versions of macOS. Linux source builds can opt into the experimental Vulkan backend.
 
-- Uzu agents automatically accept image attachments and tool screenshots when their selected Mirai checkpoint supports vision.
-- The Uzu runtime uses the agent’s configured context capacity in both the desktop and terminal editions, including Qwen4’s full 1,048,576-token window.
+### Getting started and desktop settings
 
-- When an agent’s tools change, its next turn in an open conversation receives the current tool list and discovery setting alongside the user’s message.
+- The welcome screen walks through connecting a provider, choosing a model and sending a first message. In the terminal, press Enter or type `/setup`. Completing a local download can open the first agent’s setup with that model selected.
+- Open **Settings** in the sidebar for agents, models, providers, voice, MCP servers, skills, executors and diagnostics. Choose **Fit to window**, **Icons only** or **Expand on hover** under **Sidebar layout**. Conversation history groups entries by date. Click the version in Details to open the updater.
+- Providers are grouped into hosted and local connections, with hardware information for local inference. The model library groups Hub GGUFs and Mirai checkpoints by source and shows their downloads. The agent editor offers model selection and direct editing, activation and deletion. Both directories use display names and generate internal IDs automatically.
+- Diagnostics groups conversation incidents, earlier runs and technical records. Local checks cover the workspace, history database, diagnostic directory and provider configuration. Conversation errors can be dismissed.
 
-- Desktop Voice settings, MCP servers and Skills have dedicated pages for audio devices, voice profiles, server tools and per-agent skill access.
-- Diagnostics separates conversation incidents, earlier runs, application activity and technical records. Run local checks for the workspace, conversation database, diagnostic directory and provider configuration.
+### Conversations, agents and voice
 
-- The desktop transcript groups consecutive speech by speaker and call. Dictation and spoken replies use the same text size.
-- The desktop model library groups Hugging Face and Mirai browsing and installed models by source, with downloads in the header. Provider connections receive automatic IDs and the desktop editor uses their display names.
+- Embedded **Uzu 0.7.10** supports Qwen4, vision on compatible Mirai checkpoints and persistent conversation caches. The inference runtime and compaction use the selected model’s context capacity, including Qwen4’s 1,048,576-token window. The agent form shows the default output budget. [Local Uzu chat](https://github.com/roomkit-live/roomkit-code/blob/v0.8.0/USER_GUIDE.md#local-uzu-chat)
+- Agent profiles can describe their specialty and when to delegate. An open conversation receives changes to its tools on the next turn. The transcript explains token and tool-round limits and shows the command and arguments for test runs.
+- Desktop replies render Markdown while streaming. Code blocks and commands have a copy button. Consecutive speech from one speaker is grouped, and dictation and replies use the same text size. The terminal groups voice fragments, formats nonverbal cues and filters accidental interruptions. The exit report separates voice duration and estimated costs from coding usage.
+- Open a delegated task to see its conversation, progress and executor placement, then return directly to its parent. The native desktop includes a revised macOS Dock icon and a fix for closing a Wayland window during a session.
 
-- Provider setup actions sit above the desktop directory. Supported services and local runtimes show their brand marks.
+### Executors
 
-- The desktop Providers page lists the connection type, endpoint and authentication method. Open a connection or its models directly. Agents and providers use a continuous row highlight under the pointer.
-
-- The desktop agent directory shows connection names and compact GGUF model names, grouped by global or project scope.
-
-- Desktop agent replies format Markdown as they arrive. Recipient suggestions in the `@` menu can be selected at the right edge.
-
-- Agent profiles have optional **Description** and **When to delegate** fields. The conversation agent can identify a specialist by name and use their profile when handing over work.
-
-- Click the version number at the bottom of the desktop Details panel to open the updater.
-
-- In the desktop app, clicking a delegated task opens its conversation directly. The task list shows the assignment, state, duration and executor placement when available. A fixed button in the task room returns to the parent conversation.
-
-- Desktop code blocks and shell commands have a copy button. Edit, activate or delete agents directly from the desktop catalogue. The agent editor lists models for the selected connection and links to the model library. RoomKit generates an internal UUID for each new agent. The desktop configuration pages group provider fields and keep search and actions above the scrolling list.
-
-- The conversation status explains when a response reaches its token limit, exhausts its tool rounds, or ends after tool use without an answer. The macOS Dock icon has an opaque background and standard padding, and the sidebar logo sits below the window controls with more clearance. The desktop message editor uses the same text size as agent replies. Sent user messages use the compact text style.
-
-- The terminal and desktop embed Uzu 0.7.9 for local Qwen4 chat and coding. Uzu now requires Apple Silicon and macOS 27 or later. Its agent form shows the default output budget when the field is empty. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
-
-- The terminal groups consecutive voice fragments from the same speaker and italicizes cues such as *[chuckle]*. A stray single character or a nonverbal cue alone no longer cuts off GPT-Live playback.
-- The exit report shows voice usage separately from coding costs, including call duration and an estimated charge for supported OpenAI calls. Older sessions show their recorded fragment counts.
-- `make docker-executor` runs the worker from the signed release binary in a distroless sandbox: non-root, read-only, without capabilities or a shell, on a private checkout of your committed history. Add `docker-compose.tools.yml` for Git and Rust to run `cargo_test`. [Docker sandbox](USER_GUIDE.md#docker-sandbox-for-an-executor)
-- Closing the native desktop window on a Wayland session no longer crashes RoomKit Code before it ends the call and the session.
+- `make docker-executor` runs the signed worker as a non-root user with a read-only filesystem in a distroless container. It receives a private checkout of committed history. The tools overlay adds Git and Rust for `cargo_test`. [Docker executor setup](https://github.com/roomkit-live/roomkit-code/blob/v0.8.0/USER_GUIDE.md#docker-sandbox-for-an-executor)
 
 ## [0.7.1]
 

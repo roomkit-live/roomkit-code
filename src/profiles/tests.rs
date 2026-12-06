@@ -102,3 +102,16 @@ fn google_accounts_require_a_gemini_endpoint_and_an_explicit_quota_project() {
     provider.kind = ProviderKind::OpenAi;
     assert!(provider.validate().is_err());
 }
+
+#[test]
+fn uzu_compaction_honors_model_metadata_and_explicit_agent_limits() {
+    let mut agent: Agent = serde_json::from_value(serde_json::json!({
+        "id":"local", "label":"Local", "provider":"uzu", "model":"trymirai/Qwen4-35B-A3B-M",
+        "instructions":"", "tools":[]
+    }))
+    .unwrap();
+    let uzu = crate::providers::ProviderKind::Uzu;
+    assert_eq!(ceiling(&agent, uzu, Some(1_048_576)), Some(1_048_576));
+    agent.context_window = Some(262_144);
+    assert_eq!(ceiling(&agent, uzu, Some(1_048_576)), Some(262_144));
+}

@@ -11,6 +11,7 @@
 use roomkit_tui_engine::CommandResult;
 
 use super::*;
+use crate::providers::ProviderKind;
 use crate::sessions::Running;
 
 /// The model and the effort that are `agent`'s own.
@@ -74,11 +75,14 @@ impl Profiles {
         current: &SessionConfig,
     ) -> roomkit_tui::protocol::PanelSection {
         use roomkit_tui::protocol::{PanelSection, SidebarTone as Tone};
+        if current.submission_error.is_some() {
+            return PanelSection::new("Conversation cannot send messages", "Open the conversation error for details and check its agent and model in Settings.").with_tone(Tone::Error);
+        }
         let state = self.state.lock().await;
         let profile = state.running_agent(current.room.as_str(), current.agent.as_str());
-        let Some(connection) = profile
+        let Some((profile, connection)) = profile
             .as_ref()
-            .and_then(|a| state.store.provider(&a.provider))
+            .and_then(|a| state.store.provider(&a.provider).map(|p| (a, p)))
         else {
             return PanelSection::new(
                 "Provider connection unavailable",
@@ -86,6 +90,24 @@ impl Profiles {
             )
             .with_tone(Tone::Warning);
         };
+        let local = match connection.kind {
+            ProviderKind::Uzu => Some(crate::providers::uzu::check_platform()),
+            ProviderKind::LlamaCpp => Some(crate::sync::blocking(|| {
+                crate::local_models::check_installation(
+                    &profile.model,
+                    &self.workspace,
+                    connection.llama_binary.as_deref(),
+                )
+            })),
+            _ => None,
+        };
+        if let Some(result) = local {
+            let title = format!("Provider · {}", connection.label);
+            return match result {
+                Ok(()) => PanelSection::new(title, "Local configuration checks passed. Model loading is checked on the next request.").with_tone(Tone::Neutral),
+                Err(reason) => PanelSection::new(title, reason).with_tone(Tone::Error),
+            };
+        }
         let (note, tone) = match &connection.authentication {
             super::model::Authentication::Environment { variable }
                 if std::env::var_os(variable).is_none_or(|v| v.is_empty()) =>
@@ -128,7 +150,7 @@ impl Profiles {
         self.recall(kit, state, view).await;
         self.fit(state, view.room.as_str(), view.agent.as_str())
             .await;
-        state.view(view);
+        state.view(view, &self.uzu);
     }
 
     /// Reads what `view`'s conversation keeps for its agent, the first time
@@ -450,7 +472,7 @@ impl Profiles {
             .insert((room.to_owned(), id.to_owned()), running);
         state.runtime.install_fit(room, id, Ok(prepared));
         let mut next = current;
-        state.view(&mut next);
+        state.view(&mut next, &self.uzu);
         Ok(CommandResult::Switch(Box::new(next)))
     }
 }

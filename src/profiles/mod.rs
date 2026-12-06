@@ -98,13 +98,18 @@ struct State {
 /// the kit's catalogue's window for its model, or the input past which the
 /// catalogue's price for it rises when that is smaller.
 /// None without a window: the agent keeps its window of messages.
-fn ceiling(profile: &Agent, kind: crate::providers::ProviderKind) -> Option<u64> {
+fn ceiling(
+    profile: &Agent,
+    kind: crate::providers::ProviderKind,
+    reported: Option<u64>,
+) -> Option<u64> {
     let listed = kind
         .models()
         .into_iter()
         .find(|entry| entry.id == profile.model);
     let window = profile
         .context_window
+        .or(reported)
         .or_else(|| listed.as_ref().and_then(|entry| entry.context_window))
         .or_else(|| {
             (kind == crate::providers::ProviderKind::LlamaCpp)
@@ -303,7 +308,7 @@ impl Profiles {
     }
 
     pub async fn configure_view(&self, view: &mut SessionConfig) {
-        self.state.lock().await.view(view);
+        self.state.lock().await.view(view, &self.uzu);
     }
 
     /// The name of the connection agent `id` runs on.

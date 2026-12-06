@@ -34,7 +34,7 @@ impl Updates {
         let action = SidebarAction::new("update", "");
         if gui {
             return SidebarSection::new(
-                format!("v{CURRENT}"),
+                self.label().trim_end_matches(" · /update"),
                 SidebarContent::Entries {
                     entries: Vec::new(),
                 },

@@ -752,7 +752,7 @@ the usual RoomKit Code tools.
 Open **/effort** to set reasoning for this conversation. On checkpoints that
 can disable reasoning, RoomKit starts with reasoning off. Choose **Reasoning on**
 for a switch-only model or a supported level such as **medium**. To make it
-the agent default in the desktop, open **Agents → your agent → Model → Reasoning effort**
+the agent default in the desktop, open **Settings → Agents → your agent → Model → Reasoning effort**
 and save. When the model emits reasoning, the conversation shows a live **Thinking**
 block that folds when it ends. RoomKit Code allows up to 8,192 output tokens per Uzu generation, shared by reasoning, tool calls and the answer. Set **Output budget (advanced)** in **/agents → Edit agent** to use a different limit.
 
@@ -787,7 +787,7 @@ that reasoning be disabled. For a new project the same settings are available as
 
 ### Sampling and thinking for a GGUF
 
-In the desktop app, open **Agents → your agent → Model → Advanced GGUF settings**. In the terminal, the same fields are in **/agents → your agent → Edit agent**. Use **/model → GGUF generation settings** for the current conversation's model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
+In the desktop app, open **Settings → Agents → your agent → Model → Advanced GGUF settings**. In the terminal, the same fields are in **/agents → your agent → Edit agent**. Use **/model → GGUF generation settings** for the current conversation's model. Settings are saved for that agent and exact GGUF. Switching back to a GGUF restores its values. Leave numeric fields empty and switches on **Model default** to clear overrides.
 
 Qwen4-35B-A3B recommends these two configurations. Enter the values for the mode you want. Changing effort alone keeps the sampling values you entered. [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B#api-usage)
 
@@ -1531,7 +1531,7 @@ conversation is told that the application restarted and that the processes and
 archives of before cannot be reached; an agent without those tools is told
 nothing.
 
-**Ask is the default.** Each `write`, `edit`, applied `patch`, `shell`,
+**Ask is the default.** Each `write`, `edit`, applied `patch`, `shell`, `run_tests`,
 `process_start`, `process_write`, `web_search` and `web_fetch` call waits for an
 explicit decision. The panel shows exact arguments and the kind of action;
 use PgUp/PgDn for longer details, **Ctrl+Y** to allow once or **Ctrl+N** to refuse.

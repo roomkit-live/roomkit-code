@@ -142,6 +142,7 @@ deny = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+required-git-spec = "rev"
 allow-git = ["https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/jsonschema", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers", "https://github.com/sboily/uzu", "https://github.com/FloatyMonkey/slang-rs"]
 
 # arboard's optional Windows clipboard backend, inherited from roomkit-tui.

@@ -30,9 +30,9 @@ impl Scheduler {
                     result.push(
                         Choice::new(
                             format!("{base}/{}", p.id),
-                            format!("Start task · {} · {}", w.name, p.id),
+                            format!("Start task · {} · {}", w.name, p.display_name()),
                         )
-                        .with_description(format!("{} · {} · {}", w.os, p.label, p.model)),
+                        .with_description(format!("{} · {}", w.os, p.model)),
                     );
                 }
             }

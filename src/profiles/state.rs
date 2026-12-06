@@ -3,7 +3,7 @@
 use super::*;
 
 impl State {
-    pub(super) fn view(&self, view: &mut SessionConfig) {
+    pub(super) fn view(&self, view: &mut SessionConfig, uzu: &crate::providers::uzu::Models) {
         // The agent as it runs in the view's conversation.
         let agent = self.running_agent(view.room.as_str(), view.agent.as_str());
         let served = self.runtime.inventory.contains_key(view.agent.as_str());
@@ -60,9 +60,14 @@ impl State {
                 }
             }
             view.model = Some(model);
-            view.context_capacity = profile.context_window.or_else(|| {
-                (kind == crate::providers::ProviderKind::LlamaCpp)
-                    .then_some(crate::local_models::DEFAULT_CONTEXT.into())
+            view.context_capacity = profile.context_window.or_else(|| match kind {
+                crate::providers::ProviderKind::LlamaCpp => {
+                    Some(crate::local_models::DEFAULT_CONTEXT.into())
+                }
+                crate::providers::ProviderKind::Uzu => uzu
+                    .known(&profile.model)
+                    .and_then(|caps| caps.context_window),
+                _ => None,
             });
             view.pricing = self.pricing(&profile);
         } else {

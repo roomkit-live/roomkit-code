@@ -203,6 +203,7 @@ fn a_failed_check_saves_the_last_release_without_blocking_readers_and_close_wait
         assert!(updates.read_cache().release.is_none());
         assert!(updates.state().release.is_none());
         updates.finish_check(Ok(Some(release))).await;
+        assert!(updates.sidebar(true).title.ends_with("v10.0.0 available"));
         assert_eq!(updates.read_cache().release.unwrap().tag_name, "v10.0.0");
 
         fs::remove_file(updates.cache().unwrap()).unwrap();
@@ -302,6 +303,7 @@ async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
         b"first"
     );
     assert!(updates.label().contains("restart"));
+    assert!(updates.sidebar(true).title.contains("restart"));
     assert!(updates.handle(&view, &format!("confirm {token}")).is_err());
     updates.close().await;
 }

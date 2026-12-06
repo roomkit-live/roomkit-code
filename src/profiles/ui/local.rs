@@ -14,6 +14,11 @@ pub(in crate::profiles) enum Destination {
     Edit(String),
 }
 
+pub(super) enum DownloadTarget {
+    Agent(Destination),
+    Connections(CommandResult),
+}
+
 impl SearchScope {
     /// The scope a search verb asks for.
     fn of(verb: &str) -> Option<Self> {
@@ -77,6 +82,45 @@ impl Destination {
             "providers" if model::valid_id(target) => Ok(Self::New(target.into())),
             "agents" if model::valid_id(target) => Ok(Self::Edit(target.into())),
             _ => Err("Invalid local model destination".into()),
+        }
+    }
+
+    /// Resolve a model chosen outside an agent form, including first-run setup.
+    pub(super) fn for_download(
+        state: &State,
+        current: &SessionConfig,
+        kind: ProviderKind,
+        source: &str,
+        model: &str,
+    ) -> Result<DownloadTarget, String> {
+        if !state.store.agents().is_empty() {
+            return Ok(DownloadTarget::Agent(Self::Current));
+        }
+        let connections: Vec<_> = state
+            .store
+            .providers()
+            .profiles
+            .values()
+            .filter(|p| p.kind == kind)
+            .collect();
+        match connections.as_slice() {
+            [] => Err("Add a matching local connection in /providers to use this model.".into()),
+            [only] => Ok(DownloadTarget::Agent(Self::New(only.id.clone()))),
+            _ => Ok(DownloadTarget::Connections(choices(
+                current,
+                "providers",
+                "Choose a connection for your first agent",
+                connections
+                    .iter()
+                    .map(|p| {
+                        choice(
+                            Self::New(p.id.clone()).source_arg(source, "use", model),
+                            &p.label,
+                            "Create an agent with this model",
+                        )
+                    })
+                    .collect(),
+            ))),
         }
     }
 

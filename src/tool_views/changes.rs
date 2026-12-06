@@ -296,6 +296,9 @@ fn diff(lines: &mut Vec<Line>, diff: &DiffResult, limit: usize) -> usize {
 fn command_details(lines: &mut Vec<Line>, call: &ToolCall, result: &ShellResult, limit: usize) {
     let status = shell_status(result);
     if call.name == crate::names::RUN_TESTS {
+        if let Some(cmd) = super::labels::test_command(call) {
+            lines.push(vec![Span::new(cmd, Tone::Code)]);
+        }
         // The trusted first line carries the runner verdict and elapsed time.
         if let Some(header) = call.text.lines().next() {
             lines.push(vec![Span::new(header, status.tone)]);

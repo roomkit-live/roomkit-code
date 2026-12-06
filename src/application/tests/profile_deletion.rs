@@ -381,3 +381,34 @@ async fn provider_deletion_refuses_a_project_file_of_an_unsupported_version() {
     );
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn desktop_cancel_returns_to_the_directory_that_started_deletion() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.gui = true;
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    let provider = saved_provider_id(&settings);
+    for (command, id) in [("agents", "code"), ("providers", provider.as_str())] {
+        if command == "providers" {
+            remove(&mut app, "agents", "code").await;
+        }
+        let CommandResult::Events(events) = invoke(&app, command, &format!("delete {id}"))
+            .await
+            .unwrap()
+        else {
+            panic!("expected confirmation")
+        };
+        let Event::Choices { choices, .. } = &events[0] else {
+            panic!("expected choices")
+        };
+        assert_eq!(choices[0].value, "list");
+        let response = invoke(&app, command, &choices[0].value).await.unwrap();
+        assert!(
+            matches!(response, CommandResult::Events(events) if events.iter().any(|e| matches!(e, Event::Choices { command: cmd, .. } if cmd == command)))
+        );
+    }
+    app.close().await.unwrap();
+}

@@ -24,6 +24,29 @@ pub(super) fn literal(value: &str) -> Cow<'_, str> {
     Cow::Owned(shown)
 }
 
+pub(super) fn test_command(call: &ToolCall) -> Option<String> {
+    let program = call.arguments.get("program")?.as_str()?;
+    let args = call.arguments.get("args").and_then(Value::as_array);
+    let words =
+        std::iter::once(program).chain(args.into_iter().flatten().filter_map(Value::as_str));
+    Some(
+        words
+            .map(|word| {
+                if !word.is_empty()
+                    && word
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"./_+=:@%-".contains(&c))
+                {
+                    word.to_owned()
+                } else {
+                    format!("{word:?}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
 /// `call` in a few words; `None` leaves the activity line to the tool's name.
 pub(super) fn activity(call: &ToolCall) -> Option<String> {
     let text = |name: &str| {
@@ -34,7 +57,7 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
     };
     let on = |verb: &str, name: &str| text(name).map(|value| format!("{verb} {value}"));
     match call.name.as_str() {
-        crate::names::RUN_TESTS => on("Run tests with", "program"),
+        crate::names::RUN_TESTS => test_command(call).map(|cmd| format!("Run tests with {cmd}")),
         "read" => on("Read", "path"),
         "code_outline" => on("Outline", "path"),
         "list" => Some(format!("List {}", text("path").as_deref().unwrap_or("."))),

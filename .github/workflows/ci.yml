@@ -80,6 +80,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Configure dependency access when a token is supplied
+        env:
+          ROOMKIT_DEPS_READ_CI: ${{ secrets.ROOMKIT_DEPS_READ_CI }}
+        run: bash scripts/ci-dependency-access.sh
       - name: Install native rendering and input test dependencies
         if: runner.os == 'Linux'
         run: |
@@ -102,6 +106,9 @@ jobs:
           cmp desktop/target/release/roomkit-code "$bin/roomkit-code"
           roomkit-code --version
           python3 scripts/check-release-window.py "$bin/roomkit-code"
+      - name: Remove temporary credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
 
   dependencies:
     runs-on: ubuntu-latest

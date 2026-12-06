@@ -169,7 +169,8 @@ impl CommandHandler for Sessions {
         request: Request,
         current: SessionConfig,
     ) -> std::result::Result<CommandResult, Rejection> {
-        self.dispatch(request, current)
+        // Keep the largest command future off the caller’s stack on the minimum Rust version.
+        Box::pin(self.dispatch(request, current))
             .await
             .map_err(Rejection::from)
     }

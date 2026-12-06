@@ -186,16 +186,16 @@ impl Profiles {
             return Err("Install this Mirai checkpoint in /models first".into());
         }
         let dest = if matches!(dest, Destination::Library) {
-            Destination::Current
+            let state = self.state.lock().await;
+            match Destination::for_download(&state, &current, ProviderKind::Uzu, "mirai", &id)? {
+                local::DownloadTarget::Agent(dest) => dest,
+                local::DownloadTarget::Connections(view) => return Ok(view),
+            }
         } else {
             dest
         };
         let provider = dest.check(&*self.state.lock().await, &current, ProviderKind::Uzu)?;
-        self.uzu.remember(&checkpoint.repo, &entry.capabilities);
-        if let Some(capacity) = entry.context_window {
-            crate::sync::lock(&self.reported)
-                .insert((provider.clone(), checkpoint.repo.clone()), capacity);
-        }
+        self.remember_mirai(&provider, &entry);
         self.use_installed(
             kit,
             current,
@@ -241,7 +241,7 @@ fn checkpoint_choice(
 
 fn checkpoint_panel(entry: &mirai::Entry, dest: &Destination, id: &str) -> PanelSpec {
     let (action, label) = if entry.installed {
-        ("use", "Use in this conversation")
+        ("use", "Use model")
     } else {
         ("download", "Download in background")
     };

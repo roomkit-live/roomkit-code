@@ -26,6 +26,16 @@ use std::{
     sync::{Arc, Mutex, Weak},
 };
 
+pub(crate) fn check_installation(
+    model: &str,
+    workspace: &Path,
+    configured: Option<&Path>,
+) -> Result<(), String> {
+    runtime::resolve(model, workspace)?;
+    runtime::binary(model, configured)?;
+    Ok(())
+}
+
 pub(crate) const CONTEXT_HINT: &str = "In /model, raise Agent context capacity";
 pub(crate) const DEFAULT_CONTEXT: u32 = 16_384;
 

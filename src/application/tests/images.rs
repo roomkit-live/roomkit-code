@@ -206,13 +206,12 @@ async fn uzu_accepts_pasted_images_for_the_visual_checkpoint_automatically() -> 
             "--no-auto-title",
             "--max-output-tokens",
             "128",
-            "--context-window",
-            if vision { "1048576" } else { "8192" },
         ])?;
         let settings = Settings::load(&cli)?;
         let app = Application::open(&settings, String::new()).await?;
         assert_eq!(app.view.can_attach_images, vision);
         if vision {
+            assert_eq!(app.view.context_capacity, Some(1_048_576));
             let (client, task) = attach(&app, root.path()).await;
             use base64::Engine as _;
             let mut png = Vec::new();

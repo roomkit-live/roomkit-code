@@ -71,3 +71,32 @@ async fn conversation_budget_can_be_set_before_loading_and_cleared_after_reopen(
     );
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn moving_a_local_agent_to_a_hosted_model_clears_inherited_off_effort() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let mut app = open_local(root.path(), state.path()).await;
+    edit_profile(&mut app, "agents", "edit:code", &[("effort", "off")]).await;
+    let _ = submit_profile(
+        &app,
+        "providers",
+        "add",
+        &[("id", "hosted"), ("url", &mock.base_url)],
+    )
+    .await
+    .unwrap();
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[("provider", "hosted"), ("model", "discovered-model")],
+    )
+    .await;
+    assert_eq!(
+        app.view.model.as_ref().unwrap().effort.as_deref(),
+        Some("default")
+    );
+    app.close().await.unwrap();
+}

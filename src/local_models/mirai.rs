@@ -31,7 +31,6 @@ pub(crate) struct Entry {
     pub checkpoint: Checkpoint,
     pub bytes: u64,
     pub installed: bool,
-    pub context_window: Option<u64>,
     pub aliases: Vec<String>,
     pub capabilities: crate::providers::uzu::Capabilities,
 }
@@ -65,9 +64,11 @@ pub(crate) async fn models() -> Result<Vec<Entry>, String> {
                 },
                 bytes: m.bytes,
                 aliases: m.aliases,
-                capabilities: m.capabilities.into(),
+                capabilities: crate::providers::uzu::Capabilities::from_model(
+                    m.capabilities,
+                    m.context_window,
+                ),
                 installed: m.installed,
-                context_window: m.context_window,
             })
             .collect())
     }

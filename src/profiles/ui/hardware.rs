@@ -73,7 +73,15 @@ fn detect() -> Device {
                     .then(|| v.trim().to_owned())
             })
     });
-    let memory_bytes = fs::read_to_string("/proc/meminfo").ok().and_then(|data| {
+    let cpu = cpu
+        .or_else(|| {
+            fs::read_to_string("/sys/firmware/devicetree/base/model")
+                .ok()
+                .map(|s| s.trim_end_matches('\0').trim().to_owned())
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| Some(std::env::consts::ARCH.to_owned()));
+    let physical = fs::read_to_string("/proc/meminfo").ok().and_then(|data| {
         data.lines()
             .find_map(|line| line.strip_prefix("MemTotal:"))?
             .split_whitespace()
@@ -82,6 +90,10 @@ fn detect() -> Device {
             .ok()?
             .checked_mul(1024)
     });
+    let limit = fs::read_to_string("/proc/self/cgroup")
+        .ok()
+        .and_then(|groups| cgroup_limit(std::path::Path::new("/sys/fs/cgroup"), &groups));
+    let memory_bytes = physical.into_iter().chain(limit).min();
     let mut graphics = Vec::new();
     for entry in fs::read_dir("/sys/bus/pci/devices")
         .into_iter()
@@ -132,6 +144,29 @@ fn detect() -> Device {
         memory_bytes,
         graphics,
     }
+}
+
+#[cfg(target_os = "linux")]
+fn cgroup_limit(root: &std::path::Path, groups: &str) -> Option<u64> {
+    let group = groups.lines().find_map(|line| line.strip_prefix("0::/"))?;
+    let relative = std::path::Path::new(group);
+    let mut dir = root.to_owned();
+    if relative
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        dir.push(relative);
+    }
+    dir.ancestors()
+        .take_while(|p| p.starts_with(root))
+        .filter_map(|p| {
+            std::fs::read_to_string(p.join("memory.max"))
+                .ok()?
+                .trim()
+                .parse()
+                .ok()
+        })
+        .min()
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]

@@ -348,3 +348,17 @@ fn a_large_pending_argument_has_a_bounded_literal_preview() {
     assert!(shown.starts_with(r#"args: {"content":"é"#) && shown.ends_with('…'));
     assert!(shown.len() <= 8_192 + "args: ".len());
 }
+
+#[test]
+fn test_runner_activity_preserves_argument_boundaries() {
+    let call = ToolCall::new(
+        "id",
+        crate::names::RUN_TESTS,
+        json!({"program": "cargo", "args": ["test", "two words", "", "--locked"]}),
+        ToolState::Succeeded,
+    );
+    assert_eq!(
+        labels::activity(&call).as_deref(),
+        Some(r#"Run tests with cargo test "two words" "" --locked"#)
+    );
+}

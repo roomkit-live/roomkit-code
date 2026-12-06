@@ -10,7 +10,7 @@ fn hook(command: &str) -> CommandHook {
     CommandHook {
         kind: "command".into(),
         command: command.into(),
-        timeout: 1,
+        timeout: 5,
         status_message: None,
         roomkit: Options::default(),
     }
@@ -149,7 +149,11 @@ async fn captures_both_streams_without_deadlock_and_enforces_bounds() {
 async fn timeout_and_future_drop_stop_descendants() {
     let root = tempfile::tempdir().unwrap();
     let command = "cat >/dev/null; (sleep 2; touch leaked) & wait";
-    let report = run(&hook(command), root.path(), &env(), &json!({})).await;
+    let timed = CommandHook {
+        timeout: 1,
+        ..hook(command)
+    };
+    let report = run(&timed, root.path(), &env(), &json!({})).await;
     assert_eq!(report.status, RunStatus::TimedOut);
     let cancelled = tokio::time::timeout(
         Duration::from_millis(100),

@@ -152,6 +152,9 @@ impl Profiles {
         self.mcp_service.refuse_while_held(id).await?;
         let result = ui::delete(state, current, id, revision)?;
         self.mcp_service.connections.lock().await.remove(id);
+        if self.gui {
+            return Ok(ui::list(state, current, &self.mcp_service).await);
+        }
         Ok(result)
     }
 

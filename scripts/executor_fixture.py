@@ -149,7 +149,7 @@ class Terminal:
 def start_from_composer(term, task, worker="macbook"):
     offset = len(term.output)
     os.write(term.master, ("@" + worker).encode())
-    term.wait(f"Start task · {worker} · code", offset)
+    term.wait(f"Start task · {worker} · Code", offset)
     os.write(term.master, b"\r")
     term.wait("Esc cancel", offset)
     offset = len(term.output)

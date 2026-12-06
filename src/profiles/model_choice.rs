@@ -35,7 +35,7 @@ impl Profiles {
                     .into_iter()
                     .filter(|e| e.installed)
                     .map(|e| {
-                        self.uzu.remember(&e.checkpoint.repo, &e.capabilities);
+                        self.remember_mirai(&provider.id, &e);
                         Choice::new(&e.checkpoint.repo, &e.checkpoint.repo)
                     })
                     .collect())
@@ -46,6 +46,18 @@ impl Profiles {
                 .into_iter()
                 .map(|m| Choice::new(m.id, m.name))
                 .collect()),
+        }
+    }
+
+    pub(super) fn remember_mirai(&self, provider: &str, entry: &crate::local_models::mirai::Entry) {
+        self.uzu
+            .remember(&entry.checkpoint.repo, &entry.capabilities);
+        let key = (provider.to_owned(), entry.checkpoint.repo.clone());
+        let mut reported = crate::sync::lock(&self.reported);
+        if let Some(window) = entry.capabilities.context_window {
+            reported.insert(key, window);
+        } else {
+            reported.remove(&key);
         }
     }
 
@@ -124,14 +136,18 @@ impl Profiles {
             agent.context_window = self.reported(&agent.provider, &agent.model);
         }
         if inherit_effort
-            && state
-                .store
-                .provider(&agent.provider)
-                .is_some_and(|p| p.kind == ProviderKind::Uzu)
             && agent.reasoning_effort.as_deref().is_some_and(|level| {
-                self.uzu
-                    .known(&agent.model)
-                    .is_none_or(|caps| caps.effort_value(level).is_none())
+                if state
+                    .store
+                    .provider(&agent.provider)
+                    .is_some_and(|p| p.kind == ProviderKind::Uzu)
+                {
+                    self.uzu
+                        .known(&agent.model)
+                        .is_none_or(|caps| caps.effort_value(level).is_none())
+                } else {
+                    level == "off"
+                }
             })
         {
             agent.reasoning_effort = None;

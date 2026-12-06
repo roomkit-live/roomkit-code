@@ -137,3 +137,43 @@ async fn gguf_deletion_needs_confirmation_and_only_removes_unshared_weights() {
         .await;
     server.abort();
 }
+
+#[tokio::test]
+async fn a_completed_download_can_set_up_the_first_local_agent() {
+    let (url, server) = hub(Arc::new(AtomicBool::new(false)), None).await;
+    let cache = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    crate::local_models::TEST_HUB
+        .scope((url, cache.path().into()), async {
+            let mut app = open_local(root.path(), state.path()).await;
+            let mut changes = app.profiles.local_models.downloads.changes.subscribe();
+            let file = format!("hf://example/coder@{REV}/{FIRST}");
+            let _ = model(&app, &format!("gguf - download {file}")).await;
+            background::wait_status(&app, &mut changes, "ready to select").await;
+            let confirm = invoke(&app, "agents", "delete code").await;
+            let token = &offered(&confirm).1[1].value;
+            let CommandResult::Switch(next) = invoke(&app, "agents", token).await else {
+                panic!("expected setup")
+            };
+            app.view = *next;
+            let setup = downloads(&app, &format!("use {file}")).await.unwrap();
+            assert_eq!(opened(&setup)["model"], file);
+            app.close().await.unwrap();
+        })
+        .await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn diagnostics_detect_a_local_model_removed_after_startup() {
+    use roomkit_tui::protocol::SidebarTone;
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let app = open_local(root.path(), state.path()).await;
+    std::fs::remove_file(root.path().join("initial.gguf")).unwrap();
+    let check = app.profiles.check_connection(&app.view).await;
+    assert_eq!(check.tone, SidebarTone::Error);
+    assert!(check.body.contains("GGUF"));
+    app.close().await.unwrap();
+}
