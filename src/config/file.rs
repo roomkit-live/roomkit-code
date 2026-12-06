@@ -10,12 +10,27 @@ pub(super) struct FileConfig {
     pub(super) agent: AgentOptions,
     pub(super) memory: crate::project_memory::Config,
     pub(super) provider: Provider,
+    pub(super) uzu: UzuOptions,
     pub(super) ui: Appearance,
     pub(super) permissions: Permissions,
     pub(super) integrations: Integrations,
     pub(super) updates: UpdateOptions,
     pub(super) shell: ShellOptions,
     pub(super) computer: Option<ComputerOptions>,
+}
+
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(super) struct UzuOptions {
+    pub(super) persist_kv_cache: bool,
+}
+
+impl Default for UzuOptions {
+    fn default() -> Self {
+        Self {
+            persist_kv_cache: true,
+        }
+    }
 }
 
 /// The host chooses the driver command once for all agents in this launch.

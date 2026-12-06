@@ -209,11 +209,13 @@ impl Model {
                     let event = event?;
                     // The last generation of a multi-round turn can be warm even when
                     // its first request had to prefill the entire conversation.
-                    if let roomkit_ai::StreamEvent::Done(done) = &event
-                        && let Some(miss) = done.metadata.get("uzu_cache_miss")
-                        && !ctx.response_metadata.contains_key("uzu_cache_miss")
-                    {
-                        ctx.response_metadata.insert("uzu_cache_miss", miss.clone());
+                    if let roomkit_ai::StreamEvent::Done(done) = &event {
+                        for key in ["uzu_cache_miss", "uzu_checkpoint_restore", "uzu_checkpoint_save_failed"] {
+                            if let Some(value) = done.metadata.get(key)
+                                && !ctx.response_metadata.contains_key(key) {
+                                ctx.response_metadata.insert(key, value.clone());
+                            }
+                        }
                     }
                     yield event;
                 }
@@ -229,7 +231,12 @@ impl Model {
 /// A generation must fit reasoning, the visible reply and complete tool arguments.
 pub(crate) const DEFAULT_OUTPUT_BUDGET: u32 = 8192;
 
-fn config(model: &str, max_tokens: Option<u32>, window: Option<u64>) -> Result<UzuConfig, String> {
+fn config(
+    model: &str,
+    max_tokens: Option<u32>,
+    window: Option<u64>,
+    checkpoint_dir: Option<&std::path::Path>,
+) -> Result<UzuConfig, String> {
     let context_window = window
         .map(u32::try_from)
         .transpose()
@@ -238,6 +245,8 @@ fn config(model: &str, max_tokens: Option<u32>, window: Option<u64>) -> Result<U
         context_window,
         model: model.into(),
         download_missing: false,
+        persist_kv_cache: checkpoint_dir.is_some(),
+        checkpoint_dir: checkpoint_dir.map(ToOwned::to_owned),
         max_tokens: max_tokens.unwrap_or(DEFAULT_OUTPUT_BUDGET),
         ..UzuConfig::default()
     })
@@ -246,19 +255,46 @@ fn config(model: &str, max_tokens: Option<u32>, window: Option<u64>) -> Result<U
 /// Profile handles share a single active inference runtime across conversations.
 #[derive(Default)]
 pub(crate) struct Models {
+    checkpoint_dir: Option<std::path::PathBuf>,
+    persist_kv_cache: bool,
     inference: std::sync::Arc<Inference>,
     known: std::sync::Arc<Catalogue>,
     loaded: std::sync::Mutex<std::collections::HashMap<UzuConfig, std::sync::Weak<Model>>>,
 }
 
 impl Models {
-    pub(crate) fn new(desktop: bool) -> Self {
+    pub(crate) fn new(
+        desktop: bool,
+        checkpoint_dir: std::path::PathBuf,
+        persist_kv_cache: bool,
+    ) -> Self {
         Self {
+            checkpoint_dir: Some(checkpoint_dir),
+            persist_kv_cache,
             inference: std::sync::Arc::new(Inference {
                 desktop,
                 ..Default::default()
             }),
             ..Default::default()
+        }
+    }
+
+    pub(crate) fn erase_checkpoint(&self, room: &str) -> std::io::Result<()> {
+        let Some(path) = &self.checkpoint_dir else {
+            return Ok(());
+        };
+        let remove = || -> std::io::Result<()> {
+            let dir = crate::storage::directory::root(path)?;
+            rustix::fs::unlinkat(
+                dir,
+                Uzu::checkpoint_filename(room),
+                rustix::fs::AtFlags::empty(),
+            )?;
+            Ok(())
+        };
+        match remove() {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
         }
     }
 
@@ -330,7 +366,11 @@ impl Models {
         max_tokens: Option<u32>,
         window: Option<u64>,
     ) -> Result<CodeProvider, String> {
-        let config = config(model, max_tokens, window)?;
+        let checkpoint_dir = self
+            .checkpoint_dir
+            .as_deref()
+            .filter(|_| self.persist_kv_cache);
+        let config = config(model, max_tokens, window, checkpoint_dir)?;
         let mut loaded = crate::sync::lock(&self.loaded);
         loaded.retain(|_, uzu| uzu.strong_count() > 0);
         let slot = loaded.entry(config.clone()).or_default();
@@ -409,10 +449,10 @@ mod tests {
 
     #[test]
     fn coding_generations_allow_room_for_tools_and_respect_fixed_limits() -> crate::Result<()> {
-        let default = super::config("qwen", None, None)?;
+        let default = super::config("qwen", None, None, None)?;
         assert_eq!(default.max_tokens, 8192);
         assert_eq!(default.context_window, None);
-        let custom = super::config("qwen", Some(1024), Some(1_048_576))?;
+        let custom = super::config("qwen", Some(1024), Some(1_048_576), None)?;
         assert_eq!(custom.max_tokens, 1024);
         assert_eq!(custom.context_window, Some(1_048_576));
         Ok(())
@@ -428,6 +468,21 @@ mod tests {
         assert!(coding.use_tools(true)?);
         assert!(required.use_tools(false).is_err());
         assert!(required.use_tools(true)?);
+        Ok(())
+    }
+
+    #[test]
+    fn removes_only_the_selected_rooms_private_checkpoint() -> crate::Result<()> {
+        let root = tempfile::tempdir()?;
+        let models = super::Models::new(false, root.path().to_owned(), false);
+        let file = |room| root.path().join(super::Uzu::checkpoint_filename(room));
+        for room in ["example", "../other"] {
+            std::fs::write(file(room), b"checkpoint")?;
+        }
+        models.erase_checkpoint("example")?;
+        models.erase_checkpoint("example")?;
+        assert!(!file("example").exists());
+        assert!(file("../other").is_file());
         Ok(())
     }
 
@@ -478,9 +533,10 @@ mod tests {
     #[tokio::test]
     async fn switching_waits_for_active_uzu_requests_and_releases_the_previous_runtime()
     -> crate::Result<()> {
-        let models = super::Models::new(true);
-        let first = super::config("first", None, Some(262144))?;
-        let second = super::config("first", None, Some(1048576))?;
+        let root = tempfile::tempdir()?;
+        let models = super::Models::new(true, root.path().to_owned(), true);
+        let first = super::config("first", None, Some(262144), None)?;
+        let second = super::config("first", None, Some(1048576), None)?;
         let in_flight = models.inference.acquire(&first).await?;
         assert!(
             tokio::time::timeout(

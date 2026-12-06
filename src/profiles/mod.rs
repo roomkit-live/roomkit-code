@@ -82,7 +82,7 @@ pub(crate) struct Profiles {
     /// models in its latest listing, by connection and model.
     reported: std::sync::Mutex<std::collections::HashMap<(String, String), u64>>,
     pub(crate) local_models: crate::local_models::LocalModels,
-    uzu: crate::providers::uzu::Models,
+    pub(crate) uzu: crate::providers::uzu::Models,
     state: Mutex<State>,
 }
 
@@ -211,7 +211,11 @@ impl Profiles {
             conversation_store,
             executors,
             local_models: Default::default(),
-            uzu: crate::providers::uzu::Models::new(settings.gui),
+            uzu: crate::providers::uzu::Models::new(
+                settings.gui,
+                storage.database.with_file_name("uzu-checkpoints"),
+                settings.persist_uzu_kv_cache,
+            ),
             policy: policy.clone(),
             plans: crate::plans::PlanView::new((*resources.plans).clone()),
             compact_tools: settings.compact_tools,

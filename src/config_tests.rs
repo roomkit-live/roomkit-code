@@ -42,6 +42,27 @@ fn resume_options_exclude_provider_bootstrap_values() {
 }
 
 #[test]
+fn persistent_uzu_cache_defaults_on_and_can_be_disabled_for_the_file_or_launch() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cli = cli(root.path());
+    assert!(Settings::load(&cli).unwrap().persist_uzu_kv_cache);
+    let config = root.path().join("config.toml");
+    cli.config = Some(config.clone());
+    std::fs::write(&config, "[uzu]\npersist_kv_cache = false\n").unwrap();
+    assert!(!Settings::load(&cli).unwrap().persist_uzu_kv_cache);
+    std::fs::write(&config, "[uzu]\npersist_kv_cache = true\n").unwrap();
+    cli.no_uzu_kv_cache = true;
+    assert!(!Settings::load(&cli).unwrap().persist_uzu_kv_cache);
+    assert!(
+        resume_options(&cli)
+            .unwrap()
+            .unwrap()
+            .iter()
+            .any(|s| s == "--no-uzu-kv-cache")
+    );
+}
+
+#[test]
 fn required_intents_default_on_and_cli_overrides_survive_resume() {
     let root = tempfile::tempdir().unwrap();
     let mut cli = cli(root.path());

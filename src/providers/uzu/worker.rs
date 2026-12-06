@@ -25,6 +25,7 @@ pub(super) struct Worker {
     max_tokens: u32,
     context_window: Option<u32>,
     running: Mutex<Option<Running>>,
+    checkpoint_dir: Option<std::path::PathBuf>,
 }
 
 struct Running {
@@ -36,6 +37,7 @@ impl Worker {
     pub(super) fn new(config: &UzuConfig) -> Self {
         Self {
             model: config.model.clone(),
+            checkpoint_dir: config.checkpoint_dir.clone(),
             max_tokens: config.max_tokens,
             context_window: config.context_window,
             running: Mutex::default(),
@@ -70,6 +72,9 @@ impl Worker {
         ];
         if let Some(window) = self.context_window {
             cmd.arg("--context-window").arg(window.to_string());
+        }
+        if let Some(dir) = &self.checkpoint_dir {
+            cmd.arg("--uzu-checkpoint-dir").arg(dir);
         }
         let child = cmd
             .env_clear()
@@ -150,11 +155,13 @@ pub(crate) async fn run(
     model: &str,
     max_tokens: Option<u32>,
     window: Option<u64>,
+    checkpoint_dir: Option<std::path::PathBuf>,
 ) -> crate::Result<()> {
     let control = channel::nonblocking(StdStream::from(
         std::io::stdin().as_fd().try_clone_to_owned()?,
     ))?;
-    let provider = Arc::new(Uzu::new(super::config(model, max_tokens, window)?)?);
+    let config = super::config(model, max_tokens, window, checkpoint_dir.as_deref())?;
+    let provider = Arc::new(Uzu::new(config)?);
     while let Some(socket) = channel::accept(&control).await? {
         let provider = provider.clone();
         tokio::spawn(async move {

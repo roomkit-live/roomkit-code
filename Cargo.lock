@@ -527,7 +527,7 @@ dependencies = [
 [[package]]
 name = "backend-remote"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "async-openai",
  "futures",
@@ -605,7 +605,7 @@ dependencies = [
 [[package]]
 name = "bindings"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "convert_case 0.12.0",
  "heck",
@@ -1615,7 +1615,7 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 [[package]]
 name = "download-manager"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "async-trait",
  "bindings",
@@ -2201,7 +2201,7 @@ dependencies = [
 [[package]]
 name = "hanashi"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "indexmap 2.14.2",
  "jiff 0.2.38",
@@ -2902,7 +2902,7 @@ dependencies = [
 [[package]]
 name = "json-transform"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "fancy-regex 0.19.2",
  "indexmap 2.14.2",
@@ -2984,7 +2984,7 @@ dependencies = [
 [[package]]
 name = "kanka"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "libc",
  "obfstr",
@@ -2994,7 +2994,7 @@ dependencies = [
 [[package]]
 name = "keisoku"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "bitflags 2.13.2",
  "kanka",
@@ -3011,7 +3011,7 @@ dependencies = [
 [[package]]
 name = "kiban"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -3438,7 +3438,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 [[package]]
 name = "nagare"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "bindings",
  "blake3",
@@ -3454,6 +3454,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shoji",
+ "tempfile",
  "thiserror 2.0.21",
  "tokenizers",
  "tokio",
@@ -3465,7 +3466,7 @@ dependencies = [
 [[package]]
 name = "nagare-macros"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -4969,7 +4970,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-anthropic"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "reqwest 0.13.5",
  "roomkit",
@@ -4984,7 +4985,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-client"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "bytes",
  "futures-core",
@@ -5010,7 +5011,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-gemini"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -5032,7 +5033,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-http"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "openssl-probe",
  "rustls",
@@ -5045,7 +5046,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-llamacpp"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "flate2",
  "futures-util",
@@ -5068,7 +5069,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-local-audio"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "bytes",
  "cpal 0.17.3",
@@ -5083,7 +5084,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-openai"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -5105,7 +5106,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-python-forms"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -5116,7 +5117,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-redis"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "redis",
  "roomkit",
@@ -5128,7 +5129,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-sqlite"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "roomkit",
  "roomkit-core",
@@ -5143,7 +5144,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-system-one"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "roomkit-ai",
  "serde",
@@ -5153,7 +5154,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-uzu"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=a88280c53785d29b392a25ef4883370ad6e4e40f#a88280c53785d29b392a25ef4883370ad6e4e40f"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a662e17901010c1c1126568d32a24a8380ce753#5a662e17901010c1c1126568d32a24a8380ce753"
 dependencies = [
  "base64 0.22.1",
  "objc2",
@@ -5161,6 +5162,7 @@ dependencies = [
  "roomkit-providers-client",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -5962,7 +5964,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "shoji"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "bindings",
  "futures",
@@ -6621,7 +6623,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "token-stream-parser"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "indexmap 2.14.2",
  "json-transform",
@@ -7155,11 +7157,12 @@ dependencies = [
 [[package]]
 name = "uzu"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "async-openai",
  "backend-remote",
  "bindings",
+ "blake3",
  "bon",
  "dirs",
  "download-manager",
@@ -7206,7 +7209,7 @@ dependencies = [
 [[package]]
 name = "uzu-engine"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "anyhow",
  "ash",
@@ -7259,7 +7262,7 @@ dependencies = [
 [[package]]
 name = "uzu-engine-macros"
 version = "0.7.10"
-source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
+source = "git+https://github.com/sboily/uzu?rev=b14d824c7fbe61a5dedc55322fbc9b3b80418482#b14d824c7fbe61a5dedc55322fbc9b3b80418482"
 dependencies = [
  "quote",
  "syn 3.0.10",

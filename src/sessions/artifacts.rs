@@ -15,6 +15,10 @@ pub(crate) async fn erase(
             .images
             .erase(room)
             .map_err(|_| "Could not remove the conversation's attachments")?;
+        profiles
+            .uzu
+            .erase_checkpoint(room.as_str())
+            .map_err(|_| "Could not remove the conversation's inference cache")?;
         let unidentified = profiles
             .resources
             .plans

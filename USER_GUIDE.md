@@ -688,6 +688,23 @@ to work with workspace files. Your agent’s tools and the conversation’s perm
 mode determine what it can do. Checkpoints marked **Text chat** can discuss code
 you paste into the conversation. Vision-capable checkpoints also accept images and tool screenshots.
 
+Uzu saves the last completed turn's KV cache in the project's private
+`uzu-checkpoints/` directory beside `history.sqlite3`. On restart it can reuse
+the matching prefix, including tool history. Deleting a conversation also
+deletes its saved cache.
+
+For a run with in-memory caching only, pass `--no-uzu-kv-cache` to either
+edition, or set `ROOMKIT_NO_UZU_KV_CACHE=true`. To keep that preference in
+your `--config` file:
+
+```toml
+[uzu]
+persist_kv_cache = false
+```
+
+With persistence off, inference skips both reading and writing the saved cache.
+Existing checkpoints can be used again when persistence is enabled.
+
 Uzu is included in the standard terminal and desktop builds on Apple Silicon.
 The macOS desktop starts a local inference process on the first request. Each room
 keeps its own transcript, and interrupting a generation leaves other rooms running.

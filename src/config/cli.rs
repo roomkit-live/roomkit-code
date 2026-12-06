@@ -16,6 +16,13 @@ pub(crate) struct Cli {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[arg(long, hide = true, allow_hyphen_values = true)]
     pub uzu_worker: Option<String>,
+    /// Project-private KV cache directory inherited from the desktop process.
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[arg(long, hide = true, requires = "uzu_worker")]
+    pub uzu_checkpoint_dir: Option<PathBuf>,
+    /// Disable saving and restoring Uzu conversation KV caches on disk.
+    #[arg(long, env = "ROOMKIT_NO_UZU_KV_CACHE")]
+    pub no_uzu_kv_cache: bool,
     /// Open the graphical interface (desktop edition).
     #[arg(long, conflicts_with_all = ["check_config", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check"])]
     pub gui: bool,

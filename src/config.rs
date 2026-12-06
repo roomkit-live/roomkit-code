@@ -26,6 +26,7 @@ pub(crate) struct Settings {
     pub remote_worker: Option<String>,
     pub update_check: bool,
     pub auto_title: bool,
+    pub persist_uzu_kv_cache: bool,
     pub compact_tools: bool,
     pub require_tool_intent: bool,
     pub herdr: bool,
@@ -104,6 +105,7 @@ impl Settings {
         let (workspace, state_dir) = locations(cli)?;
         Ok(Self {
             gui: cli.gui,
+            persist_uzu_kv_cache: file.uzu.persist_kv_cache && !cli.no_uzu_kv_cache,
             auto_title: !cli.no_auto_title && cli.prompt.is_none(),
             memory: file.memory.checked()?,
             computer: file
@@ -478,6 +480,7 @@ fn resume_options(cli: &Cli) -> Result<Option<Vec<String>>> {
         (cli.no_herdr, "--no-herdr"),
         (cli.no_update_check, "--no-update-check"),
         (cli.no_auto_title, "--no-auto-title"),
+        (cli.no_uzu_kv_cache, "--no-uzu-kv-cache"),
         (cli.debug, "--debug"),
     ] {
         if enabled {
