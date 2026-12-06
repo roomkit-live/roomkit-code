@@ -309,3 +309,52 @@ async fn records_lost_to_a_full_queue_stay_reported() -> crate::Result<()> {
     assert!(log.storage_failed(), "Some records never reached the file");
     Ok(())
 }
+
+#[test]
+fn previous_runs_find_only_this_conversations_incidents_in_both_logs() -> crate::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("diagnostics.jsonl");
+    let first = Diagnostics::open(path.clone(), false)?;
+    first.record(
+        "engine_error",
+        json!({"room":"review"}),
+        Some("HTTP 401 private-key"),
+    );
+    first.record(
+        "engine_error",
+        json!({"room":"other"}),
+        Some("HTTP 429 private-body"),
+    );
+    std::fs::rename(&path, path.with_extension("previous.jsonl"))?;
+    first.record(
+        "tool_finished",
+        json!({"room":"review","tool":"read","outcome":"failed"}),
+        None,
+    );
+    let log = Diagnostics::open(path, false)?;
+    log.record(
+        "tool_finished",
+        json!({"room":"review","tool":"current-only","outcome":"failed"}),
+        None,
+    );
+    let current = SessionConfig::new(
+        roomkit::model::RoomId::new("review")?,
+        roomkit::model::ChannelId::new("agent")?,
+        "user",
+    );
+    let CommandResult::Events(events) = log.panel(&current, "history") else {
+        return Err("missing report".into());
+    };
+    let [Event::Panel { panel, .. }] = events.as_slice() else {
+        return Err("missing panel".into());
+    };
+    assert_eq!(panel.sections.len(), 2);
+    assert_eq!(panel.sections[0].title, "Tool finished");
+    assert!(panel.body.contains("HTTP status: 401"));
+    assert!(
+        !["429", "private-key", "private-body", "current-only"]
+            .iter()
+            .any(|s| panel.body.contains(s))
+    );
+    Ok(())
+}

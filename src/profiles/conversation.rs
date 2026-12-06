@@ -68,6 +68,50 @@ impl State {
 }
 
 impl Profiles {
+    /// Verify the local profile and its credential source without contacting the provider.
+    pub(crate) async fn check_connection(
+        &self,
+        current: &SessionConfig,
+    ) -> roomkit_tui::protocol::PanelSection {
+        use roomkit_tui::protocol::{PanelSection, SidebarTone as Tone};
+        let state = self.state.lock().await;
+        let profile = state.running_agent(current.room.as_str(), current.agent.as_str());
+        let Some(connection) = profile
+            .as_ref()
+            .and_then(|a| state.store.provider(&a.provider))
+        else {
+            return PanelSection::new(
+                "Provider connection unavailable",
+                "Open Agents and choose a saved connection for this agent.",
+            )
+            .with_tone(Tone::Warning);
+        };
+        let (note, tone) = match &connection.authentication {
+            super::model::Authentication::Environment { variable }
+                if std::env::var_os(variable).is_none_or(|v| v.is_empty()) =>
+            {
+                (
+                    "The configured credential variable is missing or empty. Set it in the environment used to launch RoomKit.",
+                    Tone::Error,
+                )
+            }
+            super::model::Authentication::Stored { key } if key.trim().is_empty() => (
+                "The saved credential is empty. Edit this connection in Providers.",
+                Tone::Error,
+            ),
+            super::model::Authentication::ChatGpt { .. }
+            | super::model::Authentication::Google { .. } => (
+                "An account is configured. Verify its sign-in in Providers if requests fail.",
+                Tone::Neutral,
+            ),
+            _ => (
+                "Connection profile and local credential configuration are available.",
+                Tone::Success,
+            ),
+        };
+        PanelSection::new(format!("Provider · {}", connection.label), note).with_tone(tone)
+    }
+
     /// Makes `view` show its agent as it runs in its conversation, with the
     /// model and the effort the conversation keeps for it.
     pub async fn settle(&self, kit: &RoomKit<SqliteStore>, view: &mut SessionConfig) {

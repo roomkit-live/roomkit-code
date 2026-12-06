@@ -6,7 +6,10 @@ use super::{
     config::{Server, Transport},
 };
 use roomkit_mcp::McpToolProvider;
-use roomkit_tui::protocol::{Choice, Event, FieldKind, FormField, FormSpec, FormValues, PanelSpec};
+use roomkit_tui::protocol::{
+    Choice, Event, FieldKind, FormField, FormSpec, FormValues, PanelSection, PanelSpec,
+    SettingRole as Role,
+};
 use roomkit_tui_engine::CommandResult;
 
 fn panel(
@@ -33,28 +36,54 @@ pub(super) async fn list(
         choice(
             Action::Add.to_string(),
             "Add a stdio server",
-            "Save to connect and enable tools for the current agent",
-        ),
+            "Connect a local process in this workspace",
+        )
+        .with_setting("", Role::Toolbar, ""),
         choice(
             Action::AddHttp.to_string(),
             "Add an HTTP server",
-            "Configure a Streamable HTTP endpoint and optional credentials",
-        ),
+            "Connect a Streamable HTTP endpoint",
+        )
+        .with_setting("", Role::Toolbar, ""),
     ];
-    for id in state.store.servers().servers.keys() {
+    for (id, server) in &state.store.servers().servers {
         let status = connections.get(id).map_or("Disconnected", |c| c.status());
         let selected = agent
             .as_ref()
             .and_then(|a| a.mcp.get(id))
             .map_or(0, Vec::len);
-        actions.push(choice(
-            Action::Show(id).to_string(),
-            id,
-            format!("{status} · {selected} tools selected for this agent"),
-        ));
+        let transport = if server.transport.is_http() {
+            "Streamable HTTP"
+        } else {
+            "Local stdio"
+        };
+        let short = status.split(" · ").next().unwrap_or(status);
+        let short = if short.len() > 80 {
+            "Connection issue"
+        } else {
+            short
+        };
+        actions.push(
+            choice(
+                Action::Show(id).to_string(),
+                id,
+                format!("{transport} · {selected} tools selected for this agent · {status}"),
+            )
+            .with_setting("Servers", Role::Row, short),
+        );
     }
-    panel(current, format!("MCP · agent {}", current.agent),
-        "Connect local stdio or remote Streamable HTTP servers. Local servers run with your user permissions, in this workspace. Saving connects the server and enables its tools for the current agent. Existing selections, including disabled tools, are preserved. Connections last until disconnect or application exit. Ask approves every MCP tool call; Plan blocks MCP calls; Yolo runs selected tools without asking. Servers and tools are independent of the agent's model provider.".into(), actions)
+    let name = agent.as_ref().map_or(current.agent.as_str(), |a| &a.label);
+    let message = if actions.len() == 2 {
+        "No servers configured. Add a local process or an HTTP endpoint."
+    } else {
+        "Select a server to inspect its connection and manage tools for this agent."
+    };
+    panel(
+        current,
+        format!("MCP servers · {name}"),
+        message.into(),
+        actions,
+    )
 }
 
 pub(super) fn available(runtime: &Service, id: &str, server: &McpToolProvider) -> Vec<AiTool> {
@@ -116,14 +145,36 @@ pub(super) async fn detail(
     // A server that stopped answering still holds what its connection opened.
     let held = live.is_none() && connection.is_some_and(|c| c.server.is_some());
     let actions = server_actions(&shown, held);
-    Ok(panel(current, format!("MCP · {}", shown.id), body, actions))
+    let plain = body
+        .iter()
+        .map(|s| s.body.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    Ok(CommandResult::Events(vec![Event::Panel {
+        conversation: current.room.as_str().into(),
+        panel: PanelSpec::new(
+            uuid::Uuid::new_v4().to_string(),
+            "mcp",
+            format!("MCP · {}", shown.id),
+            plain,
+        )
+        .with_actions(actions)
+        .with_sections(body)
+        .with_dismiss(Action::Close.to_string()),
+    }]))
 }
 
 /// The page of `shown`'s tools from `offset`, 30 at a time, each a toggle.
 fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> CommandResult {
     let (id, status, names, tools) = (shown.id, shown.status, shown.names, &shown.tools);
     let offset = offset.min(tools.len().saturating_sub(1)) / 30 * 30;
-    let page = |page, label| choice(Action::Tools { id, page }.to_string(), label, "");
+    let page = |page, label| {
+        choice(Action::Tools { id, page }.to_string(), label, "").with_setting(
+            "",
+            Role::Toolbar,
+            "",
+        )
+    };
     let actions = tools
         .iter()
         .skip(offset)
@@ -144,14 +195,21 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
                 format!("[{on}] {}", tool.name),
                 tool.description.chars().take(120).collect::<String>(),
             )
+            .with_setting(
+                "Tools",
+                Role::Row,
+                if on == "on" { "Enabled" } else { "Disabled" },
+            )
         })
         .chain((offset > 0).then(|| page(offset.saturating_sub(30), "Previous page")))
         .chain((offset + 30 < tools.len()).then(|| page(offset + 30, "Next page")))
-        .chain(std::iter::once(choice(
-            Action::Show(id).to_string(),
-            "Back to server",
-            "",
-        )))
+        .chain(std::iter::once(
+            choice(Action::Show(id).to_string(), "Back to server", "").with_setting(
+                "",
+                Role::Back,
+                "",
+            ),
+        ))
         .collect();
     panel(
         current,
@@ -172,7 +230,7 @@ fn server_body(
     current: &SessionConfig,
     config: &Server,
     shown: &Shown<'_>,
-) -> Result<String, String> {
+) -> Result<Vec<PanelSection>, String> {
     let (id, status, names, tools) = (shown.id, shown.status, shown.names, &shown.tools);
     let process = shown
         .live
@@ -198,17 +256,28 @@ fn server_body(
             serde_json::to_string(headers).map_err(|_| "Invalid headers")?
         ),
     };
-    Ok(format!(
-        "Status: {status}\n{connection_details}\nConnection timeout: {} seconds\nAvailable tools: {}\nSelected for {}: {}\n\nMCP tools use mcp__{id}__<tool>. Existing tool selections are preserved on save and reconnect. Names unsupported by the model protocol are omitted. Status refreshes when this panel is reopened.",
-        config.timeout_seconds,
-        tools.len(),
-        current.agent,
-        if names.is_empty() {
-            "none".into()
-        } else {
-            names.join(", ")
-        }
-    ))
+    Ok(vec![
+        PanelSection::new(
+            "Connection",
+            format!(
+                "Status: {status}\n{connection_details}\nConnection timeout: {} seconds",
+                config.timeout_seconds
+            ),
+        ),
+        PanelSection::new(
+            "Tool access",
+            format!(
+                "Available tools: {}\nSelected for {}: {}\n\nTools use mcp__{id}__<tool>. Ask requests approval for each call. Plan blocks MCP calls. Yolo runs selected tools.",
+                tools.len(),
+                current.agent,
+                if names.is_empty() {
+                    "none".into()
+                } else {
+                    names.join(", ")
+                }
+            ),
+        ),
+    ])
 }
 
 /// The actions of a server's panel. `held`: the server stopped answering
@@ -264,19 +333,35 @@ fn server_actions(shown: &Shown<'_>, held: bool) -> Vec<Choice> {
         ));
     }
     if !live {
-        actions.push(choice(
-            Action::Delete(id).to_string(),
-            "Delete configuration…",
-            "Requires removing selections from all agents first",
-        ));
+        actions.push(
+            choice(
+                Action::Delete(id).to_string(),
+                "Delete configuration…",
+                "Requires removing selections from all agents first",
+            )
+            .with_setting("Remove server", Role::Destructive, ""),
+        );
     }
-    actions.push(choice(Action::Show(id).to_string(), "Refresh status", ""));
-    actions.push(choice(Action::List.to_string(), "Back to servers", ""));
+    actions.push(
+        choice(Action::Show(id).to_string(), "Refresh status", "").with_setting(
+            "",
+            Role::Toolbar,
+            "",
+        ),
+    );
+    actions.push(
+        choice(Action::List.to_string(), "Back to servers", "").with_setting("", Role::Back, ""),
+    );
     actions
 }
 
 fn field(name: &str, label: &str, value: String, help: &str) -> FormField {
-    FormField::new(name, label, FieldKind::Text)
+    let kind = if matches!(name, "args" | "headers" | "environment") {
+        FieldKind::Multiline
+    } else {
+        FieldKind::Text
+    };
+    FormField::new(name, label, kind)
         .with_help(help)
         .with_value(value)
         .required()
@@ -358,7 +443,7 @@ pub(super) fn form(
                 "MCP stdio server · save to connect and enable tools"
             },
             fields,
-        ),
+        ).with_dismiss(Action::Close.to_string()).with_description("Saving connects the server. For a new connection, discovered tools are enabled for this agent. Local processes run in this workspace with your user permissions."),
     }]))
 }
 
@@ -457,7 +542,7 @@ pub(super) fn confirm_delete(
                 "Delete configuration",
                 "",
             ),
-            choice(Action::List.to_string(), "Cancel", ""),
+            choice(Action::List.to_string(), "Cancel", "").with_setting("", Role::Back, ""),
         ],
     ))
 }

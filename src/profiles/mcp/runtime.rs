@@ -373,7 +373,7 @@ impl Profiles {
                 if activate {
                     profiles.diagnostics.record(
                         "mcp_connecting",
-                        serde_json::json!({"server":id}),
+                        serde_json::json!({"room":current.room.as_str(),"server":id}),
                         None,
                     );
                 }
@@ -392,7 +392,7 @@ impl Profiles {
                     .await;
                 profiles.diagnostics.record(
                     "mcp_connection",
-                    serde_json::json!({"server":id,"status":status}),
+                    serde_json::json!({"room":current.room.as_str(),"server":id,"status":status}),
                     None,
                 );
                 let refreshed = if refresh && !runtime.stop.is_cancelled() {

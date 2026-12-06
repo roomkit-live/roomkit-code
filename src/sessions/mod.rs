@@ -250,6 +250,11 @@ impl Sessions {
                     .panel(&current, arguments)
                     .await
             }
+            "diagnostics" if arguments == "checks" => Ok(self
+                .profiles
+                .diagnostics
+                .checks(&current, &self.kit, &self.workspace, &self.profiles)
+                .await),
             "diagnostics" => Ok(self.profiles.diagnostics.panel(&current, arguments)),
             "processes" => {
                 self.profiles

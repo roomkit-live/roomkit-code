@@ -5,13 +5,16 @@ use crate::{
     storage::document::Document,
     voice::provider::{self, Adapter, Connections},
 };
-use roomkit_tui::protocol::{Choice, Event, FieldKind, FormField, FormSpec, FormValues};
-use std::path::Path;
+use roomkit_tui::protocol::{
+    Choice, Event, FieldKind, FormField, FormSpec, FormValues, SettingRole,
+};
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 pub(crate) struct Editor {
     saved: Document<Settings>,
     room: String,
+    directory: PathBuf,
     menu: String,
     actions: Vec<Action>,
     draft: Option<(String, VoiceAgent)>,
@@ -21,6 +24,8 @@ pub(crate) struct Editor {
 #[derive(Clone)]
 enum Action {
     Home,
+    BackToAgent,
+    BackToAgents,
     Agents,
     Open(String),
     New,
@@ -31,6 +36,7 @@ enum Action {
     Voices,
     Connection(String),
     ActiveConnection,
+    ActiveCatalog(Catalog),
     Unavailable(&'static str),
     Model(String),
     ModelThenVoice(String),
@@ -63,11 +69,34 @@ fn marked(selected: bool, label: &str) -> String {
     }
 }
 
+impl Action {
+    fn presentation(&self) -> (&'static str, SettingRole) {
+        use SettingRole::{Back, Destructive, Row, Toolbar};
+        match self {
+            Self::Home | Self::BackToAgents | Self::BackToAgent => ("", Back),
+            Self::New | Self::AddConnection => ("", Toolbar),
+            Self::Delete | Self::ConfirmDelete => ("Remove profile", Destructive),
+            Self::Devices(_) => ("Audio devices", Row),
+            Self::Device(_, _) => ("Available devices", Row),
+            Self::ActiveConnection | Self::ActiveCatalog(_) | Self::Agents => {
+                ("Voice profile", Row)
+            }
+            Self::Open(_) | Self::Select | Self::Name => ("Profile", Row),
+            Self::Unavailable(_) => ("Unavailable connections", Row),
+            Self::Connection(_) => ("Saved connections", Row),
+            Self::Connections | Self::Models | Self::Voices => ("Speech settings", Row),
+            Self::Model(_) | Self::ModelThenVoice(_) => ("Realtime models", Row),
+            Self::Voice(_) => ("Speaking voices", Row),
+        }
+    }
+}
+
 impl Editor {
     pub fn open(dir: &Path, room: &str) -> crate::Result<Self> {
         Ok(Self {
             saved: Settings::load(dir)?,
             room: room.into(),
+            directory: dir.into(),
             menu: String::new(),
             actions: Vec::new(),
             draft: None,
@@ -82,10 +111,16 @@ impl Editor {
             .into_iter()
             .enumerate()
             .map(|(i, (action, label, description))| {
-                (
-                    action,
-                    Choice::new(format!("{}:{i}", self.menu), label).with_description(description),
-                )
+                let (group, role) = action.presentation();
+                let status = if label.starts_with("● ") {
+                    "Selected"
+                } else {
+                    ""
+                };
+                let choice = Choice::new(format!("{}:{i}", self.menu), label)
+                    .with_description(description)
+                    .with_setting(group, role, status);
+                (action, choice)
             })
             .unzip();
         self.actions = actions;
@@ -104,15 +139,29 @@ impl Editor {
             |_| "Choose or add an agent".into(),
             |a| format!("{} · {} · {}", a.name, a.model, a.voice),
         );
-        let current = s
-            .active()
-            .ok()
-            .and_then(|a| a.connection.as_deref())
-            .unwrap_or("Choose a saved connection");
+        let active = s.active().ok();
         let mut rows = vec![
             row(Action::Agents, "Voice agents", agent),
-            row(Action::ActiveConnection, "Provider connection", current),
+            row(
+                Action::ActiveConnection,
+                "Provider connection",
+                self.connection_label(active),
+            ),
         ];
+        if let Some(agent) = active
+            && agent.connection.is_some()
+        {
+            rows.push(row(
+                Action::ActiveCatalog(Catalog::Model),
+                "Realtime model",
+                &agent.model,
+            ));
+            rows.push(row(
+                Action::ActiveCatalog(Catalog::Voice),
+                "Speaking voice",
+                &agent.voice,
+            ));
+        }
         for device in [Device::Input, Device::Output] {
             let current = device.selected(s).as_ref().map_or_else(
                 || "System default".to_owned(),
@@ -130,6 +179,16 @@ impl Editor {
             rows.push(row(Action::Devices(device), device.label(), current));
         }
         self.list("Voice settings", rows)
+    }
+
+    fn connection_label(&self, agent: Option<&VoiceAgent>) -> String {
+        let Some(id) = agent.and_then(|a| a.connection.as_ref()) else {
+            return "Choose a saved connection".into();
+        };
+        voice_connections(&self.directory)
+            .ok()
+            .and_then(|all| all.get(id).map(|p| p.label.clone()))
+            .unwrap_or_else(|| "Saved connection unavailable".into())
     }
 
     fn agents(&mut self) -> Event {
@@ -176,16 +235,13 @@ impl Editor {
             row(
                 Action::Connections,
                 "Change connection",
-                agent
-                    .connection
-                    .as_deref()
-                    .unwrap_or("Choose a saved connection"),
+                self.connection_label(Some(&agent)),
             ),
             row(Action::Models, "Change model", &agent.model),
             row(Action::Voices, "Change speaking voice", &agent.voice),
             row(Action::Name, "Rename agent", &agent.name),
             row(Action::Delete, "Delete agent", "Remove this voice profile"),
-            row(Action::Agents, "Back", "Voice agents"),
+            row(Action::BackToAgents, "Back", "Voice agents"),
         ];
         let title = agent.name.clone();
         self.draft = Some((id, agent));
@@ -231,11 +287,22 @@ impl Editor {
         )
     }
 
-    fn active_connections(&mut self, dir: &Path) -> crate::Result<Event> {
-        let Some(id) = self.saved.value.selected.clone() else {
-            return Ok(self.agents());
-        };
+    fn edit_active(&mut self) -> crate::Result<()> {
+        let id = self
+            .saved
+            .value
+            .selected
+            .clone()
+            .ok_or("Choose a voice agent first")?;
         self.draft = Some((id, self.saved.value.active()?.clone()));
+        Ok(())
+    }
+
+    fn active_connections(&mut self, dir: &Path) -> crate::Result<Event> {
+        if self.saved.value.selected.is_none() {
+            return Ok(self.agents());
+        }
+        self.edit_active()?;
         self.pick_connection(dir)
     }
 
@@ -281,7 +348,7 @@ impl Editor {
                 "Voice agent · choose a speaking voice",
             ),
         };
-        let rows = choices
+        let mut rows: Vec<_> = choices
             .into_iter()
             .map(|c| {
                 let label = marked(c.value == *selected, &c.label);
@@ -293,6 +360,7 @@ impl Editor {
                 row(action, label, c.description)
             })
             .collect();
+        rows.push(row(Action::BackToAgent, "Back", "Voice profile"));
         Ok(self.list(title, rows))
     }
 
@@ -329,7 +397,7 @@ impl Editor {
         let form = FormSpec::new(&id, "voice", "Voice agent profile", vec![field])
             .with_description(format!(
                 "{} · {} · {}",
-                agent.connection.as_deref().unwrap_or("No connection"),
+                self.connection_label(Some(agent)),
                 agent.model,
                 agent.voice
             ))
@@ -397,7 +465,7 @@ impl Editor {
         // Keep the original menu usable if a device or provider vanished while it was open.
         let event = match self.action(value)? {
             Action::Home => self.home(),
-            Action::Agents => self.agents(),
+            Action::Agents | Action::BackToAgents => self.agents(),
             Action::Open(id) => self.agent_menu(id)?,
             Action::New => {
                 if self.saved.value.agents.len() >= 128 {
@@ -407,6 +475,19 @@ impl Editor {
                 self.pick_connection(dir)?
             }
             Action::AddConnection => return Ok(None),
+            Action::BackToAgent => {
+                if let Some((id, _)) = &self.draft
+                    && self.saved.value.agents.contains_key(id)
+                {
+                    self.agent_menu(id.clone())?
+                } else {
+                    self.pick_connection(dir)?
+                }
+            }
+            Action::ActiveCatalog(step) => {
+                self.edit_active()?;
+                self.catalog(&voice_connections(dir)?, step)?
+            }
             Action::ActiveConnection => self.active_connections(dir)?,
             Action::Unavailable(reason) => self.connections(&voice_connections(dir)?, reason)?,
             Action::Connections => self.pick_connection(dir)?,
@@ -454,11 +535,11 @@ impl Editor {
                 self.home()
             }
             Action::Delete => {
-                let (id, agent) = self.draft.as_ref().ok_or("Reopen the voice agent")?;
+                let agent = self.editing()?;
                 self.list(
                     format!("Delete {}?", agent.name),
                     vec![
-                        row(Action::Open(id.clone()), "Cancel", "Keep this profile"),
+                        row(Action::BackToAgent, "Cancel", "Keep this profile"),
                         row(
                             Action::ConfirmDelete,
                             "Delete voice agent",

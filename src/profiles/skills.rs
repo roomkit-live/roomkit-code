@@ -6,7 +6,7 @@ use super::*;
 use crate::storage::directory;
 use action::Action;
 use roomkit_ai::{LoadedSkill, Skill, SkillRegistry};
-use roomkit_tui::protocol::{Choice, Event, PanelSpec};
+use roomkit_tui::protocol::{Choice, Event, PanelSection, PanelSpec, SettingRole as Role};
 use roomkit_tui_engine::CommandResult;
 use rustix::fs::{self as at, AtFlags, FileType, OFlags};
 use std::{
@@ -357,15 +357,22 @@ impl Catalogue {
             entry.manifest.display(),
             if enabled { "yes" } else { "no" }
         );
+        let mut sections = vec![PanelSection::new("Skill information", &body)];
         let mut actions = Vec::new();
         if let Err(error) = &entry.loaded {
             body.push_str(&format!("Unavailable: {error}\n"));
+            sections.push(
+                PanelSection::new("Loading error", error)
+                    .with_tone(roomkit_tui::protocol::SidebarTone::Error),
+            );
         } else if let Ok(skill) = &entry.loaded {
             body.push_str("Instructions (preview):\n\n");
+            let start = body.len();
             body.extend(skill.instructions.chars().take(12_000));
             if skill.instructions.chars().count() > 12_000 {
                 body.push_str("\n… Preview truncated; activation loads the complete instructions.");
             }
+            sections.push(PanelSection::new("Instructions", &body[start..]));
             if enabled {
                 actions.push(ui::choice(
                     Action::Use { name, task: None }.to_string(),
@@ -387,7 +394,13 @@ impl Catalogue {
                 "Remove from future model requests; earlier conversation text remains",
             ));
         }
-        actions.push(ui::choice(Action::List.to_string(), "Back to skills", ""));
+        actions.push(
+            ui::choice(Action::List.to_string(), "Back to skills", "").with_setting(
+                "",
+                Role::Back,
+                "",
+            ),
+        );
         Ok(CommandResult::Events(vec![Event::Panel {
             conversation: current.room.as_str().into(),
             panel: PanelSpec::new(
@@ -397,6 +410,7 @@ impl Catalogue {
                 body,
             )
             .with_actions(actions)
+            .with_sections(sections)
             .with_dismiss(Action::Close.to_string()),
         }]))
     }
@@ -414,12 +428,14 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
             Action::Locations.to_string(),
             "Skill directories and diagnostics",
             "Where to install skills; precedence and loading errors",
-        ),
+        )
+        .with_setting("", Role::Toolbar, ""),
         ui::choice(
             Action::Reload.to_string(),
             "Reload skills",
             "Reread files and refresh the current agent",
-        ),
+        )
+        .with_setting("", Role::Toolbar, ""),
     ];
     for (name, entry) in &catalogue.entries {
         let status = if entry.error().is_some() {
@@ -433,7 +449,8 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
         };
         choices.push(
             Choice::new(Action::Open(name).to_string(), format!("{name} · {status}"))
-                .with_description(format!("{} · {}", entry.source, entry.description())),
+                .with_description(entry.description())
+                .with_setting(entry.source, Role::Row, status),
         );
     }
     let missing = agent
@@ -441,11 +458,14 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
         .iter()
         .filter(|key| !catalogue.entries.contains_key(selection_name(key)));
     for name in missing {
-        choices.push(ui::choice(
-            Action::Disable(name).to_string(),
-            format!("{name} · missing (remove)"),
-            "No longer found in the skill directories",
-        ));
+        choices.push(
+            ui::choice(
+                Action::Disable(name).to_string(),
+                format!("{name} · missing (remove)"),
+                "No longer found in the skill directories",
+            )
+            .with_setting("Missing skills", Role::Destructive, "Missing"),
+        );
     }
     let title = format!(
         "Skills for {} · {} discovered",
@@ -473,11 +493,12 @@ fn locations(catalogue: &Catalogue, current: &SessionConfig) -> CommandResult {
             "Skill discovery",
             body,
         )
-        .with_actions(vec![ui::choice(
-            Action::List.to_string(),
-            "Back to skills",
-            "",
-        )])
+        .with_sections(vec![
+            PanelSection::new("Discovery order", format!("Install each skill as <directory>/<name>/SKILL.md. Later directories take precedence.\n\n{}",catalogue.roots.iter().enumerate().map(|(i,path)|format!("{}. {}",i+1,path.display())).collect::<Vec<_>>().join("\n"))),
+            PanelSection::new("Discovery notes",if catalogue.notes.is_empty() {"No loading errors or overrides reported.".into()} else { catalogue.notes.join("\n") }),
+            PanelSection::new("Using skills","Reload after changing files. Inspect and enable a skill for this agent before using it. A skill can supply instructions and references. The agent’s permission mode still applies."),
+        ])
+        .with_actions(vec![ui::choice(Action::List.to_string(),"Back to skills","").with_setting("",Role::Back,"")])
         .with_dismiss(Action::Close.to_string()),
     }])
 }

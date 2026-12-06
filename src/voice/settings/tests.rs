@@ -86,6 +86,19 @@ fn named_profiles_use_agent_lists_and_preserve_devices_and_legacy_settings() -> 
     crate::storage::write_atomic(&dir.join("voice.json"), &serde_json::to_vec(&old)?)?;
     let mut editor = Editor::open(dir, "main")?;
     let home = editor.home();
+    let Event::Choices { choices, .. } = &home else {
+        return Err("expected settings".into());
+    };
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.label == "Provider connection" && c.description == "Connection studio")
+    );
+    let quick = choose(&mut editor, dir, home, "Speaking voice")?;
+    assert!(
+        matches!(quick,Event::Choices{ref choices,..} if choices.iter().any(|c|c.setting.as_ref().is_some_and(|s|s.status=="Selected")))
+    );
+    let home = editor.home();
     let agents = choose(&mut editor, dir, home.clone(), "Voice agents")?;
     assert!(choose(&mut editor, dir, home, "Voice agents").is_err());
     let connections = choose(&mut editor, dir, agents, "+ Add voice agent")?;

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Desktop Voice settings, MCP servers and Skills have dedicated pages for audio devices, voice profiles, server tools and per-agent skill access.
+- Diagnostics separates conversation incidents, earlier runs, application activity and technical records. Run local checks for the workspace, conversation database, diagnostic directory and provider configuration.
+
 - The desktop transcript groups consecutive speech by speaker and call. Dictation and spoken replies use the same text size.
 - The desktop model library groups Hugging Face and Mirai browsing and installed models by source, with downloads in the header. Provider connections receive automatic IDs and the desktop editor uses their display names.
 

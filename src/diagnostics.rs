@@ -321,43 +321,7 @@ impl Diagnostics {
         if action == "dismiss" {
             return CommandResult::Events(vec![]);
         }
-        let local = self.local.heading(current.room.as_str());
-        let (recent, failed, generation) = {
-            let (state, _recording) = self.locked();
-            let recent = state.recent.iter().rev().take(20).cloned();
-            (
-                recent.collect::<Vec<_>>().join("\n"),
-                state.storage_failed(),
-                state
-                    .recent
-                    .iter()
-                    .rev()
-                    .find_map(|line| local::generation_heading(line, current.room.as_str()))
-                    .unwrap_or_default(),
-            )
-        };
-        CommandResult::Events(vec![Event::Panel {
-            conversation: current.room.as_str().into(),
-            panel: PanelSpec::new(
-                uuid::Uuid::new_v4().to_string(),
-                "diagnostics",
-                "Diagnostics · current application",
-                format!(
-                    "{generation}{local}Log: {}\nDebug: {}\nStorage: {}\n\nErrors and tool outcomes are recorded automatically. Use --debug for additional framework events.\nNo prompts, credentials, tool arguments/results or raw provider errors are recorded.\nTwo files, at most 1 MiB each. Recent records, newest first:\n\n{recent}",
-                    self.path.display(),
-                    self.debug,
-                    if failed {
-                        "WRITE FAILED · recent records are only in memory"
-                    } else {
-                        "available"
-                    }
-                ),
-            )
-            .with_actions(vec![
-                Choice::new("refresh", "Refresh").with_description("Reload recent diagnostics"),
-            ])
-            .with_dismiss("dismiss"),
-        }])
+        report::panel(self, current, action)
     }
 }
 
@@ -416,8 +380,10 @@ fn log_file(path: &Path) -> std::io::Result<File> {
     Ok(file)
 }
 
+mod checks;
 mod local;
 mod panics;
+mod report;
 
 pub(crate) use panics::report as report_panics;
 
