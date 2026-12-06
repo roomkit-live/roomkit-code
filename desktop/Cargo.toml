@@ -18,7 +18,7 @@ uzu-vulkan = ["roomkit-code/uzu-vulkan"]
 
 [dependencies]
 roomkit-code = { path = "..", version = "0.7.1" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "fca044ea8fb39088eaaeefdf277c7c66b2df8533" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "7a16e8bba92a6c3404527ee07e9a63e4143a21fe" }
 
 # The Linux distribution supports both Wayland and X11 sessions.
 [target.'cfg(target_os = "linux")'.dependencies]

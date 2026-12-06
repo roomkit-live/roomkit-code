@@ -24,7 +24,7 @@ from desktop_profiles import (
     seed_connections,
 )
 from desktop_recipients import verify_recipients
-from desktop_ui import Atspi, click, control, descendants, verify_window_icon, wait_for, xdo
+from desktop_ui import Atspi, check_locked_setting, click, control, descendants, verify_window_icon, wait_for, xdo
 from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
 
@@ -294,7 +294,7 @@ def desktop(binary, args, env, project, model):
                        json.loads(connection_file.read_text())["profiles"].values())
             for expected, decision in [("denied.txt", "Deny"), ("note.txt", "Allow")]:
                 find(f"write · {expected}")
-                click(find("Agents", Atspi.Role.PUSH_BUTTON))
+                check_locked_setting(find, "Agents")
                 button = find(decision, Atspi.Role.PUSH_BUTTON)
                 time.sleep(0.65)  # The same arming delay as the terminal.
                 verify_permission_ink(find("Proposed workspace change", Atspi.Role.LABEL))

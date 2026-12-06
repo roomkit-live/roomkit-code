@@ -1,7 +1,7 @@
 """Exercise the profile catalogues and session inspector in the real desktop window."""
 import json
 
-from desktop_ui import Atspi, click, control, descendants, wait_for, xdo
+from desktop_ui import Atspi, check_locked_setting, click, control, descendants, select_setting, wait_for, xdo
 
 
 CONNECTIONS = ["Build farm", "Design lab", "Inference server", "Local models",
@@ -28,7 +28,7 @@ def inspect_provider_layout(find, process, window):
         return [node.get_extents(Atspi.CoordType.SCREEN) for node in nodes]
 
     def open_catalogue():
-        click(find("Providers", button))
+        select_setting(find, "Providers")
         find("Other API or server", button)
 
     def wide_directory():
@@ -47,7 +47,7 @@ def inspect_provider_layout(find, process, window):
         return first.x == second.x and first.y + first.height <= second.y and second.x + second.width <= 620
 
     open_catalogue()
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     add_agent = find("Add agent", button)
     assert add_agent.get_extents(Atspi.CoordType.SCREEN).height <= 28
     open_catalogue()
@@ -82,20 +82,20 @@ def inspect_provider_layout(find, process, window):
     wait_for(visible_match, "matching provider visible after scrolling", process)
     click(find(CONNECTIONS[-1], button))
     find("Name *", Atspi.Role.ENTRY)
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     find("Add agent", button)
     click(find("Commands", button))
     find("Find a command", Atspi.Role.ENTRY)
     click(find("Close", button))
     find("Message", Atspi.Role.ENTRY)
     xdo("windowsize", window, "1024", "740")
-    wait_for(lambda: find("Agents", button).get_extents(Atspi.CoordType.SCREEN).width > 100,
+    wait_for(lambda: find("Settings", button).get_extents(Atspi.CoordType.SCREEN).width > 100,
              "expanded navigation rail", process)
 
 
 def inspect_agents(find, process):
     button = Atspi.Role.PUSH_BUTTON
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     find("Add agent", button)
     find("Project agents", Atspi.Role.LABEL)
     active = find("Code", button)
@@ -103,7 +103,7 @@ def inspect_agents(find, process):
     click(active)
     find("Name *", Atspi.Role.ENTRY)
     click(find("Close", button))
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     find("Code is active", button)
     find("Delete Code", button)
     click(find("Add agent", button))
@@ -132,7 +132,7 @@ def inspect_agents(find, process):
              "tool disabled in agent draft", process)
     click(find("Save", button))
     find("Model · fixture-next", button)
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     assert "In use" in find("Review assistant", button).get_description()
     click(find("Review assistant", button))
     click(find("Model", Atspi.Role.PAGE_TAB))
@@ -145,7 +145,7 @@ def inspect_agents(find, process):
     assert not find("Read guides", Atspi.Role.CHECK_BOX).get_state_set().contains(Atspi.StateType.CHECKED)
     assert find("List guides", Atspi.Role.CHECK_BOX).get_state_set().contains(Atspi.StateType.CHECKED)
     click(find("Close", button))
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     original = find("Code", button)
     assert "In use" not in original.get_description()
     click(find("Activate Code", button))
@@ -183,7 +183,7 @@ def inspect_compact_details(find):
 
 def edit_connection(find):
     button = Atspi.Role.PUSH_BUTTON
-    click(find("Providers", button))
+    select_setting(find, "Providers")
     find("API and account connections", Atspi.Role.LABEL)
     search = find("Filter choices", Atspi.Role.ENTRY).get_extents(Atspi.CoordType.SCREEN)
     for label in ["Other API or server", "Add OpenAI API", "Sign in with ChatGPT",
@@ -192,9 +192,9 @@ def edit_connection(find):
         assert action.y + action.height <= search.y
     click(find("Other API or server", button))
     find("Provider connection", Atspi.Role.HEADING)
-    click(find("Agents", button))
+    select_setting(find, "Agents")
     find("Add agent", button)
-    click(find("Providers", button))
+    select_setting(find, "Providers")
     click(find("Filter choices"))
     xdo("type", "absent fixture provider")
     find("No matching choices")
@@ -209,7 +209,7 @@ def edit_connection(find):
     click(name)
     xdo("key", "ctrl+a")
     xdo("type", "Desktop connection")
-    click(find("Agents", button))
+    check_locked_setting(find, "Agents")
     find("Name *", Atspi.Role.ENTRY)
     assert control("Add agent", button) is None
     click(find("Save", button))

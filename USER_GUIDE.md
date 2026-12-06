@@ -210,7 +210,8 @@ uses reverse video to keep the area visible.
 
 ## Desktop interface
 
-Use **Sidebar layout** at the bottom left to choose **Fit to window**, **Icons only** or
+Use **Settings** at the bottom left to open the agent, model, provider, voice, tool and diagnostics pages.
+Choose **Settings → Sidebar layout** to select **Fit to window**, **Icons only** or
 **Expand on hover**. The hover mode opens over the conversation and the app remembers
 your choice for future launches.
 
@@ -680,7 +681,7 @@ These files contain counters, not conversation content or resume arguments.
 
 ## Local model library
 
-Open **Models** in the desktop sidebar or enter **/models** in the terminal.
+Open **Settings → Models** in the desktop sidebar or enter **/models** in the terminal.
 You can browse and install models before configuring an agent.
 
 - **Browse Hugging Face** searches GGUF repositories. Choose a quantization to download.
@@ -1141,7 +1142,7 @@ When upgrading a pool from the earlier beta, finish active tasks and update
 coordinators before workers. Earlier coordinators look for a routing hook
 that newer workers no longer advertise.
 
-Open **Executors** in the desktop sidebar or type `/executors` in the terminal. Choose **Configure this workspace** on each machine. The scheduling settings control work sent from this workspace. The worker settings apply when this machine runs `roomkit-code --executor`.
+Open **Settings → Executors** in the desktop sidebar or type `/executors` in the terminal. Choose **Configure this workspace** on each machine. The scheduling settings control work sent from this workspace. The worker settings apply when this machine runs `roomkit-code --executor`.
 Use the same workspace and `--state-dir` that its coordinator or worker will use.
 
 1. On the coordinator, turn **Schedule remote tasks** on, choose a group and

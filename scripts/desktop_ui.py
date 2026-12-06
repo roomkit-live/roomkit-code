@@ -53,3 +53,15 @@ def verify_window_icon(window):
 def click(node):
     bounds = node.get_extents(Atspi.CoordType.SCREEN)
     xdo("mousemove", str(bounds.x + bounds.width // 2), str(bounds.y + bounds.height // 2), "click", "1")
+
+
+def select_setting(find, name):
+    click(find("Settings", Atspi.Role.PUSH_BUTTON))
+    click(find(name, Atspi.Role.MENU_ITEM))
+
+
+def check_locked_setting(find, name):
+    click(find("Settings", Atspi.Role.PUSH_BUTTON))
+    entry = find(name, Atspi.Role.MENU_ITEM)
+    assert not entry.get_state_set().contains(Atspi.StateType.ENABLED)
+    xdo("key", "Escape")
