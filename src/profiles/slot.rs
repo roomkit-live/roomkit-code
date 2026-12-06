@@ -424,7 +424,28 @@ impl Channel for AgentSlot {
             self.turn_input(event, &mut context, profile, tool_snapshot)
                 .await
         };
-        agent.on_event(input, binding, context).await
+        // The current instruction can carry the next store index. Only stored
+        // history and the actual input message belong to this turn's snapshot.
+        let current = if input.r#type == EventType::Message {
+            input.index
+        } else {
+            0
+        };
+        let read_through = context
+            .recent_events
+            .iter()
+            .fold(current, |last, row| last.max(row.index));
+        if !self.compactions.bounded(context.room.id.as_str(), profile) {
+            crate::voice::history::after_coding_replies(
+                &mut context.recent_events,
+                self.id.as_str(),
+            );
+        }
+        let output = agent.on_event(input, binding, context).await?;
+        output
+            .response_metadata
+            .insert(crate::voice::history::READ_THROUGH, read_through.into());
+        Ok(output)
     }
     /// Records what the shell calls the kit's close cut changed, while the
     /// kit's store is still open: it closes the store after its channels.

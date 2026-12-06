@@ -435,9 +435,13 @@ impl<P: AiProvider> MemoryProvider for TieredMemory<P> {
                 .channel_id
                 .as_ref()
                 .map_or_else(String::new, ToString::to_string);
-            Ok(self
+            let mut read = self
                 .read((room_id.as_str(), &agent), current_event, context)
-                .await)
+                .await;
+            // Compaction cutoffs refer to durable store indices. Defer speech only
+            // in the retained rows that are about to be sent to this model.
+            crate::voice::history::after_coding_replies(&mut read.events, &agent);
+            Ok(read)
         })
     }
 }

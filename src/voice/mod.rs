@@ -2,6 +2,7 @@
 //! The keyboard and microphone therefore steer the same run and permission gate.
 mod audio;
 mod failure;
+pub(crate) mod history;
 mod output;
 mod provider;
 #[cfg(test)]

@@ -141,6 +141,10 @@ impl Turns {
 pub(super) async fn operation(kit: &Kit, room: &str, message: &MessageId) -> Option<String> {
     let id = EventId::new(message.as_str()).ok()?;
     let row = kit.store().get_event(&id).await.ok()??;
+    recorded_operation(&row, room)
+}
+
+pub(super) fn recorded_operation(row: &roomkit::model::RoomEvent, room: &str) -> Option<String> {
     let [key_room, channel, person, operation] =
         serde_json::from_str::<[String; 4]>(row.idempotency_key.as_deref()?).ok()?;
     (row.room_id.as_str() == room

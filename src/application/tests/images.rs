@@ -54,7 +54,7 @@ pub(super) async fn completed(client: &Client) -> Vec<Event> {
     completed_with_timeout(client, Duration::from_secs(15)).await
 }
 
-async fn completed_with_timeout(client: &Client, timeout: Duration) -> Vec<Event> {
+pub(super) async fn completed_with_timeout(client: &Client, timeout: Duration) -> Vec<Event> {
     let mut events = vec![];
     loop {
         let event = next(client, timeout).await;

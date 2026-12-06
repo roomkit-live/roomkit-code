@@ -38,7 +38,7 @@ pub(super) async fn style_input(kit: &Kit, room: &str, msg: &mut Message) {
 }
 
 // Old GPT-Live captions predate provider-independent playback metadata.
-fn speech_provider(row: &RoomEvent) -> Option<&str> {
+pub(super) fn speech_provider(row: &RoomEvent) -> Option<&str> {
     let id = row.source.provider.as_deref()?;
     (row.metadata.get("voice_speech").and_then(|v| v.as_bool()) == Some(true)
         || (id == "gpt-live"
