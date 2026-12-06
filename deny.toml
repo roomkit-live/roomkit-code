@@ -23,6 +23,8 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "IS
 multiple-versions = "deny"
 wildcards = "deny"
 skip = [
+    { crate = "prettyplease@=0.3.0", reason = "Uzu's Vulkan shader bindings use bindgen with prettyplease 0.2" },
+    { crate = "shlex@=2.0.1", reason = "Uzu's Vulkan shader bindings use bindgen with shlex 1" },
     # Versions pulled in by the embedded Uzu backend.
     { crate = "base64@=0.13.1", reason = "The Uzu build also resolves base64 0.22.1 through async-openai, jsonwebtoken, openai-harmony, reqwest, tiktoken-rs" },
     { crate = "bit-set@=0.8.0", reason = "The Uzu build also resolves bit-set 0.5.3 through fancy-regex" },
@@ -83,6 +85,8 @@ skip = [
     { crate = "windows_x86_64_msvc@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
 ]
 deny = [
+    { crate = "prettyplease@=0.2.37", wrappers = ["bindgen"] },
+    { crate = "shlex@=1.3.0", wrappers = ["bindgen"] },
     { crate = "bit-set@=0.5.3", wrappers = ["fancy-regex"] },
     { crate = "bit-vec@=0.6.3", wrappers = ["bit-set"] },
     { crate = "bitflags@=1.3.2", wrappers = ["defmt", "symphonia-core"] },
@@ -108,7 +112,7 @@ deny = [
     { crate = "rustc-hash@=1.1.0", wrappers = ["openai-harmony"] },
     { crate = "sha1@=0.10.7", wrappers = ["openai-harmony"] },
     { crate = "sha2@=0.10.9", wrappers = ["openai-harmony"] },
-    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "openai-harmony", "reqwest", "tiktoken-rs"] },
+    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "openai-harmony", "reqwest", "roomkit-providers-uzu", "tiktoken-rs"] },
     { crate = "fancy-regex@0.19", wrappers = ["json-transform", "tiktoken-rs", "uzu"] },
     { crate = "fancy-regex@0.16", wrappers = ["syntect"] },
     { crate = "foldhash@0.1", wrappers = ["hashbrown"] },
@@ -138,7 +142,7 @@ deny = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-allow-git = ["https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers", "https://github.com/trymirai/uzu"]
+allow-git = ["https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/jsonschema", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers", "https://github.com/trymirai/uzu", "https://github.com/FloatyMonkey/slang-rs"]
 
 # arboard's optional Windows clipboard backend, inherited from roomkit-tui.
 [[licenses.exceptions]]
@@ -178,3 +182,8 @@ allow = ["MPL-2.0"]
 [[licenses.exceptions]]
 crate = "tiny-keccak@=2.0.2"
 allow = ["CC0-1.0"]
+
+# fluent-uri uses this crate through the pinned RoomKit JSON Schema implementation.
+[[licenses.exceptions]]
+crate = "borrow-or-share@=0.2.4"
+allow = ["MIT-0"]

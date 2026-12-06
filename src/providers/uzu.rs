@@ -1,4 +1,4 @@
-//! Mirai model discovery and the embedded Metal provider.
+//! Mirai model discovery and the embedded Uzu provider.
 use super::{CodeProvider, ModelInfo};
 use roomkit_ai::{AiContext, AiProvider, ProviderStream};
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -291,7 +291,10 @@ impl Models {
         &self,
         provider: &CodeProvider,
     ) -> Result<Capabilities, String> {
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        #[cfg(any(
+            all(target_os = "macos", target_arch = "aarch64"),
+            all(target_os = "linux", feature = "uzu-vulkan")
+        ))]
         if let CodeProvider::Uzu(uzu) = provider {
             if let Some(caps) = self.known(uzu.native.model_name()) {
                 return Ok(caps);
@@ -440,7 +443,10 @@ mod tests {
         assert_eq!(super::Capabilities::default().effort_value("high"), None);
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    ))]
     #[test]
     fn agents_and_titles_reuse_the_live_model_without_a_download() -> crate::Result<()> {
         if super::check_platform().is_err() {
@@ -456,7 +462,10 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    ))]
     #[tokio::test]
     async fn switching_waits_for_active_uzu_requests_and_releases_the_previous_runtime()
     -> crate::Result<()> {

@@ -231,7 +231,7 @@ impl FirstAgent {
             if !base_url.is_empty() {
                 return Err(match provider {
                     crate::providers::ProviderKind::Uzu => {
-                        "Local Uzu runs on this Mac and requires an empty API base URL"
+                        "Local Uzu runs on this computer and requires an empty API base URL"
                     }
                     _ => "Managed llama.cpp chooses its own local address",
                 }

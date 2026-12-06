@@ -98,7 +98,13 @@ impl AiProvider for AgentProvider {
     }
 }
 
-#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    test,
+    any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    )
+))]
 mod tests {
     use super::*;
     use roomkit_ai::{AiMessage, AiRole, AiTool};

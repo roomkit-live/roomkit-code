@@ -13,12 +13,15 @@ repository = "https://github.com/roomkit-live/roomkit-code"
 publish = false
 include = ["build.rs", "src/**", "Cargo.toml", "Cargo.lock", "README.md", "USER_GUIDE.md", "LICENSE"]
 
+[features]
+uzu-vulkan = ["roomkit-providers-uzu/vulkan"]
+
 [dependencies]
-roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
-roomkit-providers-client = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
+roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
+roomkit-providers-client = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
 cpal = { version = "0.17.3", default-features = false }
 roomkit-realtime = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "6eb59bdc1edfbe72f92d74f0ded3fbe0c517c22b" }
-roomkit-providers-local-audio = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499", features = ["webrtc-aec"] }
+roomkit-providers-local-audio = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139", features = ["webrtc-aec"] }
 
 # Match the ACP v1 schema of the RoomKit client used for interoperability tests.
 agent-client-protocol = { version = "~5.0.0", features = ["stdio"] }
@@ -32,12 +35,12 @@ roomkit-core = { version = "0.3.0", git = "https://github.com/roomkit-live/roomk
 roomkit-mcp = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "6eb59bdc1edfbe72f92d74f0ded3fbe0c517c22b", features = ["http"] }
 roomkit-ai = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "6eb59bdc1edfbe72f92d74f0ded3fbe0c517c22b" }
 # The model providers, which are built on the same engine revision.
-roomkit-providers-openai = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499", features = ["live"] }
-roomkit-providers-llamacpp = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
-roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
-roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499", features = ["live"] }
-roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
-roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
+roomkit-providers-openai = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139", features = ["live"] }
+roomkit-providers-llamacpp = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
+roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
+roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139", features = ["live"] }
+roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
+roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
 roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "f0ae1021f3adca63305c7fd41f6e17456eff2f8d" }
 roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "f0ae1021f3adca63305c7fd41f6e17456eff2f8d" }
 roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "9b09fe81b32be2584b16fb7bc04e88dcbdcbd9cf" }
@@ -88,14 +91,14 @@ ignore = "0.4.34"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 # RoomKit's Rust JSON representation of provider requests and streaming events.
-roomkit-providers-python-forms = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499" }
+roomkit-providers-python-forms = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139" }
 rustix = { version = "1", features = ["net"] }
 tokio = { version = "1", features = ["net"] }
 
 [dev-dependencies]
 roomkit-acp = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "6eb59bdc1edfbe72f92d74f0ded3fbe0c517c22b" }
 # Redirect the fixed Gemini endpoint to a loopback fixture in tests.
-roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "5a62f8b8790c650e3afbd6d20274671db7f3d499", features = ["replay"] }
+roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "30bdbf5290186617fb7749db2692447c1af6b139", features = ["replay"] }
 axum = "0.8"
 futures-util = "0.3"
 tokio-tungstenite = "0.30"
@@ -124,3 +127,7 @@ strip = "debuginfo"
 [patch.crates-io]
 # Match the bounded schema compiler used by RoomKit MCP.
 jsonschema = { git = "https://github.com/roomkit-live/jsonschema", rev = "3db9f4c52fb258a2e3d8b998e5857a784dbea58e" }
+
+# Use the same immutable Slang bindings as roomkit-providers' Vulkan build.
+[patch."https://github.com/trymirai/slang-rs.git"]
+shader-slang = { git = "https://github.com/FloatyMonkey/slang-rs", rev = "2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0" }

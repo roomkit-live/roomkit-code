@@ -13,6 +13,9 @@ publish = false
 name = "roomkit-code"
 path = "src/main.rs"
 
+[features]
+uzu-vulkan = ["roomkit-code/uzu-vulkan"]
+
 [dependencies]
 roomkit-code = { path = "..", version = "0.7.1" }
 roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "68f8ac1b23e0f0f53d0ffbccc089cae78c387793" }
@@ -33,3 +36,7 @@ accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "6787ae43
 accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }
 accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }
 accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }
+
+# Use the same immutable Slang bindings as roomkit-providers' Vulkan build.
+[patch."https://github.com/trymirai/slang-rs.git"]
+shader-slang = { git = "https://github.com/FloatyMonkey/slang-rs", rev = "2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0" }

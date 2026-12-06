@@ -36,13 +36,19 @@ pub(crate) struct Entry {
     pub capabilities: crate::providers::uzu::Capabilities,
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "linux", feature = "uzu-vulkan")
+))]
 fn client() -> Result<roomkit_providers_uzu::Uzu, String> {
     roomkit_providers_uzu::Uzu::new(Default::default()).map_err(|e| e.to_string())
 }
 
 pub(crate) async fn models() -> Result<Vec<Entry>, String> {
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    ))]
     {
         let client = client()?;
         let entries =
@@ -65,11 +71,17 @@ pub(crate) async fn models() -> Result<Vec<Entry>, String> {
             })
             .collect())
     }
-    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    #[cfg(not(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    )))]
     Err(unavailable())
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "linux", feature = "uzu-vulkan")
+))]
 pub(super) async fn install(
     model: &Checkpoint,
     cancel: &CancellationToken,
@@ -81,7 +93,10 @@ pub(super) async fn install(
         .map_err(|e| e.to_string())
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "linux", feature = "uzu-vulkan")
+)))]
 pub(super) async fn install(
     _: &Checkpoint,
     _: &CancellationToken,
@@ -90,20 +105,29 @@ pub(super) async fn install(
     Err(unavailable())
 }
 
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+#[cfg(not(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "linux", feature = "uzu-vulkan")
+)))]
 fn unavailable() -> String {
     crate::providers::uzu::check_platform()
         .err()
-        .unwrap_or_else(|| "Mirai requires Uzu for Apple Silicon".into())
+        .unwrap_or_else(|| "This build does not include a local Uzu backend".into())
 }
 
 pub(crate) async fn remove(checkpoint: &Checkpoint) -> Result<(), String> {
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    ))]
     return client()?
         .remove_model(&checkpoint.repo, &checkpoint.revision)
         .await
         .map_err(|e| e.to_string());
-    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    #[cfg(not(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "linux", feature = "uzu-vulkan")
+    )))]
     {
         let _ = checkpoint;
         Err(unavailable())

@@ -88,7 +88,7 @@ impl ProviderKind {
             Self::Uzu => ProviderInfo {
                 id: "uzu",
                 label: "Local Uzu",
-                help: "Mirai models on Apple Silicon · no API key",
+                help: "Run Mirai models locally · no API key",
                 engine_name: "uzu",
                 default_url: "",
                 key_env: &[],

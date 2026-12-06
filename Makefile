@@ -89,7 +89,7 @@ msrv:
 	rustup run --install $(MSRV) cargo test --locked --workspace
 
 # Audit each shipped target separately. A union graph would also activate
-# Uzu's Linux GPU dependencies even though Uzu runs only on Apple Silicon.
+# Uzu's optional Linux GPU dependencies in the standard builds.
 AUDIT_TARGETS := aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
 audit:
 	@set -e; for target in $(AUDIT_TARGETS); do \

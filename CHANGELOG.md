@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update local Uzu to 0.7.10 and add the experimental Linux Vulkan build option for both editions.
+
 - Uzu agents automatically accept image attachments and tool screenshots when their selected Mirai checkpoint supports vision.
 - The Uzu runtime uses the agent’s configured context capacity in both the desktop and terminal editions, including Qwen4’s full 1,048,576-token window.
 

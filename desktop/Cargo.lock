@@ -751,8 +751,8 @@ dependencies = [
 
 [[package]]
 name = "backend-remote"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "async-openai",
  "futures",
@@ -829,8 +829,8 @@ dependencies = [
 
 [[package]]
 name = "bindings"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "convert_case 0.12.0",
  "heck",
@@ -1930,8 +1930,8 @@ checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
 name = "download-manager"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "async-trait",
  "bindings",
@@ -2668,8 +2668,8 @@ dependencies = [
 
 [[package]]
 name = "hanashi"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "indexmap 2.14.2",
  "jiff 0.2.46",
@@ -3447,8 +3447,8 @@ dependencies = [
 
 [[package]]
 name = "json-transform"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "fancy-regex 0.19.2",
  "indexmap 2.14.2",
@@ -3529,8 +3529,8 @@ dependencies = [
 
 [[package]]
 name = "kanka"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "libc",
  "obfstr",
@@ -3539,8 +3539,8 @@ dependencies = [
 
 [[package]]
 name = "keisoku"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "bitflags 2.13.2",
  "kanka",
@@ -3573,8 +3573,8 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kiban"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -4075,8 +4075,8 @@ dependencies = [
 
 [[package]]
 name = "nagare"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "bindings",
  "blake3",
@@ -4102,8 +4102,8 @@ dependencies = [
 
 [[package]]
 name = "nagare-macros"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -6142,7 +6142,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-anthropic"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "reqwest 0.13.5",
  "roomkit",
@@ -6157,7 +6157,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-client"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "bytes",
  "futures-core",
@@ -6183,7 +6183,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-gemini"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -6205,7 +6205,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-http"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "openssl-probe",
  "rustls",
@@ -6218,7 +6218,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-llamacpp"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "flate2",
  "futures-util",
@@ -6240,7 +6240,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-local-audio"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "bytes",
  "cpal 0.17.3",
@@ -6255,7 +6255,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-openai"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -6277,7 +6277,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-python-forms"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -6288,7 +6288,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-redis"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "redis",
  "roomkit",
@@ -6300,7 +6300,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-sqlite"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "roomkit",
  "roomkit-core",
@@ -6315,7 +6315,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-uzu"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=5a62f8b8790c650e3afbd6d20274671db7f3d499#5a62f8b8790c650e3afbd6d20274671db7f3d499"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=30bdbf5290186617fb7749db2692447c1af6b139#30bdbf5290186617fb7749db2692447c1af6b139"
 dependencies = [
  "base64 0.22.1",
  "objc2 0.6.5",
@@ -7433,7 +7433,7 @@ dependencies = [
 [[package]]
 name = "shader-slang"
 version = "0.1.0"
-source = "git+https://github.com/trymirai/slang-rs.git?branch=unsigned_char_fix#2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0"
+source = "git+https://github.com/FloatyMonkey/slang-rs?rev=2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0#2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0"
 dependencies = [
  "shader-slang-sys",
 ]
@@ -7441,7 +7441,7 @@ dependencies = [
 [[package]]
 name = "shader-slang-sys"
 version = "0.1.0"
-source = "git+https://github.com/trymirai/slang-rs.git?branch=unsigned_char_fix#2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0"
+source = "git+https://github.com/FloatyMonkey/slang-rs?rev=2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0#2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0"
 dependencies = [
  "bindgen",
 ]
@@ -7469,8 +7469,8 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shoji"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "bindings",
  "futures",
@@ -8279,8 +8279,8 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "token-stream-parser"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "indexmap 2.14.2",
  "json-transform",
@@ -8851,8 +8851,8 @@ dependencies = [
 
 [[package]]
 name = "uzu"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "async-openai",
  "backend-remote",
@@ -8902,8 +8902,8 @@ dependencies = [
 
 [[package]]
 name = "uzu-engine"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "anyhow",
  "ash",
@@ -8955,8 +8955,8 @@ dependencies = [
 
 [[package]]
 name = "uzu-engine-macros"
-version = "0.7.9"
-source = "git+https://github.com/trymirai/uzu?rev=6298012e61648b73307826ada1c79a6d825b65b2#6298012e61648b73307826ada1c79a6d825b65b2"
+version = "0.7.10"
+source = "git+https://github.com/trymirai/uzu?rev=d024defc23c6d4b410b02c8eae889ef84409562a#d024defc23c6d4b410b02c8eae889ef84409562a"
 dependencies = [
  "quote",
  "syn 3.0.10",

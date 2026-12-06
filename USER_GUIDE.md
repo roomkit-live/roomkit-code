@@ -683,13 +683,13 @@ You can browse and install models before configuring an agent.
 ## Local Uzu chat
 
 Uzu runs chat and coding agents locally on an Apple Silicon Mac with macOS 27
-or later. In **/models → Browse Mirai**, choose a checkpoint marked **Tool calling**
+or later, or on Linux with an experimental Vulkan build. In **/models → Browse Mirai**, choose a checkpoint marked **Tool calling**
 to work with workspace files. Your agent’s tools and the conversation’s permission
 mode determine what it can do. Checkpoints marked **Text chat** can discuss code
-you paste into the conversation. Uzu accepts text input.
+you paste into the conversation. Vision-capable checkpoints also accept images and tool screenshots.
 
 Uzu is included in the standard terminal and desktop builds on Apple Silicon.
-The desktop starts a local inference process on the first request. Each room
+The macOS desktop starts a local inference process on the first request. Each room
 keeps its own transcript, and interrupting a generation leaves other rooms running.
 When you continue the same conversation, Uzu can reuse the tokens it already
 processed, including with reasoning enabled. Each loaded model keeps one idle
@@ -702,6 +702,17 @@ For a source build, install the Metal compiler for Xcode 27 or later with
 cargo run --locked
 cargo run --locked --manifest-path desktop/Cargo.toml -- --gui
 ```
+
+On Linux, install a Vulkan 1.3 driver and libclang. Point `SLANG_DIR` at Slang
+2026.17 or later, or set `VULKAN_SDK` to a Vulkan SDK with Slang. Then run
+either edition with its Vulkan feature:
+
+```sh
+cargo run --locked --release --features uzu-vulkan
+cargo run --locked --release --manifest-path desktop/Cargo.toml --features uzu-vulkan -- --gui
+```
+
+Choose a dense model such as Qwen3.5-0.8B-M on Linux. Qwen4-35B-A3B-M needs mixture-of-experts kernels that Uzu 0.7.10 implements on Metal. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.10/README.md#development).
 
 Open **/providers → + Add provider → Local Uzu**, leave the URL empty and
 select **No key**. Save, choose an installed Mirai model and create the agent.
