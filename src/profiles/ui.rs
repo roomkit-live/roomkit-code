@@ -151,7 +151,6 @@ mod menus;
 mod parse;
 
 pub(super) use action::Action;
-pub(super) use forms::next_id;
 use forms::*;
 pub(super) use menus::provider_choices;
 use menus::*;
@@ -333,7 +332,11 @@ impl Profiles {
             }
             Action::OpenAgent(id) => {
                 let agent = state.store.agent(id).ok_or("Unknown agent")?;
-                Ok(agent_menu(&current, id, &agent))
+                let connection = state
+                    .store
+                    .provider(&agent.provider)
+                    .map_or("Unavailable connection", |p| p.label.as_str());
+                Ok(agent_menu(&current, id, &agent, connection))
             }
             Action::AddAgent => edit_agent_form(&self.uzu, &mut state, &current, None).await,
             Action::EditAgent(id) => {

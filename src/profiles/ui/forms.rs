@@ -74,7 +74,7 @@ pub(super) fn connection_form(
     };
     let Some(existing) = existing else {
         state.store.providers().check_room()?;
-        let form = provider_form(None, &state.store, uuid::Uuid::new_v4().to_string());
+        let form = provider_form(None, uuid::Uuid::new_v4().to_string());
         return Ok(open_form(state, current, form, Target::Provider(None)));
     };
     if let Some((service, _)) = existing.authentication.account() {
@@ -90,7 +90,7 @@ pub(super) fn connection_form(
             },
         ),
         None => (
-            provider_form(Some(&existing), &state.store, form_id),
+            provider_form(Some(&existing), form_id),
             Target::Provider(Some(existing.id.clone())),
         ),
     };
@@ -106,9 +106,7 @@ pub(super) fn api_key_provider_form(
     state.store.providers().check_room()?;
     let voice = matches!(target, Target::VoiceProvider(_));
     let preset = Provider {
-        id: next_id(if voice { "voice-api" } else { "openai" }, |id| {
-            state.store.provider(id).is_some()
-        }),
+        id: uuid::Uuid::new_v4().to_string(),
         label: if voice { "Voice API" } else { "OpenAI API" }.into(),
         kind: ProviderKind::OpenAiApi,
         subscription: None,
@@ -122,12 +120,8 @@ pub(super) fn api_key_provider_form(
         llama_binary: None,
         timeout_seconds: 600,
     };
-    let mut form = provider_form(
-        Some(&preset),
-        &state.store,
-        uuid::Uuid::new_v4().to_string(),
-    )
-    .with_description("Enter your OpenAI API key and save with Ctrl+S.");
+    let mut form = provider_form(Some(&preset), uuid::Uuid::new_v4().to_string())
+        .with_description("Enter your OpenAI API key and save with Ctrl+S.");
     form.title = "OpenAI API connection".into();
     if voice {
         form.title = "Voice API connection".into();
@@ -233,13 +227,6 @@ pub(super) fn listable(model: &str) -> bool {
     !model.trim().is_empty() && model.len() <= 256 && !model.chars().any(char::is_control)
 }
 
-pub(in crate::profiles) fn next_id(prefix: &str, occupied: impl Fn(&str) -> bool) -> String {
-    (1..=129)
-        .map(|n| format!("{prefix}-{n}"))
-        .find(|id| !occupied(id))
-        .unwrap_or_default()
-}
-
 fn provider_type(kind: ProviderKind) -> FormField {
     field(
         "kind",
@@ -264,15 +251,11 @@ fn provider_type(kind: ProviderKind) -> FormField {
     )
 }
 
-pub(super) fn provider_form(
-    existing: Option<&Provider>,
-    store: &ProfileStore,
-    id: String,
-) -> FormSpec {
+pub(super) fn provider_form(existing: Option<&Provider>, id: String) -> FormSpec {
     let default = Provider {
         subscription: None,
         kind: ProviderKind::OpenAi,
-        id: next_id("provider", |id| store.providers().profiles.contains_key(id)),
+        id: uuid::Uuid::new_v4().to_string(),
         label: "New provider".into(),
         base_url: String::new(),
         authentication: Authentication::None,

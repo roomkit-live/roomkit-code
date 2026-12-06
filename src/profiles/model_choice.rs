@@ -198,7 +198,13 @@ impl Profiles {
             }
             let entries = connections
                 .values()
-                .map(|p| choice(Action::NewAgent(&p.id).to_string(), &p.label, &p.id))
+                .map(|p| {
+                    choice(
+                        Action::NewAgent(&p.id).to_string(),
+                        &p.label,
+                        p.kind.info().label,
+                    )
+                })
                 .collect();
             return Ok(choices(
                 &current,

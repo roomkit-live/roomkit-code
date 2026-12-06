@@ -69,6 +69,15 @@ fn offered(result: &CommandResult) -> Vec<String> {
     choices.iter().map(|c| c.value.clone()).collect()
 }
 
+fn new_id(result: &CommandResult) -> String {
+    let id = offered(result)
+        .into_iter()
+        .find_map(|v| v.strip_prefix("typed:").map(str::to_owned))
+        .unwrap();
+    assert!(uuid::Uuid::parse_str(&id).is_ok());
+    id
+}
+
 /// A server that lists models as OpenCode Go's does, keeping the
 /// authorization each listing carried.
 struct Catalogue {
@@ -165,15 +174,16 @@ async fn connect_and_edit(catalogue: &Catalogue) {
     assert_eq!(fields, ["label", "key", "timeout"]);
     // Saved, it offers the models it can call, listed with its key.
     let connected = submit(&app, form(&connect), &[("key", " go-test-key\n")]).await;
+    let id = new_id(&connected);
     assert_eq!(
         offered(&connected),
-        ["model:opencode-go-1:kimi-k3", "typed:opencode-go-1"]
+        [format!("model:{id}:kimi-k3"), format!("typed:{id}")]
     );
     assert_eq!(
         *catalogue.authorizations.lock().unwrap(),
         ["Bearer go-test-key"]
     );
-    let connection = saved(&settings, "opencode-go-1");
+    let connection = saved(&settings, &id);
     assert_eq!(connection["subscription"], "opencode-go");
     assert_eq!(connection["base_url"], GO);
     assert_eq!(connection["kind"], "openai");
@@ -181,8 +191,8 @@ async fn connect_and_edit(catalogue: &Catalogue) {
     assert_eq!(connection["authentication"]["key"], "go-test-key");
 
     // Editing opens the same form, the key masked and kept when left empty.
-    let direct = providers(&app, "configure:opencode-go-1").await;
-    let edit = providers(&app, "edit:opencode-go-1").await;
+    let direct = providers(&app, &format!("configure:{id}")).await;
+    let edit = providers(&app, &format!("edit:{id}")).await;
     assert_eq!(form(&direct).fields, form(&edit).fields);
     let key = form(&edit)
         .fields
@@ -192,31 +202,33 @@ async fn connect_and_edit(catalogue: &Catalogue) {
     assert!(key.value.is_empty());
     let edited = submit(&app, form(&edit), &[("label", "My Go")]).await;
     assert!(matches!(edited, CommandResult::Switch(_)));
-    let connection = saved(&settings, "opencode-go-1");
+    let connection = saved(&settings, &id);
     assert_eq!(connection["label"], "My Go");
     assert_eq!(connection["authentication"]["key"], "go-test-key");
 
-    // A second subscription takes the next ID.
+    // A second subscription gets its own ID.
     let second = providers(&app, "subscription:opencode-go").await;
     let connected_again = submit(&app, form(&second), &[("key", "other-key")]).await;
+    let other = new_id(&connected_again);
+    assert_ne!(id, other);
     assert_eq!(
         offered(&connected_again),
-        ["model:opencode-go-2:kimi-k3", "typed:opencode-go-2"]
+        [format!("model:{other}:kimi-k3"), format!("typed:{other}")]
     );
     assert_eq!(
-        saved(&settings, "opencode-go-2")["authentication"]["key"],
+        saved(&settings, &other)["authentication"]["key"],
         "other-key"
     );
 
     // Choosing a model opens a new agent's form on that connection.
-    let agent = form(&providers(&app, "model:opencode-go-1:kimi-k3").await);
+    let agent = form(&providers(&app, &format!("model:{id}:kimi-k3")).await);
     let value = |name: &str| {
         let field = agent.fields.iter().find(|f| f.name == name);
         field.unwrap().value.clone()
     };
     assert_eq!(
         (value("provider"), value("model")),
-        ("opencode-go-1".into(), "kimi-k3".into())
+        (id.clone(), "kimi-k3".into())
     );
 
     // No menu or form ever shows the key, and nothing reached a model.
@@ -228,7 +240,7 @@ async fn connect_and_edit(catalogue: &Catalogue) {
         connect,
         connected,
         edit,
-        providers(&app, "open:opencode-go-1").await,
+        providers(&app, &format!("open:{id}")).await,
     ] {
         assert!(
             !serde_json::to_string(&events)

@@ -5,7 +5,7 @@ use crate::local_models::{
     hub::ModelFile,
     mirai::{self, Checkpoint},
 };
-use roomkit_tui::protocol::PanelSpec;
+use roomkit_tui::protocol::{ModelLibraryEntry as Entry, PanelSpec};
 
 enum Installed {
     Gguf(ModelFile),
@@ -265,7 +265,7 @@ impl Profiles {
 }
 
 pub(super) fn installed(current: &SessionConfig, cache: &Cache) -> CommandResult {
-    let entries: Vec<_> = crate::sync::blocking(|| cache.models())
+    let mut entries: Vec<_> = crate::sync::blocking(|| cache.models())
         .into_iter()
         .map(|file| {
             choice(
@@ -273,6 +273,12 @@ pub(super) fn installed(current: &SessionConfig, cache: &Cache) -> CommandResult
                 &file.name,
                 format!("{} · {}", file.repo, &file.revision[..12]),
             )
+            .with_model_library(Entry::Item {
+                name: crate::local_models::display_name(&file.id()).unwrap_or(file.name),
+                detail: format!("{} · {}", file.repo, &file.revision[..12]),
+                metric: String::new(),
+                status: "Installed".into(),
+            })
         })
         .collect();
     let title = if entries.is_empty() {
@@ -280,6 +286,7 @@ pub(super) fn installed(current: &SessionConfig, cache: &Cache) -> CommandResult
     } else {
         "Installed GGUF models"
     };
+    entries.push(Choice::new("marketplace", "Model library").with_model_library(Entry::Back));
     choices(current, "downloads", title, entries)
 }
 
@@ -304,6 +311,7 @@ pub(super) fn model_panel(file: &ModelFile, confirmation: Option<&str>) -> Panel
             vec![
                 Choice::new(format!("use {id}"), "Use in this conversation"),
                 Choice::new(format!("remove {id}"), "Delete from disk…"),
+                Choice::new("installed", "Installed GGUF models").with_model_library(Entry::Back),
             ],
         )
     };

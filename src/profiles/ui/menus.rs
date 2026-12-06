@@ -82,12 +82,17 @@ pub(super) fn provider_menu(
 }
 
 /// What an agent's entry in `/agents` offers.
-pub(super) fn agent_menu(current: &SessionConfig, id: &str, agent: &Agent) -> CommandResult {
+pub(super) fn agent_menu(
+    current: &SessionConfig,
+    id: &str,
+    agent: &Agent,
+    connection: &str,
+) -> CommandResult {
     let entries = vec![
         choice(
             Action::SelectAgent(id).to_string(),
             "Select agent",
-            format!("{} · {}", agent.provider, agent.model),
+            format!("{connection} · {}", agent.model),
         ),
         choice(
             Action::AgentModels(id).to_string(),
@@ -170,7 +175,7 @@ pub(in crate::profiles) fn provider_choices(
             }
             .to_string(),
             &p.label,
-            format!("{} · {}", p.id, p.base_url),
+            p.kind.info().label,
         );
         let kind = p
             .subscription()
@@ -209,7 +214,9 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
         "Choose its connection and model, then its instructions and tools",
     )];
     for (agent, scope) in store.agents() {
-        let settings = format!("{} · {} · {}", scope.value(), agent.provider, agent.model);
+        let connection = store.provider(&agent.provider);
+        let connection_name = connection.map_or("Unavailable connection", |p| p.label.as_str());
+        let settings = format!("{} · {connection_name} · {}", scope.value(), agent.model);
         let detail = if agent.description.is_empty() {
             settings
         } else {
@@ -231,7 +238,6 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
             ),
             detail,
         );
-        let connection = store.provider(&agent.provider);
         let model = connection
             .filter(|p| p.kind == ProviderKind::LlamaCpp)
             .and_then(|_| crate::local_models::display_name(&agent.model))
@@ -243,9 +249,7 @@ pub(super) fn agent_choices(store: &ProfileStore, current: &SessionConfig) -> Co
             }
             .into(),
             purpose: agent.description,
-            connection: connection
-                .map_or("Unavailable connection", |p| p.label.as_str())
-                .into(),
+            connection: connection_name.into(),
             model,
         }));
         entries.push(entry);

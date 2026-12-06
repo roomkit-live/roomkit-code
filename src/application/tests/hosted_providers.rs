@@ -25,7 +25,13 @@ async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoin
     let doc: Value =
         serde_json::from_slice(&std::fs::read(state.path().join("connections.json")).unwrap())
             .unwrap();
-    let saved = &doc["profiles"]["openai-1"];
+    let (id, saved) = doc["profiles"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(_, p)| p["kind"] == "openai-api")
+        .unwrap();
+    assert!(uuid::Uuid::parse_str(id).is_ok());
     assert_eq!(saved["kind"], "openai-api");
     assert_eq!(saved["base_url"], "https://api.openai.com/v1");
     assert_eq!(saved["authentication"]["kind"], "stored");
@@ -51,7 +57,7 @@ async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoin
             .provider_brand
             .as_deref()
     };
-    assert_eq!(brand("open:openai-1"), Some("openai"));
+    assert_eq!(brand(&format!("open:{id}")), Some("openai"));
     assert_eq!(brand("add-openai"), Some("openai"));
     assert_eq!(brand("chatgpt:menu"), Some("chatgpt"));
     assert_eq!(brand("subscription:opencode-go"), Some("opencode-go"));
@@ -60,7 +66,7 @@ async fn the_openai_api_shortcut_needs_only_a_key_and_keeps_the_official_endpoin
     let error = submit_profile(
         &app,
         "providers",
-        "edit:openai-1",
+        &format!("edit:{id}"),
         &[("url", &mock.base_url)],
     )
     .await

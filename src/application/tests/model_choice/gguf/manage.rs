@@ -56,7 +56,8 @@ async fn gguf_cancel_releases_the_transfer_and_a_stale_cancel_cannot_stop_the_re
         downloads(&app, &cancel).await.unwrap();
         background::wait_status(&app, &mut changes, "cancelled").await;
         assert!(!first_blob.exists() && !second_prefix.exists());
-        assert!(offered(&downloads(&app, "installed").await.unwrap()).1.is_empty());
+        let installed = downloads(&app, "installed").await.unwrap();
+        assert!(matches!(offered(&installed).1, [back] if back.value == "marketplace"));
         let transfers = &app.profiles.local_models.downloads;
         let dismissed = transfers.sidebar().unwrap().action.unwrap().arguments;
         downloads(&app, &dismissed).await.unwrap();
@@ -121,7 +122,7 @@ async fn gguf_deletion_needs_confirmation_and_only_removes_unshared_weights() {
             );
             let token = confirm_removal(&app).await;
             let left = downloads(&app, &token).await.unwrap();
-            assert_eq!(offered(&left).1.len(), 1);
+            assert!(matches!(offered(&left).1, [_, back] if back.value == "marketplace"));
             assert_eq!(offered(&left).1[0].label, "other.gguf");
             assert!(
                 !repo

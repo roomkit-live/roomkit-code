@@ -6,7 +6,7 @@ use roomkit_tui::protocol::{FieldKind, FormSpec, FormValues};
 use super::State;
 use super::model::{Authentication, Provider};
 use super::subscriptions::{Credential, Subscription};
-use super::ui::{field, next_id, value};
+use super::ui::{field, value};
 
 /// The form that connects `subscription`, or edits `existing`, its connection.
 pub(super) fn form(
@@ -55,8 +55,8 @@ pub(super) fn form(
     )
 }
 
-/// The connection the submitted form describes: a new one under the next
-/// free ID, or `original` with its new name, key or timeout.
+/// The connection the submitted form describes: a new one with an automatically
+/// assigned ID, or `original` with its new name, key or timeout.
 pub(super) fn parse(
     values: &FormValues,
     subscription: &'static Subscription,
@@ -86,13 +86,7 @@ pub(super) fn parse(
     } else {
         entered.into()
     };
-    let id = match original {
-        Some(id) => id.to_owned(),
-        None => next_id(subscription.id, |id| profiles.contains_key(id)),
-    };
-    if id.is_empty() {
-        return Err(super::model::TOO_MANY_PROVIDERS.into());
-    }
+    let id = original.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
     let provider = Provider {
         subscription: Some(subscription.id.into()),
         kind: subscription.kind,

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The desktop transcript groups consecutive speech by speaker and call. Dictation and spoken replies use the same text size.
+- The desktop model library groups Hugging Face and Mirai browsing and installed models by source, with downloads in the header. Provider connections receive automatic IDs and the desktop editor uses their display names.
+
 - Provider setup actions sit above the desktop directory. Supported services and local runtimes show their brand marks.
 
 - The desktop Providers page lists the connection type, endpoint and authentication method. Open a connection or its models directly. Agents and providers use a continuous row highlight under the pointer.

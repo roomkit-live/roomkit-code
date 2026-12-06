@@ -4,40 +4,70 @@ use crate::local_models::{
     cache::Cache,
     mirai::{self, Checkpoint},
 };
-use roomkit_tui::protocol::PanelSpec;
+use roomkit_tui::protocol::{ModelLibraryEntry as Entry, PanelSpec};
 
 pub(super) fn home(current: &SessionConfig) -> CommandResult {
-    let mut entries = vec![choice(
-        "huggingface",
-        "Browse Hugging Face",
-        "Search repositories and choose GGUF files",
-    )];
-    let mirai_help = crate::providers::uzu::check_platform();
-    entries.push(choice(
-        "mirai-catalog",
-        "Browse Mirai",
-        mirai_help
-            .as_ref()
-            .err()
-            .map_or("Chat checkpoints for Uzu", String::as_str),
-    ));
-    entries.push(choice(
-        "installed-hf",
-        "Installed · Hugging Face",
-        "Manage local GGUF files",
-    ));
-    if mirai_help.is_ok() {
-        entries.push(choice(
-            "installed-mirai",
-            "Installed · Mirai",
-            "Manage local Uzu checkpoints",
-        ));
+    let platform = crate::providers::uzu::check_platform();
+    let mut entries = vec![
+        choice(
+            "gguf - search",
+            "Browse Hugging Face",
+            "Find language models and choose a GGUF variant.",
+        )
+        .with_provider_brand("huggingface")
+        .with_model_library(Entry::Source {
+            name: "Hugging Face".into(),
+            runtime: "GGUF · llama.cpp".into(),
+            available: true,
+        }),
+        choice(
+            "mirai-catalog",
+            "Browse Mirai",
+            platform
+                .as_ref()
+                .err()
+                .map_or("Explore checkpoints for Apple silicon.", String::as_str),
+        )
+        .with_provider_brand("uzu")
+        .with_model_library(Entry::Source {
+            name: "Mirai".into(),
+            runtime: "Uzu".into(),
+            available: platform.is_ok(),
+        }),
+        choice(
+            "installed-hf",
+            "Installed · Hugging Face",
+            "Manage local GGUF files",
+        )
+        .with_provider_brand("huggingface")
+        .with_model_library(Entry::Installed),
+        choice(
+            "gguf - all-search",
+            "Search all GGUF models",
+            "Include audio and other model tasks",
+        )
+        .with_provider_brand("huggingface")
+        .with_model_library(Entry::SearchAll),
+    ];
+    if platform.is_ok() {
+        entries.push(
+            choice(
+                "installed-mirai",
+                "Installed · Mirai",
+                "Manage local Uzu checkpoints",
+            )
+            .with_provider_brand("uzu")
+            .with_model_library(Entry::Installed),
+        );
     }
-    entries.push(choice(
-        "transfers",
-        "Downloads",
-        "Progress and recent transfers from both catalogues",
-    ));
+    entries.push(
+        choice(
+            "transfers",
+            "Downloads",
+            "Progress and recent transfers from both catalogues",
+        )
+        .with_model_library(Entry::Transfers),
+    );
     choices(current, "models", "Model library", entries)
 }
 
@@ -48,7 +78,7 @@ impl Profiles {
         args: &str,
     ) -> Result<CommandResult, String> {
         match args {
-            "" => Ok(home(&current)),
+            "" | "library" => Ok(home(&current)),
             "huggingface" => Destination::Library.menu(&current),
             "mirai-catalog" | "installed-mirai" => {
                 self.mirai_menu(&current, &Destination::Library, args == "installed-mirai")
@@ -77,29 +107,7 @@ impl Profiles {
         {
             let id = entry.checkpoint.id();
             let downloading = self.local_models.downloads.is_active(&id);
-            let action = if downloading {
-                "transfers"
-            } else if entry.installed && !matches!(dest, Destination::Library) {
-                "use"
-            } else {
-                "details"
-            };
-            let state = if downloading {
-                "downloading"
-            } else if entry.installed {
-                "installed"
-            } else {
-                "download"
-            };
-            entries.push(choice(
-                dest.source_arg("mirai", action, &id),
-                entry.checkpoint.repo,
-                format!(
-                    "{:.2} GB · {state} · {}",
-                    entry.bytes as f64 / 1e9,
-                    entry.capabilities.description()
-                ),
-            ));
+            entries.push(checkpoint_choice(&entry, dest, &id, downloading));
         }
         let title = if installed && entries.is_empty() {
             "No installed Mirai models"
@@ -109,11 +117,19 @@ impl Profiles {
             "Mirai catalogue"
         };
         if installed {
-            entries.push(choice(
+            let browse = choice(
                 dest.source_arg("mirai", "browse", ""),
                 "Browse Mirai",
                 "Choose a checkpoint to download",
-            ));
+            );
+            entries.push(if matches!(dest, Destination::Library) {
+                browse.with_model_library(Entry::Browse)
+            } else {
+                browse
+            });
+        }
+        if matches!(dest, Destination::Library) {
+            entries.push(Choice::new("library", "Model library").with_model_library(Entry::Back));
         }
         Ok(choices(current, dest.command(), title, entries))
     }
@@ -155,36 +171,7 @@ impl Profiles {
             .find(|m| m.checkpoint.id() == id)
             .ok_or("The checkpoint has changed. Refresh /models.")?;
         if verb == "details" {
-            let (action, label) = if entry.installed {
-                ("use", "Use in this conversation")
-            } else {
-                ("download", "Download in background")
-            };
-            let body = format!(
-                "{}\n{} · {:.2} GB · {}",
-                checkpoint.repo,
-                checkpoint.revision,
-                entry.bytes as f64 / 1e9,
-                entry.capabilities.description()
-            );
-            let mut actions = vec![Choice::new(dest.source_arg("mirai", action, &id), label)];
-            if entry.installed && matches!(dest, Destination::Library) {
-                actions.push(Choice::new(
-                    dest.source_arg("mirai", "remove", &id),
-                    "Delete from disk…",
-                ));
-            }
-            let panel = PanelSpec::new(
-                "mirai-checkpoint",
-                command,
-                if entry.installed {
-                    "Installed Mirai model"
-                } else {
-                    "Mirai model"
-                },
-                body,
-            )
-            .with_actions(actions);
+            let panel = checkpoint_panel(&entry, &dest, &id);
             return Ok(downloads::panel(&current, panel));
         }
         if verb == "remove" && entry.installed && matches!(dest, Destination::Library) {
@@ -213,4 +200,75 @@ impl Profiles {
         )
         .await
     }
+}
+
+fn checkpoint_choice(
+    entry: &mirai::Entry,
+    dest: &Destination,
+    id: &str,
+    downloading: bool,
+) -> Choice {
+    let (verb, state) = match (downloading, entry.installed, dest) {
+        (true, _, _) => ("transfers", "Downloading"),
+        (false, true, Destination::Library) => ("details", "Installed"),
+        (false, true, _) => ("use", "Installed"),
+        (false, false, _) => ("details", "Available"),
+    };
+    let size = format!("{:.2} GB", entry.bytes as f64 / 1e9);
+    let detail = entry.capabilities.description();
+    let repo = &entry.checkpoint.repo;
+    let option = choice(
+        dest.source_arg("mirai", verb, id),
+        repo,
+        format!("{size} · {state} · {detail}"),
+    );
+    if matches!(dest, Destination::Library) {
+        option.with_model_library(Entry::Item {
+            name: repo.rsplit('/').next().unwrap_or(repo).into(),
+            detail,
+            metric: size,
+            status: state.into(),
+        })
+    } else {
+        option
+    }
+}
+
+fn checkpoint_panel(entry: &mirai::Entry, dest: &Destination, id: &str) -> PanelSpec {
+    let (action, label) = if entry.installed {
+        ("use", "Use in this conversation")
+    } else {
+        ("download", "Download in background")
+    };
+    let body = format!(
+        "{}\n{} · {:.2} GB · {}",
+        entry.checkpoint.repo,
+        entry.checkpoint.revision,
+        entry.bytes as f64 / 1e9,
+        entry.capabilities.description()
+    );
+    let mut actions = vec![Choice::new(dest.source_arg("mirai", action, id), label)];
+    if entry.installed && matches!(dest, Destination::Library) {
+        actions.push(Choice::new(
+            dest.source_arg("mirai", "remove", id),
+            "Delete from disk…",
+        ));
+    }
+    if matches!(dest, Destination::Library) {
+        actions.push(
+            Choice::new(dest.source_arg("mirai", "browse", ""), "Mirai catalogue")
+                .with_model_library(Entry::Back),
+        );
+    }
+    PanelSpec::new(
+        "mirai-checkpoint",
+        dest.command(),
+        if entry.installed {
+            "Installed Mirai model"
+        } else {
+            "Mirai model"
+        },
+        body,
+    )
+    .with_actions(actions)
 }

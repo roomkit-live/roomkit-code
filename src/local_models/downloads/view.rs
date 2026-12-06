@@ -1,8 +1,8 @@
 //! The same transfer measurements in the sidebar and the narrow-terminal panel.
 use super::{Active, Downloads, Finished, State, percentage};
 use roomkit_tui::protocol::{
-    BackgroundStatus, Choice, Event, PanelSpec, SidebarAction, SidebarContent, SidebarEntry,
-    SidebarSection, SidebarTone,
+    BackgroundStatus, Choice, Event, ModelLibraryEntry, PanelSpec, SidebarAction, SidebarContent,
+    SidebarEntry, SidebarSection, SidebarTone,
 };
 
 impl Downloads {
@@ -88,7 +88,9 @@ impl Downloads {
             )
         };
         // Keep destructive actions off the first row as transfers finish or the view opens.
-        let mut actions = vec![Choice::new("marketplace", "Model library")];
+        let mut actions = vec![
+            Choice::new("marketplace", "Model library").with_model_library(ModelLibraryEntry::Back),
+        ];
         for job in state.active.values().take(16) {
             actions.push(Choice::new(
                 format!("cancel {}", job.ticket),

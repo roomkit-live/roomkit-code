@@ -171,9 +171,10 @@ async fn library_downloads_a_gguf_without_a_local_agent_and_keeps_the_current_mo
         let options = offered(&home).1;
         let browse = options.iter().find(|c| c.label == "Browse Hugging Face").unwrap();
         assert!(options.iter().any(|c| c.label == "Browse Mirai"));
-        let modes = invoke(&app, "models", &browse.value).await;
-        let action = &offered(&modes).1[0].value;
-        let results = search(&app, "models", action, "example/coder").await;
+        let mode = invoke(&app, "models", &browse.value).await;
+        assert!(matches!(mode, CommandResult::Events(ref events) if matches!(events.as_slice(), [Event::Search { .. }])));
+        assert!(options.iter().any(|c| c.label == "Search all GGUF models"));
+        let results = search(&app, "models", &browse.value, "example/coder").await;
         let files = invoke(&app, "models", &found(&results)[0].value).await;
         let get = &offered(&files).1[0];
         assert!(get.description.contains("download in background"));

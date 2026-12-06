@@ -4,6 +4,7 @@ use crate::local_models::{
     cache::Cache,
     hub::{Hub, ModelFile, SearchScope},
 };
+use roomkit_tui::protocol::ModelLibraryEntry as Entry;
 
 #[derive(Clone, Debug)]
 pub(in crate::profiles) enum Destination {
@@ -194,11 +195,22 @@ impl Destination {
         scope: SearchScope,
     ) -> Result<Vec<Choice>, String> {
         let open = |repo: &str, description: String| {
-            choice(
+            let option = choice(
                 self.arg(scope.repo_action(), &format!("{repo} {query}")),
                 repo,
-                description,
-            )
+                &description,
+            );
+            if matches!(self, Self::Library) {
+                let (owner, name) = repo.split_once('/').unwrap_or(("", repo));
+                option.with_model_library(Entry::Item {
+                    name: name.into(),
+                    detail: owner.into(),
+                    metric: description,
+                    status: String::new(),
+                })
+            } else {
+                option
+            }
         };
         let mut entries = Vec::new();
         if crate::local_models::hub::valid_repo(query) {
@@ -246,22 +258,40 @@ impl Destination {
                 (Self::Library, false) => "download",
                 _ => "use",
             };
-            entries.push(choice(
-                self.arg(action, &model.first.id()),
-                model.first.name,
-                format!("{:.2} GB · {status}", model.size as f64 / 1e9),
-            ));
+            let file = &model.first;
+            let size = format!("{:.2} GB", model.size as f64 / 1e9);
+            let option = choice(
+                self.arg(action, &file.id()),
+                &file.name,
+                format!("{size} · {status}"),
+            );
+            entries.push(if matches!(self, Self::Library) {
+                option.with_model_library(Entry::Item {
+                    name: crate::local_models::display_name(&file.id())
+                        .unwrap_or_else(|| file.name.clone()),
+                    detail: file.name.clone(),
+                    metric: size,
+                    status: if installed { "Installed" } else { "Download" }.into(),
+                })
+            } else {
+                option
+            });
         }
         let title = if entries.is_empty() {
             format!("No installable GGUF files in {repo}")
         } else {
             format!("Choose a GGUF file · {repo}")
         };
-        entries.push(choice(
+        let back = choice(
             self.arg(scope.search_action(), query),
             "Back to search",
             "Choose another repository",
-        ));
+        );
+        entries.push(if matches!(self, Self::Library) {
+            back.with_model_library(Entry::Back)
+        } else {
+            back
+        });
         Ok(choices(current, self.command(), &title, entries))
     }
 }
