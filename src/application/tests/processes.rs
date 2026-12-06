@@ -159,11 +159,18 @@ async fn monitor_observes_actual_lifecycle_filters_owners_and_rejects_old_action
     );
     let list = panel(&app, "").await.unwrap();
     assert_eq!(list.actions.len(), 1);
-    assert!(list.body.contains(app.view.room.as_str()));
-    assert!(!list.body.contains(&hidden.process_id));
+    assert!(list.actions[0].description.contains("This conversation"));
+    assert!(list.actions[0].label.starts_with("printf"));
+    assert!(!list.actions[0].label.contains(&process.process_id));
+    assert!(
+        !list
+            .actions
+            .iter()
+            .any(|a| a.value.ends_with(&format!("open:{}", hidden.process_id)))
+    );
     let open = action(&list, &format!("open:{}", process.process_id));
     let detail = panel(&app, &open).await.unwrap();
-    assert!(detail.body.contains("Command:") && detail.body.contains("Owner: code"));
+    assert!(detail.body.contains("Command:") && detail.body.contains("Agent: "));
     // The directory is relative to the workspace, `.` for its root.
     assert!(detail.body.contains("\nDirectory: .\n"), "{}", detail.body);
     let stop = action(&detail, ":stop");
@@ -182,7 +189,7 @@ async fn monitor_observes_actual_lifecycle_filters_owners_and_rejects_old_action
             .is_err()
     );
     let stopped = panel(&app, &stop).await.unwrap();
-    assert!(stopped.title.contains("stopped"));
+    assert!(stopped.title.contains("Stopped"));
     assert!(stopped.body.contains("stdout marker") && stopped.body.contains("stderr marker"));
     no_badge(&mut updates).await;
     exit_warning(&mut updates, "1 running process will be stopped").await;
@@ -204,18 +211,41 @@ async fn monitor_observes_actual_lifecycle_filters_owners_and_rejects_old_action
         "Repeated stop cannot act on a fresh panel"
     );
     let list = panel(&app, &action(&stopped, ":list")).await.unwrap();
-    assert!(list.actions.is_empty());
-    assert!(list.body.contains("No running processes"));
+    assert_eq!(list.actions.len(), 1);
+    assert_eq!(list.empty_title.as_deref(), Some("No running processes"));
     assert!(!list.body.contains(&process.process_id));
     assert!(
         panel(&app, &hidden.process_id).await.is_err(),
         "Direct output access must still enforce conversation access"
     );
-    // Output stays readable by ID, without keeping the command in the live list.
+    // History opens the retained output without knowing an ID. Direct links still work.
+    let history = panel(&app, &action(&list, ":finished")).await.unwrap();
+    assert_eq!(
+        history.actions[0].setting.as_ref().unwrap().status,
+        "Stopped"
+    );
+    assert!(
+        !history
+            .actions
+            .iter()
+            .any(|a| a.value.ends_with(&format!("open:{}", hidden.process_id)))
+    );
+    let retained = panel(
+        &app,
+        &action(&history, &format!("open:{}", process.process_id)),
+    )
+    .await
+    .unwrap();
+    assert!(
+        retained
+            .actions
+            .iter()
+            .any(|a| a.label == "Back to finished processes")
+    );
     let retained = panel(&app, &process.process_id).await.unwrap();
     assert!(retained.body.contains("stdout marker"));
     let list = panel(&app, &action(&retained, ":forget")).await.unwrap();
-    assert!(list.body.contains("No running processes"));
+    assert_eq!(list.empty_title.as_deref(), Some("No finished processes"));
     app.profiles
         .processes
         .handle(&app.kit, app.channel.id(), &app.view, &list.dismiss)
@@ -277,7 +307,8 @@ async fn monitor_pages_output_without_consuming_it_and_does_not_tick_when_closed
             if updates.borrow_and_update().iter().any(|event| {
                 matches!(event,
                     Event::PanelUpdated { panel, .. } if panel.id == list.id
-                        && panel.body.contains("No running processes") && panel.actions.is_empty()
+                        && panel.empty_title.as_deref() == Some("No running processes")
+                        && panel.actions.len() == 1 && panel.actions[0].value.ends_with(":finished")
                 )
             }) {
                 break;
@@ -294,13 +325,11 @@ async fn monitor_pages_output_without_consuming_it_and_does_not_tick_when_closed
     assert!(first.body.contains("\nFIRST") && first.body.contains("more available"));
     let next = panel(&app, &action(&first, ":next")).await.unwrap();
     assert!(next.body.contains("LAST"));
-    // Past the last page there is none to show: the latest output stays.
-    let end = panel(&app, &action(&next, ":next")).await.unwrap();
-    assert!(end.body.contains("LAST"), "{}", end.body);
-    let previous = panel(&app, &action(&end, ":previous")).await.unwrap();
+    assert!(!next.actions.iter().any(|a| a.value.ends_with(":next")));
+    let previous = panel(&app, &action(&next, ":previous")).await.unwrap();
     assert!(previous.body.contains("\nFIRST") && previous.body.contains("Fixed output page"));
     let tail = panel(&app, &action(&previous, ":tail")).await.unwrap();
-    assert!(tail.body.contains("Following latest output") && tail.body.contains("LAST"));
+    assert!(tail.body.contains("Final output") && tail.body.contains("LAST"));
     app.profiles
         .processes
         .handle(&app.kit, app.channel.id(), &app.view, &tail.dismiss)

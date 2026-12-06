@@ -1,11 +1,14 @@
 //! The `/processes` panel: what its actions do and what it shows.
 use std::num::NonZeroUsize;
 
+use crate::exit_summary::elapsed;
 use roomkit::RoomKit;
 use roomkit::model::ChannelId;
 use roomkit_providers_sqlite::SqliteStore;
 use roomkit_tools_process::{ProcessChunk, ProcessReadInput, ProcessState, ProcessStopInput};
-use roomkit_tui::protocol::{Choice, Event, PanelSpec};
+use roomkit_tui::protocol::{
+    Choice, Event, PanelDetail, PanelSection, PanelSpec, SettingRole, SidebarTone,
+};
 use roomkit_tui_engine::{CommandResult, SessionConfig};
 use tokio_util::sync::CancellationToken;
 
@@ -22,6 +25,7 @@ pub(super) struct Panel {
     room: String,
     agent: String,
     selected: Option<String>,
+    finished: bool,
     offsets: Option<(u64, u64)>, // None follows the tail; Some reads fixed pages.
 }
 
@@ -104,6 +108,9 @@ impl Processes {
         match verb {
             Verb::Dismiss => return Ok(None),
             Verb::List => panel.select(None),
+            Verb::Own("finished" | "running") if panel.selected.is_none() => {
+                panel.finished = verb == Verb::Own("finished");
+            }
             Verb::Open(id) => {
                 if !listed(jobs, id) {
                     return Err(GONE.into());
@@ -169,29 +176,54 @@ impl Processes {
         let mut spec = PanelSpec::new(
             panel.id.clone(),
             "processes",
-            "Background processes · current application",
+            "Background processes · Commands started by agents in this application",
             "",
         )
         .with_dismiss(Verb::Dismiss.to(&panel.id));
         let Some(id) = &panel.selected else {
             list(&mut spec, panel, jobs);
+            if !self.gui
+                && let Some(title) = &spec.empty_title
+            {
+                spec.body = format!("{title}\n{}", spec.body);
+            }
             return spec;
+        };
+        let back = if panel.finished {
+            "Back to finished processes"
+        } else {
+            "Back to running processes"
         };
         spec.actions
-            .push(choice(panel, Verb::List, "Back to process list", ""));
+            .push(choice(panel, Verb::List, back, "").with_setting("", SettingRole::Back, ""));
         let Some(job) = jobs.iter().find(|j| &j.process.status.process_id == id) else {
-            spec.body = "Process is no longer retained or accessible.".into();
-            return spec;
+            return spec.with_empty_state(
+                "Process unavailable",
+                "This process is no longer retained or accessible.",
+            );
         };
-        spec.title = format!("Process {} · {}", id, state(job));
-        spec.body = details(job);
-        spec.body.push_str(&self.output(panel, job).await);
+        spec.title = format!("Process details · {}", state(job));
+        let mut command = PanelSection::new("Command", "");
+        command
+            .details
+            .push(PanelDetail::new("Command", &job.process.command).mono());
+        let execution = details(job);
+        let output = self.output(panel, job).await;
+        spec.body = format!(
+            "Command: {}\n{}\n\n{}",
+            job.process.command, execution.body, output.body
+        );
+        for field in &output.details {
+            spec.body
+                .push_str(&format!("\n{}\n{}", field.label, field.value));
+        }
+        spec.sections = vec![command, execution, output];
         spec.actions.extend(job_actions(panel, job));
         spec
     }
 
     /// The page of `job`'s output that `panel` shows.
-    async fn output(&self, panel: &Panel, job: &Job) -> String {
+    async fn output(&self, panel: &Panel, job: &Job) -> PanelSection {
         let (stdout, stderr) = offsets(panel, job);
         let read = self
             .manager
@@ -207,16 +239,37 @@ impl Processes {
             )
             .await;
         let Ok(output) = read else {
-            return "Output is no longer available.\n".into();
+            return PanelSection::new("Output", "Output is no longer available.")
+                .with_tone(SidebarTone::Warning);
         };
-        let mut body = String::from(if panel.offsets.is_none() {
-            "Following latest output (bounded tail)\n"
-        } else {
-            "Fixed output page\n"
-        });
-        chunk(&mut body, "stdout", &output.data.stdout);
-        chunk(&mut body, "stderr", &output.data.stderr);
-        body
+        let mut section = PanelSection::new(
+            "Output",
+            match (panel.offsets, job.process.status.state) {
+                (Some(_), _) => "Fixed output page",
+                (None, ProcessState::Running) => "Following latest output",
+                _ => "Final output",
+            },
+        );
+        if panel.offsets.is_none() && job.process.status.state == ProcessState::Running {
+            section.tone = SidebarTone::Accent;
+        }
+        for (name, stream) in [
+            ("stdout", &output.data.stdout),
+            ("stderr", &output.data.stderr),
+        ] {
+            if stream.total_bytes > 0 {
+                section.details.push(chunk(name, stream));
+            }
+        }
+        if section.details.is_empty() {
+            section.body = if job.process.status.state == ProcessState::Running {
+                "Waiting for the command to write to stdout or stderr."
+            } else {
+                "This command finished without writing to stdout or stderr."
+            }
+            .into();
+        }
+        section
     }
 }
 
@@ -225,17 +278,20 @@ impl Processes {
 fn open(current: &SessionConfig, arguments: &str, jobs: &[Job]) -> Result<Panel, String> {
     let selected = if arguments.is_empty() {
         None
-    } else if listed(jobs, arguments) {
-        Some(arguments.into())
     } else {
-        return Err(GONE.into());
+        Some(
+            jobs.iter()
+                .find(|j| j.process.status.process_id == arguments)
+                .ok_or(GONE)?,
+        )
     };
     Ok(Panel {
         // `handle` gives every panel it shows a fresh identity.
         id: String::new(),
         room: current.room.to_string(),
         agent: current.agent.to_string(),
-        selected,
+        finished: selected.is_some_and(|j| j.process.status.state == ProcessState::Finished),
+        selected: selected.map(|j| j.process.status.process_id.clone()),
         offsets: None,
     })
 }
@@ -250,66 +306,117 @@ fn choice(panel: &Panel, verb: Verb<'_>, label: &str, description: &str) -> Choi
     Choice::new(verb.to(&panel.id), label).with_description(description)
 }
 
-/// The running processes of `jobs`, each with the choice that opens it.
+/// The active list stays focused on running work. A separate view exposes retained results.
 fn list(spec: &mut PanelSpec, panel: &Panel, jobs: &[Job]) {
-    spec.body = "Running processes across accessible conversations and owners.\nFinished processes leave this list automatically. Closing the application stops running processes.\n\n".into();
-    let running: Vec<_> = jobs
+    let finished = jobs
         .iter()
-        .filter(|job| job.process.status.state == ProcessState::Running)
-        .collect();
-    if running.is_empty() {
-        spec.body.push_str("No running processes.\n");
+        .filter(|j| j.process.status.state == ProcessState::Finished)
+        .count();
+    let group = if panel.finished {
+        "Finished"
+    } else {
+        "Running"
+    };
+    if panel.finished {
+        spec.title = "Finished processes · Output retained for this application session".into();
     }
-    for job in running {
+    for job in jobs
+        .iter()
+        .rev()
+        .filter(|j| (j.process.status.state == ProcessState::Finished) == panel.finished)
+    {
         let p = &job.process;
         let command = p.command.split_whitespace().collect::<Vec<_>>().join(" ");
-        let command: String = command.chars().take(48).collect();
+        let label = if command.len() > 96 {
+            format!("{}…", &command[..command.floor_char_boundary(93)])
+        } else {
+            command
+        };
         let description = format!(
-            "{} · {}s · owner {} · conversation {}",
-            state(job),
-            p.elapsed.as_secs(),
+            "{} · {} · {}",
+            job.conversation,
             job.agent,
-            job.room
-        )
-        .chars()
-        .take(120)
-        .collect::<String>();
-        spec.body.push_str(&format!(
-            "{}  {command}\n  {description}\n",
-            p.status.process_id
-        ));
-        spec.actions.push(choice(
-            panel,
-            Verb::Open(&p.status.process_id),
-            &format!("{}  {command}", p.status.process_id),
-            &description,
-        ));
+            elapsed(p.elapsed)
+        );
+        let description: String = description.chars().take(120).collect();
+        spec.actions.push(
+            choice(
+                panel,
+                Verb::Open(&p.status.process_id),
+                &format!("{label} · {}", state(job)),
+                &description,
+            )
+            .with_setting(group, SettingRole::Row, state(job)),
+        );
+    }
+    if spec.actions.is_empty() {
+        let (title, help) = if panel.finished {
+            (
+                "No finished processes",
+                "Finished commands appear here while their output is retained.",
+            )
+        } else {
+            (
+                "No running processes",
+                "When an agent starts a command in the background, you can follow its output or stop it here.",
+            )
+        };
+        spec.empty_title = Some(title.into());
+        spec.body = help.into();
+    } else {
+        spec.body = format!(
+            "{} {}. Select a command to inspect its output.",
+            spec.actions.len(),
+            if panel.finished {
+                "finished"
+            } else {
+                "running"
+            }
+        );
+    }
+    if panel.finished {
+        spec.actions.push(
+            choice(panel, Verb::Own("running"), "Running processes", "").with_setting(
+                "",
+                SettingRole::Back,
+                "",
+            ),
+        );
+    } else if finished > 0 {
+        spec.actions.push(
+            choice(
+                panel,
+                Verb::Own("finished"),
+                &format!("Finished ({finished})"),
+                "View retained results",
+            )
+            .with_setting("", SettingRole::Toolbar, ""),
+        );
     }
 }
 
-/// What the panel states of `job` above its output.
-fn details(job: &Job) -> String {
+fn details(job: &Job) -> PanelSection {
     let p = &job.process;
-    let mut body = format!(
-        "Command: {}\nOwner: {}\nConversation: {}\nDirectory: {}\nElapsed: {}s · Lifetime limit: {}s\nState: {} · Exit: {} · Signal: {}\n\n",
-        p.command,
-        job.agent,
-        job.room,
-        p.status.cwd,
-        p.elapsed.as_secs(),
-        p.status.timeout_ms / 1000,
-        state(job),
-        p.status
-            .exit_code
-            .map_or_else(|| "—".into(), |n| n.to_string()),
-        p.status
-            .signal
-            .map_or_else(|| "—".into(), |n| n.to_string())
-    );
-    if let Some(error) = &p.status.error {
-        body.push_str(&format!("Capture/cleanup: {error}\n"));
+    let mut facts = vec![
+        PanelDetail::new("Agent", &job.agent),
+        PanelDetail::new("Conversation", &job.conversation),
+        PanelDetail::new("Directory", &p.status.cwd).mono(),
+        PanelDetail::new("Elapsed", elapsed(p.elapsed)),
+        PanelDetail::new(
+            "Time limit",
+            elapsed(std::time::Duration::from_millis(p.status.timeout_ms)),
+        ),
+    ];
+    if let Some(code) = p.status.exit_code {
+        facts.push(PanelDetail::new("Exit code", code.to_string()));
     }
-    body
+    if let Some(signal) = p.status.signal {
+        facts.push(PanelDetail::new("Signal", signal.to_string()));
+    }
+    if let Some(error) = &p.status.error {
+        facts.push(PanelDetail::new("Capture / cleanup", error));
+    }
+    PanelSection::from_details("Execution", facts)
 }
 
 /// The choices on `job`: stop or forget it in a writable conversation, then
@@ -317,29 +424,42 @@ fn details(job: &Job) -> String {
 fn job_actions(panel: &Panel, job: &Job) -> Vec<Choice> {
     let mut actions = Vec::new();
     if job.writable {
-        actions.push(if job.process.status.state == ProcessState::Running {
-            choice(
-                panel,
-                Verb::Own("stop"),
+        let (verb, label, help) = if job.process.status.state == ProcessState::Running {
+            (
+                "stop",
                 "Stop process",
-                "Terminate this command and its process group",
+                "Terminate the command and its process group",
             )
         } else {
-            choice(
-                panel,
-                Verb::Own("forget"),
-                "Forget completed process",
-                "Remove its retained process record",
+            (
+                "forget",
+                "Remove from history",
+                "Remove this process and its retained output",
             )
-        });
+        };
+        actions.push(choice(panel, Verb::Own(verb), label, help).with_setting(
+            "",
+            SettingRole::Destructive,
+            "",
+        ));
     }
-    for (value, label) in [
-        ("first", "First retained output"),
-        ("previous", "Previous output page"),
-        ("next", "Next output page"),
-        ("tail", "Follow latest output"),
-    ] {
-        actions.push(choice(panel, Verb::Own(value), label, ""));
+    let position = offsets(panel, job);
+    let mut page = |verb, label| {
+        actions.push(choice(panel, Verb::Own(verb), label, "").with_setting(
+            "Output",
+            SettingRole::Toolbar,
+            "",
+        ))
+    };
+    if previous_page(panel, job) != position {
+        page("first", "First page");
+        page("previous", "Previous page");
+    }
+    if panel.offsets.is_some() {
+        if position != last_page(job) {
+            page("next", "Next page");
+        }
+        page("tail", "Latest output");
     }
     actions
 }
@@ -396,44 +516,36 @@ fn offsets(panel: &Panel, job: &Job) -> (u64, u64) {
 fn state(job: &Job) -> &'static str {
     use roomkit_tools_process::ProcessEnd;
     match (job.process.status.state, job.process.status.end) {
-        (ProcessState::Running, _) => "running",
-        (_, Some(ProcessEnd::Stopped)) => "stopped",
-        (_, Some(ProcessEnd::TimedOut)) => "timed out",
-        (_, Some(ProcessEnd::Failed)) => "failed",
-        _ if job.process.status.exit_code == Some(0) => "completed",
+        (ProcessState::Running, _) => "Running",
+        (_, Some(ProcessEnd::Stopped)) => "Stopped",
+        (_, Some(ProcessEnd::TimedOut)) => "Timed out",
+        (_, Some(ProcessEnd::Failed)) => "Failed",
+        _ if job.process.status.exit_code == Some(0) => "Completed",
         _ if job.process.status.exit_code.is_some_and(|code| code != 0)
             || job.process.status.signal.is_some() =>
         {
-            "failed"
+            "Failed"
         }
-        _ => "finished",
+        _ => "Finished",
     }
 }
 
-fn chunk(body: &mut String, name: &str, chunk: &ProcessChunk) {
-    body.push_str(&format!(
-        "\n{name} · bytes {}–{} / {}{}\n",
-        chunk.offset,
-        chunk.next_offset,
-        chunk.total_bytes,
-        if chunk.has_more {
-            " · more available"
-        } else {
-            ""
-        }
-    ));
-    if chunk.omitted_bytes > 0 {
-        body.push_str(&format!(
-            "{} earlier bytes no longer retained\n",
-            chunk.omitted_bytes
+fn chunk(name: &str, stream: &ProcessChunk) -> PanelDetail {
+    let mut label = name.to_owned();
+    if stream.offset > 0 || stream.has_more || stream.omitted_bytes > 0 {
+        label.push_str(&format!(
+            " · bytes {}–{} / {}",
+            stream.offset, stream.next_offset, stream.total_bytes
         ));
+        if stream.has_more {
+            label.push_str(" · more available");
+        }
+        if stream.omitted_bytes > 0 {
+            label.push_str(&format!(
+                " · {} earlier bytes discarded",
+                stream.omitted_bytes
+            ));
+        }
     }
-    body.push_str(if chunk.text.is_empty() {
-        "(no output)"
-    } else {
-        &chunk.text
-    });
-    if !body.ends_with('\n') {
-        body.push('\n');
-    }
+    PanelDetail::new(label, &stream.text).mono()
 }

@@ -21,6 +21,7 @@
 - Agent profiles can describe their specialty and when to delegate. An open conversation receives changes to its tools on the next turn. The transcript explains token and tool-round limits and shows the command and arguments for test runs.
 - Desktop replies render Markdown while streaming. Code blocks and commands have a copy button. Consecutive speech from one speaker is grouped, and dictation and replies use the same text size. The terminal groups voice fragments, formats nonverbal cues and filters accidental interruptions. The exit report separates voice duration and estimated costs from coding usage.
 - Open a delegated task to see its conversation, progress and executor placement, then return directly to its parent. The native desktop includes a revised macOS Dock icon and a fix for closing a Wayland window during a session.
+- The process monitor shows running commands by conversation and agent. Open **Finished** to revisit a result or copy stdout or stderr from the desktop inspector.
 
 ### Executors
 

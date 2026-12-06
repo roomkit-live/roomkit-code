@@ -148,7 +148,7 @@ def scenario(project, state, url):
         assert row, "The Processes heading never scrolled into view"
         os.write(master, f"\x1b[<0;110;{row}M\x1b[<0;110;{row}m".encode())
         wait_for(b"Background processes", offset)
-        wait_for(b"owner code", offset)
+        wait_for(b"This conversation", offset)
         offset = len(captured)
         os.write(master, b"\x1b")
         wait_for(b"Enter send", offset)
@@ -179,7 +179,7 @@ def scenario(project, state, url):
         wait_for(b"Stop process", offset)
         offset = len(captured)
         click(b"Stop process", 5)
-        wait_for(b"stopped", offset)
+        wait_for(b"Stopped", offset)
         assert not release_provider.is_set(), "Stop waited for the provider"
         assert len(requests) == 3, "Human process controls triggered a model call"
         os.write(master, b"\x1b")

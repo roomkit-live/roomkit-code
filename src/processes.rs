@@ -25,7 +25,7 @@ pub(crate) struct Processes {
 
 struct Job {
     process: ObservedProcess,
-    room: String,
+    conversation: String,
     agent: String,
     writable: bool,
 }
@@ -194,19 +194,21 @@ impl Processes {
             else {
                 continue;
             };
-            let permission = if let Some(permission) = access.get(&room) {
-                *permission
-            } else {
-                let permission = room_access(kit, viewer, current, &room).await;
-                access.insert(room.clone(), permission);
-                permission
-            };
-            if let Some(writable) = permission {
+            if !access.contains_key(&room) {
+                let visible = room_access(kit, viewer, current, &room).await;
+                access.insert(room.clone(), visible);
+            }
+            if let Some((writable, conversation)) = access.get(&room).and_then(Option::as_ref) {
+                let agent = current
+                    .actor_names
+                    .get(&roomkit_tui::protocol::ActorId::new(&agent))
+                    .cloned()
+                    .unwrap_or(agent);
                 jobs.push(Job {
                     process,
-                    room,
+                    conversation: conversation.clone(),
                     agent,
-                    writable,
+                    writable: *writable,
                 });
             }
         }
@@ -219,7 +221,7 @@ async fn room_access(
     viewer: &ChannelId,
     current: &SessionConfig,
     id: &str,
-) -> Option<bool> {
+) -> Option<(bool, String)> {
     let id = RoomId::new(id).ok()?;
     let room = kit
         .get_room(
@@ -242,14 +244,24 @@ async fn room_access(
         )
         .await
         .ok()?;
-    bindings
+    let writable = bindings
         .into_iter()
         .find_map(|b| (b.channel_id == *viewer).then_some(b.access))
         .and_then(|a| match a {
             Access::ReadWrite => Some(true),
             Access::ReadOnly => Some(false),
             _ => None,
-        })
+        })?;
+    let label = if id == current.room {
+        "This conversation".to_owned()
+    } else if let Some(name) = crate::sessions::name(kit, &id).await {
+        name
+    } else if crate::sessions::is_generated_id(id.as_str()) {
+        "Untitled conversation".to_owned()
+    } else {
+        id.to_string()
+    };
+    Some((writable, label))
 }
 
 /// How many of `jobs` run.

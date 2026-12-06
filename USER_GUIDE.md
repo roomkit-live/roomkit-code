@@ -1504,20 +1504,16 @@ writes before going on. Stop unneeded jobs; `forget` releases a record, and
 at a quota a new job replaces the one that finished first, any conversation's at the 32. The application closes remaining
 processes on exit, but for an unattended launch (`--prompt`), which leaves them running.
 
-**/processes**, **F6**, or the clickable **Processes** status open the live process
-monitor. The list and footer show only running jobs from accessible conversations,
-including other selected agents. Completed, failed or stopped jobs leave the list;
-the footer disappears when none remain. Open a running job to
-inspect stdout/stderr, browse 4 KiB output pages, follow output or stop its group.
-An already open detail panel retains the final result. `/processes ID`
-opens a retained result by its identifier, with the same access checks, and lets
-you browse output or forget the completed record.
-These human controls work while the model is busy, preserve the composer draft,
-and send the model no request. Press Esc to return to the conversation.
+Open **/processes**, press **F6** in the terminal, or click the **Processes**
+status. Running commands show their conversation, agent and elapsed time.
+Select one to follow stdout and stderr, browse 4 KiB pages or stop its group.
+On desktop, copy the command or either displayed output page.
+**Finished** lists retained results and their outcomes. Select a command there
+or open `/processes ID` to read its output or remove it from history.
 
-The footer follows lifecycle notifications even after the agent finishes. Output
-refreshes at most once per second while the panel is open. Running processes and these records
-belong to the current app instance and are not restored by `/resume` after a restart.
+The monitor shows accessible conversations and works while the model is busy.
+Esc returns to your draft. The running count disappears when the last job ends.
+Open output refreshes once per second. Process records last for this app instance.
 
 Shell and process tools share private temporary output archives, capped at 8 MiB
 per stream, 64 MiB and 64 archives overall (16 per session and agent; past a limit the oldest

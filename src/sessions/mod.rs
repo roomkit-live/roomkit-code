@@ -49,7 +49,7 @@ pub(crate) fn title(workspace: &std::path::Path, room: &RoomId, name: Option<&st
 }
 
 /// IDs assigned on launch (UUID) or by an idempotent /new (40 hex digits).
-fn is_generated_id(id: &str) -> bool {
+pub(crate) fn is_generated_id(id: &str) -> bool {
     id.strip_prefix("session-").is_some_and(|s| {
         uuid::Uuid::try_parse(s).is_ok()
             || (s.len() == 40 && s.bytes().all(|c| c.is_ascii_hexdigit()))
