@@ -104,6 +104,9 @@ def scenario(project, state, base_url, resume=False, color="never"):
             offset = len(captured)
             os.write(master, b"\x07")
             wait_for(b"Choose a saved provider connection", offset)
+            offset = len(captured)
+            os.write(master, b"\x1b")  # Dismiss the voice setup error.
+            wait_for("› Ask about this project…".encode(), offset)
             os.write(master, b"/voice settings\r")
             wait_for(b"Speaker or headphones", offset)
             offset = len(captured)
