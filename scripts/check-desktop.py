@@ -33,8 +33,7 @@ def inspect_welcome(find):
     label = Atspi.Role.LABEL
     button = Atspi.Role.PUSH_BUTTON
     heading = find("RoomKit Code · Start a conversation", label)
-    version = find(" · /update", label)
-    assert version.get_name().startswith("v")
+    assert control(" · /update", label) is None
     wordmarks = [node.get_extents(Atspi.CoordType.SCREEN) for node in descendants(Atspi.get_desktop(0))
                  if node.get_role() == Atspi.Role.IMAGE and node.get_name() == "RoomKit"]
     logo = max(wordmarks, key=lambda box: box.width)

@@ -24,6 +24,7 @@ def first_conversation(binary, root, env):
                         capture_output=True, text=True).stdout.strip(), "native setup window", process)
                     xdo("windowfocus", window)
                     start = find("Set up your first agent", button)
+                    assert control(" · /update", Atspi.Role.LABEL) is None
                     assert control("Dismiss notification", button) is None
                     assert control("Send", button) is None
                     click(start)
