@@ -1,6 +1,8 @@
 //! Readable incident reports built from the private, classified audit records.
 use super::*;
-use roomkit_tui::protocol::{PanelSection as Section, SettingRole, SidebarTone as Tone};
+use roomkit_tui::protocol::{
+    PanelDetail, PanelSection as Section, SettingRole, SidebarTone as Tone,
+};
 
 fn ago(record: &Value, now: u64) -> String {
     let Some(time) = record["timestamp_ms"].as_u64() else {
@@ -14,10 +16,10 @@ fn ago(record: &Value, now: u64) -> String {
     };
     i64::try_from(time)
         .ok()
-        .and_then(chrono::DateTime::from_timestamp_millis)
+        .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())
         .map_or_else(
             || relative.clone(),
-            |date| format!("{} · {relative}", date.format("%Y-%m-%d %H:%M:%S UTC")),
+            |date| format!("{} · {relative}", date.strftime("%Y-%m-%d %H:%M:%S UTC")),
         )
 }
 
@@ -56,9 +58,12 @@ fn detail(record: &Value, now: u64, room: &str) -> Section {
         Some(_) => "Other conversation",
         None => "Application",
     };
-    let mut lines = vec![format!("{} · {scope}", ago(record, now))];
+    let mut lines = vec![
+        PanelDetail::new("When", ago(record, now)),
+        PanelDetail::new("Scope", scope),
+    ];
     if let Some(summary) = record["summary"].as_str() {
-        lines.push(summary.to_owned());
+        lines.push(PanelDetail::new("Summary", summary));
     }
     for (key, label) in [
         ("code", "Diagnostic code"),
@@ -75,9 +80,9 @@ fn detail(record: &Value, now: u64, room: &str) -> Section {
     ] {
         let value = &record[key];
         if let Some(v) = value.as_str() {
-            lines.push(format!("{label}: {v}"));
+            lines.push(PanelDetail::new(label, v));
         } else if value.is_number() {
-            lines.push(format!("{label}: {value}"));
+            lines.push(PanelDetail::new(label, value.to_string()));
         }
     }
     let event = record["event"].as_str().unwrap_or_default();
@@ -92,9 +97,9 @@ fn detail(record: &Value, now: u64, room: &str) -> Section {
             }
             _ => "Open the activity around this event to see which operation preceded it.",
         };
-        lines.push(guidance.into());
+        lines.push(PanelDetail::new("Next step", guidance));
     }
-    Section::new(event_name(record), lines.join("\n")).with_tone(if incident(record) {
+    Section::from_details(event_name(record), lines).with_tone(if incident(record) {
         Tone::Warning
     } else {
         Tone::Neutral
@@ -118,34 +123,43 @@ fn storage(log: &Diagnostics, lost: bool) -> Section {
     } else {
         ("The current log opens for append.", Tone::Success)
     };
-    Section::new(
+    Section::from_details(
         "Diagnostic storage",
-        format!("{state}\n{}", log.path.display()),
+        vec![
+            PanelDetail::new("Status", state),
+            PanelDetail::new("Log file", log.path.display().to_string()).mono(),
+        ],
     )
     .with_tone(tone)
 }
 
 fn session(current: &SessionConfig) -> Section {
-    let mut lines = vec![format!("Conversation: {}", current.title)];
+    let mut lines = vec![PanelDetail::new("Conversation", &current.title)];
     let label = current
         .actor_names
         .iter()
         .find(|(id, _)| id.as_str() == current.agent.as_str())
         .map_or(current.agent.as_str(), |(_, name)| name);
-    lines.push(format!("Agent: {label}"));
+    lines.push(PanelDetail::new("Agent", label));
     if let Some(m) = &current.model {
-        lines.push(format!("Model: {} · {}", m.provider, m.model));
+        lines.push(PanelDetail::new(
+            "Model",
+            format!("{} · {}", m.provider, m.model),
+        ));
     }
     if let Some(capacity) = current.context_capacity {
-        lines.push(format!("Context capacity: {capacity} tokens"));
+        lines.push(PanelDetail::new(
+            "Context capacity",
+            format!("{capacity} tokens"),
+        ));
     }
     let tone = if current.submission_error.is_some() {
-        lines.push("Message submission is unavailable. Check the selected agent, model and provider in settings.".into());
+        lines.push(PanelDetail::new("Status", "Message submission is unavailable. Check the selected agent, model and provider in settings."));
         Tone::Warning
     } else {
         Tone::Neutral
     };
-    Section::new("Session configuration", lines.join("\n")).with_tone(tone)
+    Section::from_details("Session configuration", lines).with_tone(tone)
 }
 
 /// Only records from earlier processes explicitly attributed to this room enter its history.
@@ -277,15 +291,17 @@ pub(super) fn panel(log: &Diagnostics, current: &SessionConfig, action: &str) ->
         "technical" => (
             "Technical details",
             vec![
-                Section::new(
+                Section::from_details(
                     "Build",
-                    format!(
-                        "RoomKit Code {} · {}\nDebug logging: {}\nInstance: {}",
-                        env!("CARGO_PKG_VERSION"),
-                        env!("ROOMKIT_BUILD_TARGET"),
-                        if log.debug { "enabled" } else { "disabled" },
-                        log.instance
-                    ),
+                    vec![
+                        PanelDetail::new("Version", env!("CARGO_PKG_VERSION")),
+                        PanelDetail::new("Target", env!("ROOMKIT_BUILD_TARGET")).mono(),
+                        PanelDetail::new(
+                            "Debug logging",
+                            if log.debug { "enabled" } else { "disabled" },
+                        ),
+                        PanelDetail::new("Instance", &log.instance).mono(),
+                    ],
                 ),
                 storage(log, lost),
                 Section::new(
@@ -323,6 +339,7 @@ pub(super) fn render(
             2048
         });
         if section.body.len() > cap {
+            section.details.clear();
             section
                 .body
                 .truncate(section.body.floor_char_boundary(cap.saturating_sub(3)));

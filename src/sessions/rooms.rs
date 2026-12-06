@@ -26,6 +26,12 @@ const UNREAD: &str = "This project's history could not be read just now; try aga
 /// Sessions `/resume` lists, newest first.
 const LISTED: usize = 200;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Catalogue {
+    Resume,
+    Desktop,
+}
+
 impl Sessions {
     pub(super) async fn switched(&self, mut config: SessionConfig, room: RoomId) -> CommandResult {
         let name = names::name(&self.kit, &room).await;
@@ -130,7 +136,10 @@ impl Sessions {
         &self,
         current: &SessionConfig,
     ) -> std::result::Result<CommandResult, String> {
-        let mut choices = self.history_choices(current).await?;
+        let mut choices = self
+            .choices(current, Catalogue::Resume)
+            .await
+            .map_err(|_| "Could not list this project's sessions".to_string())?;
         // The command picker also serves terminal users who resume by ID from the CLI.
         for choice in &mut choices {
             choice.description.push_str(" · ");
@@ -220,27 +229,37 @@ impl Sessions {
         &self,
         current: &SessionConfig,
     ) -> std::result::Result<Vec<Choice>, String> {
-        self.choices(current)
+        self.choices(current, Catalogue::Desktop)
             .await
             .map_err(|_| "Could not list this project's sessions".to_string())
     }
 
-    /// The other active sessions this view can read, newest first.
-    async fn choices(&self, current: &SessionConfig) -> Result<Vec<Choice>> {
+    /// Readable active sessions, newest first. Only the desktop includes the displayed room.
+    async fn choices(&self, current: &SessionConfig, catalogue: Catalogue) -> Result<Vec<Choice>> {
         let mut rooms = active_rooms(&self.kit, &self.channel).await?;
-        rooms
-            .retain(|room| room.id != current.room && room.organization_id == current.organization);
+        rooms.retain(|room| {
+            (catalogue == Catalogue::Desktop || room.id != current.room)
+                && room.organization_id == current.organization
+        });
         rooms.sort_by(|a, b| {
             last_used(b)
                 .cmp(&last_used(a))
                 .then_with(|| a.id.cmp(&b.id))
         });
         let mut choices = Vec::new();
+        let mut need_current = catalogue == Catalogue::Desktop;
         for room in rooms {
-            if choices.len() == LISTED {
-                break;
+            if choices.len() >= LISTED {
+                if !need_current {
+                    break;
+                }
+                // The open conversation can be older than the catalogue limit.
+                if room.id != current.room {
+                    continue;
+                }
             }
-            match self.choice(room, current).await {
+            need_current &= room.id != current.room;
+            match self.choice(room, current, catalogue).await {
                 Ok(Some(choice)) => choices.push(choice),
                 Ok(None) => {}
                 Err(error)
@@ -256,8 +275,13 @@ impl Sessions {
 
     /// A session as `/resume` lists it, labelled by its name or else the
     /// viewer's first message; none when the view cannot read it or it is
-    /// empty.
-    async fn choice(&self, room: Room, current: &SessionConfig) -> Result<Option<Choice>> {
+    /// empty, except for the displayed desktop draft.
+    async fn choice(
+        &self,
+        room: Room,
+        current: &SessionConfig,
+        catalogue: Catalogue,
+    ) -> Result<Option<Choice>> {
         let bindings = self
             .kit
             .list_bindings(
@@ -273,7 +297,7 @@ impl Sessions {
         }) {
             return Ok(None);
         }
-        if empty(&self.kit, &room.id).await? {
+        if room.id != current.room && empty(&self.kit, &room.id).await? {
             return Ok(None);
         }
         let rows = self
@@ -290,32 +314,49 @@ impl Sessions {
         let mut context = RoomContext::new(room);
         context.bindings = bindings;
         context.recent_events = rows;
-        self.listed(&context, current).await.map(Some)
+        self.listed(&context, current, catalogue).await.map(Some)
     }
 
     /// A readable session's entry. A named one keeps its first message in
     /// the description, where the picker's filter still finds it.
-    async fn listed(&self, context: &RoomContext, current: &SessionConfig) -> Result<Choice> {
+    async fn listed(
+        &self,
+        context: &RoomContext,
+        current: &SessionConfig,
+        catalogue: Catalogue,
+    ) -> Result<Choice> {
         let room = &context.room;
         let id = room.id.to_string();
-        let first = self.label(context, current);
-        let (label, first) = match names::name(&self.kit, &room.id).await {
-            Some(name) => (name, format!("{first} · ")),
-            None => (first, String::new()),
-        };
-        let occupied = if self.services.sessions.busy(&id)? {
-            "Open in another instance · "
-        } else {
-            ""
-        };
-        let date = utc_minute(last_used(room).as_unix_millis());
-        let count = room.event_count;
-        let description = format!("{first}{occupied}{date} UTC · {count} events");
-        Ok(Choice::new(id, label).with_description(description))
+        let first = self.label(context, current).unwrap_or_default();
+        let name = names::name(&self.kit, &room.id).await;
+        let label = name
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| (!first.is_empty()).then_some(first.as_str()))
+            .unwrap_or(if room.id == current.room {
+                "New session"
+            } else {
+                "Conversation"
+            });
+        let mut detail = Vec::new();
+        if name.is_some() && !first.is_empty() && first != label {
+            detail.push(first.clone());
+        }
+        if room.id != current.room && self.services.sessions.busy(&id)? {
+            detail.push("Open in another instance".into());
+        }
+        let activity = last_used(room).as_unix_millis();
+        if catalogue == Catalogue::Resume {
+            detail.push(format!("{} UTC", utc_minute(activity)));
+            detail.push(format!("{} events", room.event_count));
+        }
+        let mut choice = Choice::new(id, label).with_description(detail.join(" · "));
+        choice.last_activity_ms = Some(activity);
+        Ok(choice)
     }
 
     /// The start of the viewer's first visible message, on one line.
-    fn label(&self, context: &RoomContext, current: &SessionConfig) -> String {
+    fn label(&self, context: &RoomContext, current: &SessionConfig) -> Option<String> {
         roomkit::visible_events(context, &self.channel)
             .iter()
             .find_map(|event| {
@@ -331,7 +372,6 @@ impl Sessions {
                 }
                 None
             })
-            .unwrap_or_else(|| "Conversation".into())
     }
 }
 

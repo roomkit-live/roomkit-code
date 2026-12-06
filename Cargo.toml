@@ -41,8 +41,8 @@ roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github
 roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "a88280c53785d29b392a25ef4883370ad6e4e40f", features = ["live"] }
 roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "a88280c53785d29b392a25ef4883370ad6e4e40f" }
 roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "a88280c53785d29b392a25ef4883370ad6e4e40f" }
-roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "5c8873e57d7169150a2e3e6363c0164b13bc05ee" }
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "5c8873e57d7169150a2e3e6363c0164b13bc05ee" }
+roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "6b13eb763477ca364dd8b9ab3df3ea03c5fecbca" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "6b13eb763477ca364dd8b9ab3df3ea03c5fecbca" }
 roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "cc007d0a021f40b06da1d4696650f3a8db0f6da9" }
 roomkit-tools-code = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "cc007d0a021f40b06da1d4696650f3a8db0f6da9" }
 roomkit-tools-coding-agent = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "cc007d0a021f40b06da1d4696650f3a8db0f6da9" }
@@ -67,7 +67,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 fs2 = "0.4"
 # PNG validation and encoding of private image attachments.
 base64 = "0.23"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+jiff = { version = "0.2", default-features = false, features = ["alloc"] }
 png = "0.18"
 sha2 = "0.11"
 # The session group's key seals its messages; the version RoomKit's crates use.

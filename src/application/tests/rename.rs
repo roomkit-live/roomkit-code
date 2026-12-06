@@ -239,5 +239,25 @@ async fn the_picker_lists_sessions_by_their_latest_message() {
     };
     let listed: Vec<&str> = choices.iter().map(|choice| choice.value.as_str()).collect();
     assert_eq!(listed, [first.as_str(), second.as_str()]);
+    let history = app
+        .router(&settings.workspace)
+        .history_choices(&app.view)
+        .await
+        .unwrap();
+    assert!(
+        history
+            .iter()
+            .any(|entry| entry.value == app.view.room.as_str())
+    );
+    let activity = |room: &roomkit::model::RoomId| {
+        history
+            .iter()
+            .find(|c| c.value == room.as_str())
+            .unwrap()
+            .last_activity_ms
+            .unwrap()
+    };
+    assert!(activity(&first) > activity(&second));
+    assert!(choices.iter().all(|c| c.description.contains(" UTC · ")));
     app.close().await.unwrap();
 }

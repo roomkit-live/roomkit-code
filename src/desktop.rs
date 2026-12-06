@@ -19,7 +19,7 @@ pub type ToolPresentations =
 /// Native frontend entry point, called on the main thread.
 pub type DesktopView = fn(Client, SessionObserver, ToolPresentations) -> io::Result<()>;
 
-/// Starts a read of the project's resumable conversations, excluding the displayed room.
+/// Starts a read of the project's conversations, including the displayed room when available.
 pub type HistoryLoader = Box<dyn Fn(&str) -> mpsc::Receiver<Result<Vec<Choice>, String>> + Send>;
 
 /// Native frontend that also displays the project's conversation catalogue.

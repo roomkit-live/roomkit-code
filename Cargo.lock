@@ -4851,7 +4851,6 @@ dependencies = [
  "async-stream",
  "axum",
  "base64 0.23.1",
- "chrono",
  "clap",
  "cpal 0.17.3",
  "fs2",
@@ -4859,6 +4858,7 @@ dependencies = [
  "futures-util",
  "hmac",
  "ignore",
+ "jiff 0.2.38",
  "minisign-verify",
  "png",
  "redis",
@@ -5423,7 +5423,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5c8873e57d7169150a2e3e6363c0164b13bc05ee#5c8873e57d7169150a2e3e6363c0164b13bc05ee"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=6b13eb763477ca364dd8b9ab3df3ea03c5fecbca#6b13eb763477ca364dd8b9ab3df3ea03c5fecbca"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5443,7 +5443,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-engine"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5c8873e57d7169150a2e3e6363c0164b13bc05ee#5c8873e57d7169150a2e3e6363c0164b13bc05ee"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=6b13eb763477ca364dd8b9ab3df3ea03c5fecbca#6b13eb763477ca364dd8b9ab3df3ea03c5fecbca"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -5458,7 +5458,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5c8873e57d7169150a2e3e6363c0164b13bc05ee#5c8873e57d7169150a2e3e6363c0164b13bc05ee"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=6b13eb763477ca364dd8b9ab3df3ea03c5fecbca#6b13eb763477ca364dd8b9ab3df3ea03c5fecbca"
 dependencies = [
  "serde",
  "serde_json",
@@ -5467,7 +5467,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5c8873e57d7169150a2e3e6363c0164b13bc05ee#5c8873e57d7169150a2e3e6363c0164b13bc05ee"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=6b13eb763477ca364dd8b9ab3df3ea03c5fecbca#6b13eb763477ca364dd8b9ab3df3ea03c5fecbca"
 dependencies = [
  "roomkit-tui-protocol",
 ]

@@ -92,6 +92,8 @@ skip = [
     { crate = "rustc-hash@=2.1.3", reason = "The desktop graph also requires 1.1.0 through naga, naga-types, wgpu-core" },
     { crate = "rustix@=1.1.6", reason = "The desktop graph also requires 0.38.44 through calloop, calloop-wayland-source, smithay-client-toolkit, winit" },
     { crate = "thiserror@=2.0.21", reason = "The desktop graph also requires 1.0.69 through calloop, jni, ndk, smithay-client-toolkit" },
+    { crate = "tiny-skia@=0.12.0", reason = "Rune uses resvg 0.50, while its Wayland title bar still requires tiny-skia 0.11.4" },
+    { crate = "tiny-skia-path@=0.12.0", reason = "Rune uses resvg 0.50, while its Wayland title bar still requires tiny-skia-path 0.11.4" },
     { crate = "thiserror-impl@=2.0.21", reason = "The desktop graph also requires 1.0.69 through thiserror" },
     { crate = "windows-sys@=0.52.0", reason = "The desktop graph also requires 0.45.0 through jni" },
     { crate = "windows-sys@=0.59.0", reason = "The desktop graph also requires 0.45.0 through jni" },
@@ -105,6 +107,8 @@ skip = [
     { crate = "windows_x86_64_msvc@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
 ]
 deny = [
+    { crate = "tiny-skia@=0.11.4", wrappers = ["sctk-adwaita"] },
+    { crate = "tiny-skia-path@=0.11.4", wrappers = ["tiny-skia"] },
     { crate = "prettyplease@=0.2.37", wrappers = ["bindgen"] },
     { crate = "shlex@=1.3.0", wrappers = ["bindgen"] },
     { crate = "block-buffer@=0.10.4", wrappers = ["digest"] },

@@ -1,6 +1,6 @@
 //! Local probes run only when the user requests a check.
 use super::*;
-use roomkit_tui::protocol::{PanelSection, SidebarTone as Tone};
+use roomkit_tui::protocol::{PanelDetail, PanelSection, SidebarTone as Tone};
 
 impl Diagnostics {
     pub(crate) async fn checks(
@@ -16,8 +16,11 @@ impl Diagnostics {
                 .is_ok()
         });
         let workspace = if workspace_check {
-            PanelSection::new("Workspace is readable", workspace.display().to_string())
-                .with_tone(Tone::Success)
+            PanelSection::from_details(
+                "Workspace is readable",
+                vec![PanelDetail::new("Directory", workspace.display().to_string()).mono()],
+            )
+            .with_tone(Tone::Success)
         } else {
             PanelSection::new(
                 "Workspace cannot be read",
