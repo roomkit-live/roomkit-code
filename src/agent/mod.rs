@@ -226,7 +226,8 @@ pub(crate) async fn create(
         tool_search_pinned: preamble.pinned,
         ..AiChannelOptions::default()
     };
-    let provider = crate::project_memory::AgentProvider::new(provider, recall);
+    let provider =
+        crate::project_memory::AgentProvider::new(provider, recall, preamble.tool_snapshot);
     let agent = AiChannel::new(ChannelId::new(channel)?, provider, options)?;
     Ok((
         PreparedAgent {

@@ -132,10 +132,27 @@ fn past_search_thresholds(tokens: usize, count: usize, window: Option<u64>) -> b
 pub(super) struct Preamble {
     pub prompt: String,
     pub inventory: Inventory,
+    pub tool_snapshot: String,
     /// Whether any catalogue is served through RoomKit Tool Search.
     pub search: bool,
     /// Selected tools declared from the first request.
     pub pinned: Vec<String>,
+}
+
+/// A compact catalogue for the application instruction that follows the user's message.
+fn tool_snapshot(tools: &[AiTool], search: bool) -> String {
+    let mut names: Vec<_> = tools.iter().map(|tool| tool.name.as_str()).collect();
+    names.push(READ_STORED_RESULT);
+    names.sort_unstable();
+    let discovery = if search {
+        "Use find_tools for deferred tools and list_tools for an overview."
+    } else {
+        "Tool discovery is off."
+    };
+    format!(
+        "Current tool configuration for this agent. Use this snapshot when earlier messages describe different capabilities.\nConfigured tools: {}.\n{discovery}",
+        names.join(", ")
+    )
 }
 
 /// What the prompt states of an agent's shell and background jobs.
@@ -234,6 +251,7 @@ pub(super) fn preamble(
     Preamble {
         prompt: format!("{base}\n{context}\n{ACTIVITY_INSTRUCTIONS}"),
         inventory: Inventory { tools, composition },
+        tool_snapshot: tool_snapshot(&listed, search),
         search,
         pinned,
     }

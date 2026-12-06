@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When an agent’s tools change, its next turn in an open conversation receives the current tool list and discovery setting alongside the user’s message.
+
 - Desktop Voice settings, MCP servers and Skills have dedicated pages for audio devices, voice profiles, server tools and per-agent skill access.
 - Diagnostics separates conversation incidents, earlier runs, application activity and technical records. Run local checks for the workspace, conversation database, diagnostic directory and provider configuration.
 

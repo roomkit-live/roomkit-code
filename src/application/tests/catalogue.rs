@@ -64,6 +64,50 @@ async fn selecting_the_native_catalog_serves_every_local_tool() {
 }
 
 #[tokio::test]
+async fn editing_machine_tools_updates_the_next_turn_of_the_open_conversation() {
+    use crate::names::{COMPUTER_ACT as ACT, COMPUTER_LIST_WINDOWS as LIST};
+
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::with_answer(vec![], "Only observation was available.").await;
+    let mut settings = settings(project.path(), state.path(), &mock.base_url);
+    settings.context_window = Some(200_000);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    for (operation, selection) in [
+        ("observe", Some(LIST.to_owned())),
+        ("enable-action", Some(format!("{LIST},{ACT}"))),
+        ("continue", None),
+        ("disable-action", Some(LIST.to_owned())),
+    ] {
+        if let Some(tools) = selection {
+            edit_profile(&mut app, "agents", "edit:code", &[("tools", &tools)]).await;
+        }
+        turn_operation(&app, operation).await;
+    }
+    {
+        let requests = mock.requests.lock().unwrap();
+        assert_eq!(requests.len(), 4);
+        for (i, request) in requests.iter().enumerate() {
+            let enabled = matches!(i, 1 | 2);
+            let declared = request["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["function"]["name"] == ACT);
+            assert_eq!(declared, enabled);
+            let messages = request["messages"].as_array().unwrap();
+            let current = messages.last().unwrap()["content"].as_str().unwrap();
+            assert_eq!(current.contains("Configured tools: "), i != 2);
+            assert_eq!(current.contains(ACT), i == 1);
+            if i != 2 {
+                assert!(current.contains(LIST));
+            }
+        }
+    }
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn desktop_tools_follow_profile_selection_and_send_pixels_only_with_vision() {
     use crate::names::{COMPUTER_INSPECT_WINDOW as INSPECT, COMPUTER_LIST_WINDOWS as LIST};
     let root = tempfile::tempdir().unwrap();

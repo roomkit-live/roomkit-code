@@ -107,7 +107,14 @@ impl Profiles {
         }
         let servers: Vec<String> = state.store.servers().servers.keys().cloned().collect();
         let configured = !servers.is_empty();
-        let breakdown = context(composition, instructions);
+        let tool_snapshot = state
+            .runtime
+            .slots
+            .get(current.agent.as_str())
+            .and_then(|slot| slot.configuration(current.room.as_str()).ok())
+            .and_then(|agent| agent.provider()?.tool_snapshot().map(|note| 2 + note.len()))
+            .unwrap_or_default();
+        let breakdown = context(composition, instructions + tool_snapshot);
         drop(state);
         let mcp = self.mcp_service.sidebar(&servers, agent.as_ref()).await;
         (

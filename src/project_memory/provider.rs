@@ -4,31 +4,35 @@ use crate::providers::CodeProvider;
 use roomkit_ai::{
     AiContext, AiProvider, AiResponse, ModelInfo, ProviderError, ProviderStream, TextStream,
 };
-use std::{borrow::Cow, future::poll_fn};
+use std::{borrow::Cow, future::poll_fn, sync::Arc};
 
 #[derive(Clone)]
 pub(crate) struct AgentProvider {
     inner: CodeProvider,
     view: Option<View>,
-    text_chat: bool,
+    tool_snapshot: Option<Arc<str>>,
 }
 impl AgentProvider {
-    pub fn new(inner: CodeProvider, view: Option<View>) -> Self {
+    pub fn new(inner: CodeProvider, view: Option<View>, tool_snapshot: String) -> Self {
         Self {
             inner,
             view,
-            text_chat: false,
+            tool_snapshot: Some(tool_snapshot.into()),
         }
     }
     pub(crate) fn text_chat(inner: CodeProvider) -> Self {
         Self {
             inner,
             view: None,
-            text_chat: true,
+            tool_snapshot: None,
         }
     }
     pub(crate) fn is_text_chat(&self) -> bool {
-        self.text_chat
+        self.tool_snapshot.is_none()
+    }
+
+    pub(crate) fn tool_snapshot(&self) -> Option<&str> {
+        self.tool_snapshot.as_deref()
     }
 
     async fn request<'a>(&self, ctx: &'a AiContext) -> Cow<'a, AiContext> {
@@ -106,7 +110,7 @@ mod tests {
         let Ok(inner) = models.provider(&crate::providers::uzu::default_model(), None) else {
             return Ok(());
         };
-        let coding = AgentProvider::new(inner.clone(), None);
+        let coding = AgentProvider::new(inner.clone(), None, String::new());
         let chat = AgentProvider::text_chat(inner);
         let ctx = AiContext {
             tools: vec![AiTool::new("read", "Read a file")?],

@@ -123,7 +123,7 @@ impl AgentSlot {
     /// when it keeps one, else the agent's own. A conversation whose own
     /// could not be assembled runs no turn, rather than one on another
     /// model.
-    fn configuration(&self, room: &str) -> Fitted {
+    pub(super) fn configuration(&self, room: &str) -> Fitted {
         if let Some(fitted) = crate::sync::read(&self.fitted).get(room) {
             return fitted.clone();
         }
@@ -168,6 +168,7 @@ impl AgentSlot {
         told: Option<String>,
         worker: Option<&'static str>,
         profile: &str,
+        tool_snapshot: Option<&str>,
     ) -> String {
         let (room, agent) = (event.room_id.as_str(), self.id.as_str());
         // Its answers and its rows of tool calls, whose results carry the
@@ -176,7 +177,11 @@ impl AgentSlot {
             .iter()
             .any(|past| past.id != event.id && past.source.channel_id == self.id);
         self.instructions.begin(room, agent, earlier).await;
-        let project = self.instructions.load(vec![], true).await.render();
+        let mut project = self.instructions.load(vec![], true).await.render();
+        if let Some(tools) = tool_snapshot {
+            project.push_str("\n\n");
+            project.push_str(tools);
+        }
         self.compactions.tell_snapshot(room, agent, &project);
         let (engine, told) = engine_first(event, told);
         let mut parts: Vec<String> = engine.into_iter().collect();
@@ -244,6 +249,7 @@ impl AgentSlot {
         event: RoomEvent,
         context: &mut RoomContext,
         profile: &str,
+        tool_snapshot: Option<&str>,
     ) -> RoomEvent {
         match event.r#type {
             EventType::Message => {
@@ -252,7 +258,14 @@ impl AgentSlot {
                 }
                 let worker = crate::delegation::worker_note(&context.room);
                 let instruction = self
-                    .instruction(&event, &context.recent_events, None, worker, profile)
+                    .instruction(
+                        &event,
+                        &context.recent_events,
+                        None,
+                        worker,
+                        profile,
+                        tool_snapshot,
+                    )
                     .await;
                 let mut input = RoomEvent::new(
                     event.room_id.clone(),
@@ -271,7 +284,14 @@ impl AgentSlot {
                 let told = roomkit_core::rules::transcoding::text_of(&event.content);
                 let worker = crate::delegation::worker_note(&context.room);
                 let instruction = self
-                    .instruction(&event, &context.recent_events, Some(told), worker, profile)
+                    .instruction(
+                        &event,
+                        &context.recent_events,
+                        Some(told),
+                        worker,
+                        profile,
+                        tool_snapshot,
+                    )
                     .await;
                 let mut input = event;
                 input.content = TextContent::new(instruction).into();
@@ -400,7 +420,9 @@ impl Channel for AgentSlot {
         let input = if agent.provider().is_some_and(|p| p.is_text_chat()) {
             event
         } else {
-            self.turn_input(event, &mut context, profile).await
+            let tool_snapshot = agent.provider().and_then(|p| p.tool_snapshot());
+            self.turn_input(event, &mut context, profile, tool_snapshot)
+                .await
         };
         agent.on_event(input, binding, context).await
     }
