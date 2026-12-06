@@ -160,6 +160,15 @@ def save_pool(term, fields, notice="Executor settings saved"):
     term.wait(notice, offset)
 
 
+def close_failed_form(term):
+    # The first Escape dismisses the error, the second closes the settings underneath.
+    offset = len(term.output)
+    os.write(term.master, b"\x1b")
+    time.sleep(.3)
+    os.write(term.master, b"\x1b")
+    term.wait("Tab commands", offset)
+
+
 def configure_pool(command, env, group, *, worker):
     """Save the worker's local configuration without running the service in the editor."""
     clean = {key: value for key, value in env.items() if key != "ROOMKIT_EXECUTOR_REDIS_URL"}
@@ -183,7 +192,7 @@ def eventually(predicate, message):
 
 def scenario(term, server, spare):
     term.send("/executors", "2/2 online")
-    offset = term.send("macbook", "Inspect reviewer")
+    offset = term.send("macbook", "Reviewer")
     term.wait(str(server.workspaces["macbook"]), offset)
     term.wait(server.version, offset)
     offset = len(term.output)
@@ -204,8 +213,7 @@ def scenario(term, server, spare):
     term.send("review-two", "Submitted review-two.")
     term.send("/executors tasks", "all matching slots busy")
     save_pool(term, [b"\x1b[D"], "Finish or cancel")
-    os.write(term.master, b"\x1b")
-    time.sleep(.3)
+    close_failed_form(term)
     term.send("ordinary-read", "Submitted ordinary-read.")
     eventually(lambda: server.finished.get("ordinary-read") == "linux", "Linux did not read its marker")
     assert "review-two" not in server.started
@@ -442,8 +450,7 @@ def main():
         rust_scenario(fresh, server, root)
         save_pool(fresh, [b"", b"", b"redis://127.0.0.1:1/"],
                   ("Redis did not answer", "Cannot reach the executor pool"))
-        os.write(fresh.master, b"\x1b")
-        time.sleep(.3)
+        close_failed_form(fresh)
         saved = json.loads(next((root / "owner-state").glob("projects/*/executors.json")).read_text())
         assert saved["url"] == url.decode(), "A failed connection overwrote the saved URL"
         fresh.send(INVENTORY_QUESTION, "Live inventory includes the MacBook and Linux workstation.")

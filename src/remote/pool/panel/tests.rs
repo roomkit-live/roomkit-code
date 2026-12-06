@@ -69,7 +69,7 @@ fn a_large_worker_offers_all_its_profiles_in_the_picker() -> Result<(), String> 
     assert!(
         panel.actions.iter().any(|a| a.value == "profiles:laptop") && panel.actions.len() <= 64
     );
-    let CommandResult::Events(events) = profile_picker("room", &rows, "laptop") else {
+    let CommandResult::Events(events) = profile_picker("room", &rows, "laptop", 0) else {
         return Err("missing profiles".into());
     };
     let [Event::Choices { choices, .. }] = events.as_slice() else {
@@ -95,18 +95,41 @@ fn a_legacy_advertisement_keeps_its_unknown_workspace_and_version() -> crate::Re
     object.remove("commit_tests");
     row.worker = serde_json::from_value(legacy)?;
     assert!(row.worker.checkout.is_none() && !row.worker.commit_tests);
-    let details = resource_lines(&row);
+    let details = super::worker::resource_sections(&row)
+        .into_iter()
+        .flat_map(|s| s.details)
+        .collect::<Vec<_>>();
     assert!(
         details
             .iter()
-            .any(|l| l.starts_with("Workspace") && l.ends_with("Not reported"))
+            .any(|l| l.label == "Workspace" && l.value == "Not reported")
     );
     assert!(
         details
             .iter()
-            .any(|l| l.starts_with("Version") && l.ends_with("Not reported"))
+            .any(|l| l.label == "Version" && l.value == "Not reported")
     );
     assert_eq!(worker_choice(&row).label, "laptop · Online");
+    row.used = row.worker.slots;
+    assert_eq!(
+        worker_choice(&row)
+            .setting
+            .ok_or("missing worker status")?
+            .status,
+        "Busy"
+    );
+    row.serving = false;
+    assert_eq!(
+        worker_choice(&row)
+            .setting
+            .ok_or("missing worker status")?
+            .status,
+        "Offline"
+    );
+    assert_eq!(
+        super::worker::resource_sections(&row)[0].title,
+        "Last reported capacity"
+    );
     row.worker.workspace = Some("/tmp/project\ncopy".into());
     assert_eq!(row.worker.workspace_display(), "/tmp/project\\ncopy");
     Ok(())

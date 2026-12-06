@@ -185,6 +185,7 @@ def verify_history(find, process, model):
     editor = find("Message", Atspi.Role.ENTRY)
     click(editor)
     xdo("type", "Keep this draft")
+    wait_for(lambda: Atspi.Text.get_text(editor, 0, -1) == "Keep this draft", "draft before switching", process)
     check_history_positions(find)
     check_history_scroll(find, process)
     search_history(find, "no such conversation")
@@ -243,6 +244,8 @@ def desktop(binary, args, env, project, model):
                                         capture_output=True, text=True)
                 return result.stdout.strip().splitlines()
             windows = wait_for(window, "native window", process)
+            geometry = subprocess.check_output(["xdotool", "getwindowgeometry", "--shell", windows[0]], text=True)
+            assert {"WIDTH=1180", "HEIGHT=800"}.issubset(geometry.splitlines()), geometry
             verify_window_icon(windows[0])
             xdo("windowfocus", windows[0])
             find("Message", Atspi.Role.ENTRY)

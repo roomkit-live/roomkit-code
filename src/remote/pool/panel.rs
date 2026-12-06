@@ -1,9 +1,56 @@
-//! The pool directory, its worker and profile details, and conversation placements.
+//! Worker availability, advertised profiles and placements for the current conversation.
 use super::{Scheduler, registry::Row};
-use roomkit_tui::protocol::{Choice, Event, PanelSpec};
+use roomkit_tui::protocol::{
+    Choice, Event, PanelDetail, PanelSection, PanelSpec, SettingRole, SidebarTone,
+};
 use roomkit_tui_engine::{CommandResult, SessionConfig};
 
 const COMMAND: &str = "executors";
+// Leave space for paging and workspace actions within the terminal's 500-choice limit.
+const PAGE_SIZE: usize = 495;
+
+fn toolbar(value: &str, label: &str) -> Choice {
+    Choice::new(value, label).with_setting("", SettingRole::Toolbar, "")
+}
+
+fn back(value: &str, label: impl Into<String>) -> Choice {
+    Choice::new(value, label).with_setting("", SettingRole::Back, "")
+}
+
+fn controls() -> Vec<Choice> {
+    vec![
+        toolbar("tasks", "Task placements")
+            .with_description("See which workers are handling this conversation’s tasks"),
+        toolbar("refresh", "Refresh").with_description("Reload worker availability"),
+        toolbar("configure", "Configure this workspace"),
+    ]
+}
+
+fn screen(room: &str, panel: PanelSpec) -> CommandResult {
+    CommandResult::Events(vec![Event::Panel {
+        conversation: room.into(),
+        panel: panel.with_dismiss("dismiss"),
+    }])
+}
+
+fn panel_spec(title: &str, body: &str) -> PanelSpec {
+    PanelSpec::new(uuid::Uuid::new_v4().to_string(), COMMAND, title, body)
+}
+
+fn empty(
+    room: &str,
+    title: &str,
+    heading: &str,
+    help: &str,
+    actions: Vec<Choice>,
+) -> CommandResult {
+    screen(
+        room,
+        panel_spec(title, "")
+            .with_empty_state(heading, help)
+            .with_actions(actions),
+    )
+}
 
 pub(crate) async fn panel(
     pool: Option<&Scheduler>,
@@ -14,39 +61,41 @@ pub(crate) async fn panel(
     if arguments == "dismiss" {
         return Ok(CommandResult::Events(vec![]));
     }
-    let configure = Choice::new("configure", "Configure this workspace");
     let Some(pool) = pool else {
-        return Ok(detail(
+        return Ok(empty(
             room,
-            "Executor pool · beta",
-            "Scheduling is off for this session.",
-            vec![configure],
+            "Executors · This workspace",
+            "Remote scheduling is off",
+            "Tasks currently run on this machine. Configure a shared Redis connection and pool group to delegate work to other machines.",
+            vec![toolbar("configure", "Configure this workspace")],
         ));
     };
-    let title = format!("Executor pool · {} · beta", pool.group());
+    let title = format!("Executors · {} · beta", pool.group());
     if arguments == "tasks" {
         return Ok(placements(room, pool));
     }
     let rows = match pool.inventory().rows().await {
         Ok(rows) => rows,
         Err(reason) => {
-            return Ok(detail(
+            let message =
+                format!("{reason}. Check the Redis connection and pool group, then refresh.");
+            return Ok(screen(
                 room,
-                &title,
-                &format!("Inventory unavailable. {reason}."),
-                vec![
-                    Choice::new("refresh", "Refresh"),
-                    configure,
-                    Choice::new("tasks", "Task placements"),
-                ],
+                panel_spec(&title, &message)
+                    .with_sections(vec![
+                        PanelSection::new("Worker inventory unavailable", &message)
+                            .with_tone(SidebarTone::Error),
+                    ])
+                    .with_actions(controls()),
             ));
         }
     };
     if let Some(name) = arguments.strip_prefix("worker:") {
         return Ok(worker_details(room, &rows, name));
     }
-    if let Some(name) = arguments.strip_prefix("profiles:") {
-        return Ok(profile_picker(room, &rows, name));
+    if let Some(target) = arguments.strip_prefix("profiles:") {
+        let (name, page) = target.split_once('/').unwrap_or((target, "0"));
+        return Ok(profile_picker(room, &rows, name, page.parse().unwrap_or(0)));
     }
     if let Some((name, id)) = arguments
         .strip_prefix("profile:")
@@ -56,35 +105,57 @@ pub(crate) async fn panel(
     }
     let page = arguments
         .strip_prefix("page:")
-        .and_then(|value| value.parse().ok())
+        .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     Ok(directory(room, &title, rows, page))
 }
 
 fn placements(room: &str, pool: &Scheduler) -> CommandResult {
-    let rows = pool.queue.report(room);
-    let body = if rows.is_empty() {
-        "No remote tasks in this conversation.".into()
-    } else {
-        rows.join("\n")
-    };
-    detail(
+    let (active, recent) = pool.queue.report(room);
+    let actions = vec![
+        back("refresh", "All executors"),
+        toolbar("tasks", "Refresh"),
+    ];
+    if active.is_empty() && recent.is_empty() {
+        return empty(
+            room,
+            "Task placements",
+            "No remote tasks in this conversation",
+            "When an agent delegates work to the pool, its waiting reason or assigned worker appears here.",
+            actions,
+        );
+    }
+    let sections = [("Active tasks", active), ("Recent placements", recent)]
+        .into_iter()
+        .filter(|(_, rows)| !rows.is_empty())
+        .map(|(title, rows)| PanelSection::new(title, rows.join("\n")))
+        .collect();
+    report(
         room,
-        "Task placements",
-        &body,
-        vec![Choice::new("tasks", "Refresh"), back()],
+        "Task placements · This conversation",
+        sections,
+        actions,
     )
 }
 
 fn directory(room: &str, title: &str, mut rows: Vec<Row>, page: usize) -> CommandResult {
-    // Leave room for navigation in the terminal's 500-choice catalogue.
-    const PAGE_SIZE: usize = 495;
+    if rows.is_empty() {
+        return empty(
+            room,
+            title,
+            "No workers registered",
+            "On the machine that will run tasks, configure the same pool group and Redis connection, then start roomkit-code --executor. Refresh to see it here.",
+            controls(),
+        );
+    }
     rows.sort_by(|a, b| {
         b.online()
             .cmp(&a.online())
+            .then_with(|| (b.free_slots() > 0).cmp(&(a.free_slots() > 0)))
             .then_with(|| a.worker.name.cmp(&b.worker.name))
     });
-    let last = rows.len().saturating_sub(1) / PAGE_SIZE;
+    let online = rows.iter().filter(|r| r.online()).count();
+    let last = (rows.len() - 1) / PAGE_SIZE;
     let page = page.min(last);
     let mut choices: Vec<_> = rows
         .iter()
@@ -93,225 +164,74 @@ fn directory(room: &str, title: &str, mut rows: Vec<Row>, page: usize) -> Comman
         .map(worker_choice)
         .collect();
     if page < last {
-        choices.push(Choice::new(format!("page:{}", page + 1), "More executors"));
+        choices.push(toolbar(&format!("page:{}", page + 1), "More executors"));
     }
     if page > 0 {
-        choices.push(Choice::new(
-            format!("page:{}", page - 1),
-            "Previous executors",
-        ));
+        choices.push(toolbar(&format!("page:{}", page - 1), "Previous executors"));
     }
-    choices.extend([
-        Choice::new("tasks", "Task placements").with_description("This conversation"),
-        Choice::new("refresh", "Refresh").with_description("Reload the worker inventory"),
-        Choice::new("configure", "Configure this workspace")
-            .with_description("Scheduling and worker settings"),
-    ]);
-    let online = rows.iter().filter(|r| r.online()).count();
-    let status = if rows.is_empty() {
-        "No workers registered".to_owned()
-    } else {
-        format!("{online}/{} online", rows.len())
-    };
+    choices.extend(controls());
     CommandResult::Events(vec![Event::Choices {
         conversation: room.into(),
         command: COMMAND.into(),
-        title: format!("{title} · {status}"),
+        title: format!("{title} · {online}/{} online", rows.len()),
         choices,
     }])
 }
 
-fn back() -> Choice {
-    Choice::new("refresh", "All executors")
-}
-
-fn detail(room: &str, title: &str, body: &str, actions: Vec<Choice>) -> CommandResult {
-    let panel = PanelSpec::new(uuid::Uuid::new_v4().to_string(), COMMAND, title, body)
-        .with_actions(actions)
-        .with_dismiss("dismiss");
-    CommandResult::Events(vec![Event::Panel {
-        conversation: room.into(),
-        panel,
-    }])
+fn worker_status(row: &Row) -> &'static str {
+    if !row.online() {
+        "Offline"
+    } else if row.free_slots() == 0 {
+        "Busy"
+    } else {
+        "Online"
+    }
 }
 
 fn worker_choice(row: &Row) -> Choice {
     let w = &row.worker;
-    let status = if row.online() { "Online" } else { "Offline" };
     let free = row.free_slots();
-    let mut description = format!("{}/{} · {free}/{} slots free", w.os, w.arch, w.slots);
-    for (k, v) in &w.labels {
-        description.push_str(&format!(" · {k}={v}"));
-    }
+    let status = worker_status(row);
+    let mut description = format!("{} / {}", w.os, w.arch);
     if row.online() {
-        if let Some(busy) = w.metrics.busy {
-            description.push_str(&format!(" · CPU {busy}%"));
-        }
         description.push_str(&format!(
-            " · {:.1} GiB free",
+            " · {free}/{} slots free · {:.1} GiB available",
+            w.slots,
             w.metrics.available_mib as f64 / 1024.0
         ));
     }
-    let mut title = format!("{} · {status}", w.name);
-    if let Some(version) = &w.version {
-        title.push_str(&format!(" · v{version}"));
+    for (k, v) in &w.labels {
+        description.push_str(&format!(" · {k}={v}"));
     }
-    Choice::new(format!("worker:{}", w.name), title).with_description(description)
-}
-
-fn worker_details(room: &str, rows: &[Row], name: &str) -> CommandResult {
-    let Some(row) = rows.iter().find(|r| r.worker.name == name) else {
-        return detail(
-            room,
-            "Executor details",
-            "This worker is no longer registered.",
-            vec![back()],
-        );
-    };
-    let w = &row.worker;
-    let status = if row.online() { "Online" } else { "Offline" };
-    let mut body = resource_lines(row);
-    body.extend([String::new(), "Agent profiles".into()]);
-    let mut actions = Vec::new();
-    // Keep the worker sheet compact; larger catalogues have their own filter.
-    const PREVIEW: usize = 5;
-    for (i, p) in w.profiles.iter().take(PREVIEW).enumerate() {
-        let default = if i == 0 { " (default)" } else { "" };
-        body.push(format!("  {}{default} · {}", p.id, p.model));
-        actions.push(Choice::new(
-            format!("profile:{name}/{}", p.id),
-            format!("Inspect {}", p.id),
-        ));
-    }
-    if w.profiles.len() > PREVIEW {
-        body.push(format!("  … and {} more", w.profiles.len() - PREVIEW));
-        actions = vec![Choice::new(
-            format!("profiles:{name}"),
-            format!("Browse {} profiles", w.profiles.len()),
-        )];
-    }
-    if w.profiles.is_empty() {
-        body.push(format!(
-            "  {}",
-            w.model.as_deref().unwrap_or("No profiles reported")
-        ));
-    }
-    actions.push(back());
-    detail(
-        room,
-        &format!("{name} · {status}"),
-        &body.join("\n"),
-        actions,
+    Choice::new(
+        format!("worker:{}", w.name),
+        format!("{} · {status}", w.name),
     )
+    .with_description(description)
+    .with_setting("Workers", SettingRole::Row, status)
 }
 
-fn resource_lines(row: &Row) -> Vec<String> {
-    let w = &row.worker;
-    let m = &w.metrics;
-    let labels = w
-        .labels
+fn report(
+    room: &str,
+    title: &str,
+    sections: Vec<PanelSection>,
+    actions: Vec<Choice>,
+) -> CommandResult {
+    let body = sections
         .iter()
-        .map(|(k, v)| format!("{k}={v}"))
+        .map(|s| format!("{}\n{}", s.title, s.body))
         .collect::<Vec<_>>()
-        .join(", ");
-    let host = w.host_os.as_deref().unwrap_or("unknown");
-    let cpu = m
-        .busy
-        .map_or_else(|| "sampling".into(), |n| format!("{n}% busy"));
-    let load = m
-        .load
-        .map_or_else(|| "unknown".into(), |n| format!("{n:.2}"));
-    let mut body = vec![
-        format!("Workspace  {}", w.workspace_display()),
-        format!(
-            "Version    {}",
-            w.version.as_deref().unwrap_or("Not reported")
-        ),
-        format!("System     {}/{} · host {host}", w.os, w.arch),
-        format!("Capacity   {}/{} slots free", row.free_slots(), w.slots),
-        format!("CPU        {} cores · {cpu} · load {load}", m.cpus),
-        format!(
-            "Memory     {:.1} GiB available",
-            m.available_mib as f64 / 1024.0
-        ),
-    ];
-    if let Some(checkout) = &w.checkout {
-        body.push(format!("Git        {}", checkout.display()));
-    }
-    if w.supports_commit_tests()
-        && w.profiles
-            .iter()
-            .any(|p| p.tools.iter().any(|t| t == super::CARGO_TEST))
-    {
-        body.push("Tests      Isolated Git commit available with cargo_test".into());
-    }
-    if !labels.is_empty() {
-        body.push(format!("Labels     {labels}"));
-    }
-    body
-}
-
-fn profile_picker(room: &str, rows: &[Row], name: &str) -> CommandResult {
-    let Some(row) = rows.iter().find(|r| r.worker.name == name) else {
-        return worker_details(room, rows, name);
-    };
-    let mut choices: Vec<_> = row
-        .worker
-        .profiles
-        .iter()
-        .enumerate()
-        .map(|(i, profile)| {
-            let label = if i == 0 {
-                format!("{} (default)", profile.id)
-            } else {
-                profile.id.clone()
-            };
-            Choice::new(format!("profile:{name}/{}", profile.id), label)
-                .with_description(profile.model.clone())
-        })
-        .collect();
-    choices.push(Choice::new(
-        format!("worker:{name}"),
-        format!("Back to {name}"),
-    ));
-    CommandResult::Events(vec![Event::Choices {
-        conversation: room.into(),
-        command: COMMAND.into(),
-        title: format!("{name} · Agent profiles"),
-        choices,
-    }])
-}
-
-fn profile_details(room: &str, rows: &[Row], name: &str, id: &str) -> CommandResult {
-    let profile = rows
-        .iter()
-        .find(|r| r.worker.name == name)
-        .and_then(|r| r.worker.profiles.iter().find(|p| p.id == id));
-    let Some(p) = profile else {
-        return detail(
-            room,
-            "Profile details",
-            "This profile is no longer advertised.",
-            vec![back()],
-        );
-    };
-    let mut body = vec![
-        p.label.clone(),
-        format!("Model   {}", p.model),
-        String::new(),
-        format!("Tools ({})", p.tools.len()),
-    ];
-    body.extend(p.tools.iter().map(|t| format!("  {t}")));
-    detail(
+        .join("\n\n");
+    screen(
         room,
-        &format!("{name} · {id}"),
-        &body.join("\n"),
-        vec![
-            Choice::new(format!("worker:{name}"), format!("Back to {name}")),
-            back(),
-        ],
+        panel_spec(title, &body[..body.floor_char_boundary(65_536)])
+            .with_sections(sections)
+            .with_actions(actions),
     )
 }
+
+mod worker;
+use worker::{profile_details, profile_picker, worker_details};
 
 #[cfg(test)]
 mod tests;

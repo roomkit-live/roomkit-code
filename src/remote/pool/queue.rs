@@ -81,12 +81,20 @@ impl Entry {
         let placement = match &self.placement {
             Some(w) if active => format!("running on {w}"),
             Some(w) => format!("assigned to {w}"),
+            None if !active => format!("ended before assignment · {}", self.reason),
             None => match &self.req.profile {
                 Some(profile) => format!("queued · {} · profile {profile}", self.reason),
                 None => format!("queued · {}", self.reason),
             },
         };
-        format!("{} · {placement} · {}", self.task, self.title)
+        let title = if !self.title.is_empty() {
+            &self.title
+        } else if !self.task.is_empty() {
+            &self.task
+        } else {
+            "Conversation turn"
+        };
+        format!("{title} · {placement}")
     }
 }
 /// The worker the turn `r` asks for names: the one its post or its task
@@ -198,16 +206,25 @@ impl Queue {
             .clone()
     }
 
-    pub fn report(&self, room: &str) -> Vec<String> {
+    pub fn report(&self, room: &str) -> (Vec<String>, Vec<String>) {
         let state = lock(&self.state);
-        state
-            .active
-            .values()
-            .map(|e| (e, true))
-            .chain(state.recent.iter().rev().map(|e| (e, false)))
-            .filter(|(e, _)| e.room == room || (e.parent == room && e.delegated_turn.is_some()))
-            .map(|(e, active)| e.describe(active))
-            .collect()
+        let visible =
+            |e: &&Entry| e.room == room || (e.parent == room && e.delegated_turn.is_some());
+        (
+            state
+                .active
+                .values()
+                .filter(visible)
+                .map(|e| e.describe(true))
+                .collect(),
+            state
+                .recent
+                .iter()
+                .rev()
+                .filter(visible)
+                .map(|e| e.describe(false))
+                .collect(),
+        )
     }
 }
 impl Ticket {

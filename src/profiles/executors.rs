@@ -46,6 +46,7 @@ pub(super) struct Pending {
     room: String,
     id: String,
     document: Document<PoolSettings>,
+    profiles: ProfileNames,
 }
 
 impl Profiles {
@@ -79,12 +80,13 @@ impl Profiles {
     async fn open_executor_form(&self, current: &SessionConfig) -> Result<CommandResult, String> {
         let document = PoolSettings::open(&self.state_dir, &self.workspace)?;
         let mut state = self.state.lock().await;
-        let available = state
-            .store
-            .agents()
-            .into_iter()
-            .map(|(agent, _)| agent.id)
-            .collect::<Vec<_>>();
+        let available = ProfileNames::new(
+            state
+                .store
+                .agents()
+                .into_iter()
+                .map(|(agent, _)| (agent.id, agent.label)),
+        );
         let id = uuid::Uuid::new_v4().to_string();
         let mut effective = document.value.clone();
         if let Some(active) = self.executors.active() {
@@ -96,6 +98,7 @@ impl Profiles {
             room: current.room.to_string(),
             id,
             document,
+            profiles: available,
         }));
         Ok(CommandResult::Events(vec![Event::Form {
             conversation: current.room.as_str().into(),
@@ -109,15 +112,21 @@ impl Profiles {
         form: &str,
         values: &FormValues,
     ) -> Result<CommandResult, String> {
-        let pending = |state: &State| match &state.pending {
-            Some(PendingUi::Executor(p)) if p.id == form && p.room == current.room.as_str() => {
-                Ok(p.document.value.clone())
+        fn pending<'a>(
+            state: &'a State,
+            room: &str,
+            form: &str,
+        ) -> Result<&'a Pending, &'static str> {
+            match &state.pending {
+                Some(PendingUi::Executor(p)) if p.id == form && p.room == room => Ok(p),
+                _ => Err("Reopen /executors configure before saving"),
             }
-            _ => Err("Reopen /executors configure before saving"),
-        };
+        }
+        let room = current.room.as_str();
         let saved = {
             let state = self.state.lock().await;
-            let saved = submitted(&pending(&state)?, values)?;
+            let draft = pending(&state, room, form)?;
+            let saved = submitted(&draft.document.value, values, &draft.profiles)?;
             validate_profiles(&state.store, &saved)?;
             saved
         };
@@ -128,7 +137,7 @@ impl Profiles {
         let mut state = self.state.lock().await;
         // The form may have been closed or reopened meanwhile.
         let lease = state.store.edit_lease();
-        let checked = match (lease.as_ref(), pending(&state)) {
+        let checked = match (lease.as_ref(), pending(&state, room, form)) {
             (Err(error), _) => Err(error.to_string()),
             (Ok(_), Ok(_)) => state
                 .reload_agents()
@@ -183,7 +192,86 @@ fn text(name: &str, title: &str, value: &str, help: &str) -> FormField {
         .with_help(help)
 }
 
-fn editor(id: &str, saved: &PoolSettings, profiles: &[String]) -> FormSpec {
+/// Resolve names against the choices shown when the form opened. IDs remain valid inputs.
+#[derive(Default)]
+struct ProfileNames(Vec<(String, String)>);
+
+impl ProfileNames {
+    fn new(agents: impl Iterator<Item = (String, String)>) -> Self {
+        let mut agents: Vec<_> = agents.collect();
+        let mut counts = std::collections::HashMap::new();
+        for (id, label) in &agents {
+            *counts.entry(label.clone()).or_insert(0) += 1;
+            if id != label {
+                *counts.entry(id.clone()).or_insert(0) += 1;
+            }
+        }
+        for (id, label) in &mut agents {
+            if label.is_empty()
+                || label.trim() != label
+                || label.contains(',')
+                || counts[label] != 1
+            {
+                label.clone_from(id);
+            }
+        }
+        Self(agents)
+    }
+
+    fn names(&self, ids: &[String]) -> String {
+        let labels = ids
+            .iter()
+            .map(|id| {
+                self.0
+                    .iter()
+                    .find(|(key, _)| key == id)
+                    .map_or(id, |(_, label)| label)
+                    .as_str()
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        // Long display names can exceed the terminal's form field limit.
+        if labels.len() > 8192 {
+            ids.join(",")
+        } else {
+            labels
+        }
+    }
+
+    fn ids(&self, names: &str) -> String {
+        names
+            .split(',')
+            .map(str::trim)
+            .map(|name| {
+                self.0
+                    .iter()
+                    .find(|(_, label)| label == name)
+                    .map_or(name, |(id, _)| id)
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    fn help(&self) -> String {
+        let mut hint = "Leave blank to serve the selected agent, or enter profile names separated by commas. The first is the default.".to_owned();
+        if !self.0.is_empty() {
+            hint.push_str(" Available: ");
+            for (i, (_, label)) in self.0.iter().enumerate() {
+                if hint.len() + label.len() > 990 {
+                    hint.push('…');
+                    break;
+                }
+                if i > 0 {
+                    hint.push_str(", ");
+                }
+                hint.push_str(label);
+            }
+        }
+        hint
+    }
+}
+
+fn editor(id: &str, saved: &PoolSettings, profiles: &ProfileNames) -> FormSpec {
     let worker = &saved.worker;
     let url_help = if saved.url.is_some() {
         "A private URL is saved. Leave blank to keep it, enter - to forget it. ROOMKIT_EXECUTOR_REDIS_URL takes priority."
@@ -227,11 +315,8 @@ fn editor(id: &str, saved: &PoolSettings, profiles: &[String]) -> FormSpec {
         text(
             "profiles",
             "Local agent profiles",
-            &worker.worker_profile.join(", "),
-            &format!(
-                "Comma-separated IDs, first is default. Blank serves the selected agent. Available here: {}",
-                profiles.join(", ")
-            ),
+            &profiles.names(&worker.worker_profile),
+            &profiles.help(),
         ),
         text(
             "host",
@@ -243,12 +328,16 @@ fn editor(id: &str, saved: &PoolSettings, profiles: &[String]) -> FormSpec {
     FormSpec::new(
         id,
         "executors",
-        "Executor settings · this workspace",
+        "Executor settings · This workspace",
         fields,
-    )
+    ).with_description("Enable scheduling to send tasks to the pool. Worker settings apply when you start roomkit-code --executor on this machine.")
 }
 
-fn submitted(previous: &PoolSettings, values: &FormValues) -> Result<PoolSettings, String> {
+fn submitted(
+    previous: &PoolSettings,
+    values: &FormValues,
+    profiles: &ProfileNames,
+) -> Result<PoolSettings, String> {
     let field = |name| {
         values
             .get(name)
@@ -274,7 +363,7 @@ fn submitted(previous: &PoolSettings, values: &FormValues) -> Result<PoolSetting
             field("name")?,
             field("slots")?,
             field("labels")?,
-            field("profiles")?,
+            &profiles.ids(field("profiles")?),
             field("host")?,
         )?,
     };
@@ -302,12 +391,33 @@ mod tests {
     }
 
     #[test]
+    fn worker_profile_names_preserve_order_and_ambiguous_profiles_use_ids() {
+        let agents = [
+            ("a", "Review"),
+            ("b", "Build"),
+            ("c", "Team"),
+            ("d", "Team"),
+            ("e", "b"),
+            ("f", "Name, suffix"),
+        ];
+        let profiles = ProfileNames::new(
+            agents
+                .into_iter()
+                .map(|(id, name)| (id.into(), name.into())),
+        );
+        let selected: Vec<String> = ["b", "a", "d", "e", "f"].map(String::from).into();
+        assert_eq!(profiles.names(&selected), "Build, Review, d, e, f");
+        assert_eq!(profiles.ids(&profiles.names(&selected)), "b,a,d,e,f");
+        assert_eq!(profiles.ids("a, Build"), "a,b");
+    }
+
+    #[test]
     fn private_endpoint_is_masked_retained_replaced_and_cleared() -> Result<(), String> {
         let mut values = fields();
         let original = "redis://:fixture-password@localhost/";
         values.insert("url", original);
-        let saved = submitted(&PoolSettings::default(), &values)?;
-        let form = editor("id", &saved, &[]);
+        let saved = submitted(&PoolSettings::default(), &values, &ProfileNames::default())?;
+        let form = editor("id", &saved, &ProfileNames::default());
         let url = form
             .fields
             .iter()
@@ -320,12 +430,23 @@ mod tests {
                 .contains("fixture-password")
         );
         values.insert("url", "");
-        assert_eq!(submitted(&saved, &values)?.url.as_deref(), Some(original));
+        assert_eq!(
+            submitted(&saved, &values, &ProfileNames::default())?
+                .url
+                .as_deref(),
+            Some(original)
+        );
         values.insert("url", "-");
-        assert!(submitted(&saved, &values)?.url.is_none());
+        assert!(
+            submitted(&saved, &values, &ProfileNames::default())?
+                .url
+                .is_none()
+        );
         values.insert("url", "redis://localhost:6380/");
         assert_eq!(
-            submitted(&saved, &values)?.url.as_deref(),
+            submitted(&saved, &values, &ProfileNames::default())?
+                .url
+                .as_deref(),
             Some("redis://localhost:6380/")
         );
         Ok(())
@@ -345,7 +466,7 @@ mod tests {
             let mut values = fields();
             values.insert(key, value);
             assert!(
-                submitted(&PoolSettings::default(), &values).is_err(),
+                submitted(&PoolSettings::default(), &values, &ProfileNames::default()).is_err(),
                 "{key}"
             );
         }
