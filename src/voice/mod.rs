@@ -206,6 +206,7 @@ impl Bridge {
     }
     fn notice(&mut self, text: impl Into<String>) {
         self.emit(Event::Notice {
+            error: true,
             conversation: self.room.clone().into(),
             text: text.into(),
         });

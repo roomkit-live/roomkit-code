@@ -553,6 +553,7 @@ impl Profiles {
         let catalogue = self.skills.snapshot();
         if !catalogue.entries.contains_key(name) && matches!(action, Action::Disable(_)) {
             return Ok(CommandResult::Events(vec![Event::Notice {
+                error: false,
                 conversation: current.room.as_str().into(),
                 text: format!("Removed missing skill {name} from this agent"),
             }]));

@@ -55,6 +55,7 @@ impl Machines {
                                 .await
                                 .map_err(|e| format!("{}: {e}", target.label))?;
                             Event::Notice {
+                                error: false,
                                 conversation: room.into(),
                                 text: format!(
                                     "{} answered the desktop connection test.",

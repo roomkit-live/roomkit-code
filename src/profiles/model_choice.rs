@@ -357,6 +357,7 @@ fn unlisted(current: &SessionConfig, id: &str, notice: String) -> CommandResult 
     let conversation = current.room.as_str();
     CommandResult::Events(vec![
         Event::Notice {
+            error: true,
             conversation: conversation.into(),
             text: notice,
         },

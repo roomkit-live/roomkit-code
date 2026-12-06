@@ -100,7 +100,7 @@ impl Accounts {
                 let outcome = service.sign_out(self, id).await?;
                 let mut result = self.account_menu(room, service, id)?;
                 if let CommandResult::Events(events) = &mut result {
-                    events.push(Event::Notice { conversation: room.into(), text: match outcome {
+                    events.push(Event::Notice { error: false, conversation: room.into(), text: match outcome {
                         SignOut::Revoked => format!("Signed out of this {} account", service.name()),
                         SignOut::LocalOnly => format!("Signed out locally. Confirm revocation in your {} account settings.", service.name()),
                     } });

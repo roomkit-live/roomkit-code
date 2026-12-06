@@ -163,6 +163,12 @@ async fn gguf_search_download_retry_select_and_offline_resume() {
             drop(app);
             let moved = cache.path().join("moved-cache");
             std::fs::rename(&cache_dir, &moved).unwrap();
+            let missing = Application::open(&config, String::new()).await.unwrap();
+            let message = missing.view.submission_error.as_deref().unwrap();
+            assert!(message.contains("example · Q6_K"), "{message}");
+            assert!(message.contains("/models") && !message.contains("hf://") && !message.contains(REV));
+            missing.close().await.unwrap();
+            drop(missing);
             crate::local_models::TEST_HUB
                 .scope((url, moved), async {
                     let app = Application::open(&config, String::new()).await.unwrap();

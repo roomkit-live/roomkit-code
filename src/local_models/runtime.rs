@@ -12,7 +12,7 @@ pub(crate) fn resolve(model: &str, workspace: &Path) -> Result<String, String> {
         let file = ModelFile::parse(model).ok_or("Invalid Hugging Face model selection")?;
         let cache = Cache::locate()?;
         if !cache.installed(&file) {
-            return Err("The selected GGUF is missing. Download it again in /model.".into());
+            return Err("The model file is missing. Download it again in /models or choose another with /model.".into());
         }
         return Ok(cache.path(&file).to_string_lossy().into_owned());
     }

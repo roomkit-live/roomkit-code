@@ -153,6 +153,7 @@ impl Profiles {
         };
         let notice = live::save(self, kit, &mut state, saved, change).await?;
         Ok(CommandResult::Events(vec![Event::Notice {
+            error: false,
             conversation: current.room.as_str().into(),
             text: notice.into(),
         }]))

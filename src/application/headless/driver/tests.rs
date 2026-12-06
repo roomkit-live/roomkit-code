@@ -247,6 +247,7 @@ fn a_signal_before_any_snapshot_never_sends_the_message() {
 fn notices_are_told_apart_from_the_answer() {
     let mut driver = driver();
     let steps = driver.on_event(&Event::Notice {
+        error: false,
         conversation: "room".into(),
         text: "Tool round limit reached.".into(),
     });

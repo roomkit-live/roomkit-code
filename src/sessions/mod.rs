@@ -301,6 +301,7 @@ impl Sessions {
             }
         };
         CommandResult::Events(vec![Event::Notice {
+            error: false,
             conversation: current.room.as_str().into(),
             text: text.into(),
         }])
@@ -354,6 +355,7 @@ impl Sessions {
             })?;
         let mode = self.policy.state(current.room.as_str()).selected;
         Ok(CommandResult::Events(vec![Event::Notice {
+            error: false,
             conversation: current.room.as_str().into(),
             text: format!(
                 "{} is registered · mode {mode} · inspection only; no tool executed",

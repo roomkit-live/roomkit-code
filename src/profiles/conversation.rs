@@ -221,14 +221,18 @@ impl Profiles {
             return Ok(None);
         }
         state.apply_running(&mut profile, running);
-        let assembled = match state.store.provider(&profile.provider) {
+        let connection = state.store.provider(&profile.provider);
+        let assembled = match connection {
             Some(provider) => self.assemble_for(&profile, provider, Some(room)).await,
             None => Err("Configure the agent's provider with /agents".into()),
         };
         assembled.map(|(agent, _)| Some(agent)).map_err(|error| {
+            let name = connection
+                .filter(|provider| provider.kind == crate::providers::ProviderKind::LlamaCpp)
+                .and_then(|_| crate::local_models::display_name(&running.model));
             format!(
-                "This conversation's model, {}, cannot be used: {error}. Choose one with /model",
-                running.model
+                "{} is unavailable. {error}",
+                name.as_deref().unwrap_or(&running.model)
             )
         })
     }

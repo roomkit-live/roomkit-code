@@ -182,6 +182,7 @@ fn no_control_character_from_the_model_reaches_the_terminal() {
 #[test]
 fn other_events_add_nothing() {
     let notice = Event::Notice {
+        error: false,
         conversation: "room".into(),
         text: "A notice".into(),
     };

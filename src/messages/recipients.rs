@@ -46,6 +46,7 @@ impl Catalogue {
         let mut events = Vec::new();
         if !self.warnings.is_empty() {
             events.push(Event::Notice {
+                error: false,
                 conversation: view.room.as_str().into(),
                 text: self.warnings.join(" · "),
             });

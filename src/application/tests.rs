@@ -1290,7 +1290,7 @@ async fn provider_timeouts_and_refusals_have_actionable_private_diagnostics() {
                 break;
             }
         }
-        let notice = session.notice();
+        let notice = session.error().unwrap();
         assert!(notice.contains(expected), "{notice}");
         // A refusal (4xx) shows the provider's words, never the API key,
         // which the adapter removes; a timeout shows none.

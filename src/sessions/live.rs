@@ -138,6 +138,7 @@ async fn events(
     events.extend(delegated.panel);
     events.push(delegated.cost);
     events.extend(notices.into_iter().map(|text| Event::Notice {
+        error: false,
         conversation: room.into(),
         text,
     }));

@@ -574,6 +574,7 @@ pub(super) fn delete(
     state.store.remove_server(id)?;
     state.pending = None;
     Ok(CommandResult::Events(vec![Event::Notice {
+        error: false,
         conversation: current.room.as_str().into(),
         text: "MCP server configuration removed".into(),
     }]))

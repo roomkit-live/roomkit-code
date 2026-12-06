@@ -109,6 +109,7 @@ impl Sessions {
             }
         } else {
             Event::Notice {
+                error: false,
                 conversation,
                 text: format!("Conversation renamed: {name}"),
             }
