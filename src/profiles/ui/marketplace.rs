@@ -68,7 +68,12 @@ pub(super) fn home(current: &SessionConfig) -> CommandResult {
         )
         .with_model_library(Entry::Transfers),
     );
-    choices(current, "models", "Model library", entries)
+    choices(
+        current,
+        "models",
+        "Model library · Browse and download local models",
+        entries,
+    )
 }
 
 impl Profiles {

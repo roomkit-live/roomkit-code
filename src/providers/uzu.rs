@@ -203,13 +203,15 @@ impl Model {
     }
 }
 
+/// A generation must fit reasoning, the visible reply and complete tool arguments.
+pub(crate) const DEFAULT_OUTPUT_BUDGET: u32 = 8192;
+
 fn config(model: &str, max_tokens: Option<u32>) -> UzuConfig {
-    let defaults = UzuConfig::default();
     UzuConfig {
         model: model.into(),
         download_missing: false,
-        max_tokens: max_tokens.unwrap_or(defaults.max_tokens),
-        ..defaults
+        max_tokens: max_tokens.unwrap_or(DEFAULT_OUTPUT_BUDGET),
+        ..UzuConfig::default()
     }
 }
 
@@ -350,6 +352,12 @@ mod tests {
         AiContentPart, AiContext, AiMessage, AiMessageContent, AiRole, AiTextPart, AiTool,
         AiToolCallPart,
     };
+
+    #[test]
+    fn coding_generations_allow_room_for_tools_and_respect_fixed_limits() {
+        assert_eq!(super::config("qwen", None).max_tokens, 8192);
+        assert_eq!(super::config("qwen", Some(1024)).max_tokens, 1024);
+    }
 
     #[test]
     fn tool_support_respects_the_checkpoint_and_the_profile() -> crate::Result<()> {

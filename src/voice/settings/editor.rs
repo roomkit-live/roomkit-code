@@ -178,7 +178,7 @@ impl Editor {
             );
             rows.push(row(Action::Devices(device), device.label(), current));
         }
-        self.list("Voice settings", rows)
+        self.list("Voice settings · Voice agents and audio devices", rows)
     }
 
     fn connection_label(&self, agent: Option<&VoiceAgent>) -> String {

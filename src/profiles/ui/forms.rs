@@ -604,8 +604,8 @@ fn generation_fields(
 fn output_budget_help(agent: &Agent, store: &ProfileStore) -> String {
     match store.provider(&agent.provider).map(|provider| provider.kind) {
         Some(ProviderKind::Uzu) => format!(
-            "Empty uses the Uzu default of {} tokens per generation, including reasoning",
-            roomkit_providers_uzu::UzuConfig::default().max_tokens
+            "Empty allows up to {} tokens per Uzu generation, including reasoning and tool calls",
+            crate::providers::uzu::DEFAULT_OUTPUT_BUDGET
         ),
         Some(ProviderKind::LlamaCpp) => {
             "Empty uses the llama.cpp default of 1024 tokens per generation, including reasoning".into()
