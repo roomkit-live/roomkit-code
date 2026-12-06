@@ -105,12 +105,12 @@ fn overview(
     pool: Option<&Scheduler>,
 ) -> PanelSpec {
     let listed = tasks.family(&open.room);
+    if listed.is_empty() {
+        return spec.with_empty_state("No delegated tasks yet", "When an agent delegates work in this conversation, you can follow its progress here and open the task’s room.");
+    }
     let shown = shown(&listed);
     let active = listed.iter().filter(|(_, task)| task.running()).count();
-    spec.body = match listed.len() {
-        0 => "No delegated tasks yet.".into(),
-        n => format!("{active} active · {} finished", n - active),
-    };
+    spec.body = format!("{active} active · {} finished", listed.len() - active);
     if shown.len() < listed.len() {
         spec.body
             .push_str(&format!(" · Showing {} of {}", shown.len(), listed.len()));

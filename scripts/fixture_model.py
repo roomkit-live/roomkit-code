@@ -6,6 +6,10 @@ import threading
 from fixture_http import LoopbackHTTPServer
 
 
+class LengthLimited(str):
+    """Partial answer that ends with the provider's length stop reason."""
+
+
 def call(name, text=None, **args):
     """A tool call, after `text` when the generation writes some first."""
     reply = (name, {**args, "_roomkit_intent": f"I call {name}"})
@@ -50,7 +54,8 @@ class Model:
                     deltas.append({"tool_calls": [{"index": 0, "id": f"call-{index}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]})
                     reason = "tool_calls"
                 else:
-                    deltas, reason = [{"content": reply}], "stop"
+                    deltas = [{"content": reply}]
+                    reason = "length" if isinstance(reply, LengthLimited) else "stop"
                 chunks = [{"choices": [{"index": 0, "delta": delta}]} for delta in deltas]
                 chunks.append({"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]})
                 if usage is not None:

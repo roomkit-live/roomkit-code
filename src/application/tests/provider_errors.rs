@@ -296,9 +296,13 @@ async fn anthropic_thinking_without_an_answer_is_explained_and_can_be_retried() 
         "{events:?}"
     );
     assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::Notice { text, .. } if text.contains("output limit"))),
+        events.iter().any(|e| matches!(
+            e,
+            Event::RunStopReason {
+                reason: roomkit_tui::protocol::RunStopReason::TokenLimit,
+                ..
+            }
+        )),
         "{events:?}"
     );
     assert!(
@@ -317,7 +321,12 @@ async fn anthropic_thinking_without_an_answer_is_explained_and_can_be_retried() 
     app.close().await.unwrap();
     let log =
         std::fs::read_to_string(app._storage.database.with_file_name("diagnostics.jsonl")).unwrap();
-    assert!(log.contains("provider_empty_response"), "{log}");
+    assert!(
+        log.lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .any(|r| r["event"] == "provider_request_finished" && r["finish_reason"] == "length"),
+        "{log}"
+    );
 }
 
 /// An answer the provider cannot read is told as an invalid response and

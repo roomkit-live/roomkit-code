@@ -130,7 +130,12 @@ impl Sessions {
         &self,
         current: &SessionConfig,
     ) -> std::result::Result<CommandResult, String> {
-        let choices = self.history_choices(current).await?;
+        let mut choices = self.history_choices(current).await?;
+        // The command picker also serves terminal users who resume by ID from the CLI.
+        for choice in &mut choices {
+            choice.description.push_str(" · ");
+            choice.description.push_str(&choice.value);
+        }
         let title = if choices.len() == LISTED {
             format!("Resume session · latest {LISTED}")
         } else {
@@ -305,8 +310,8 @@ impl Sessions {
         };
         let date = utc_minute(last_used(room).as_unix_millis());
         let count = room.event_count;
-        let description = format!("{first}{occupied}{date} UTC · {count} events · {id}");
-        Ok(Choice::new(id.clone(), label).with_description(description))
+        let description = format!("{first}{occupied}{date} UTC · {count} events");
+        Ok(Choice::new(id, label).with_description(description))
     }
 
     /// The start of the viewer's first visible message, on one line.

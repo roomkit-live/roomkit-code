@@ -178,7 +178,7 @@ def edit_connection(find):
     click(find("Providers", button))
     click(find("Filter choices"))
     xdo("type", "absent fixture provider")
-    find("No matching choices.")
+    find("No matching choices")
     xdo("key", "ctrl+a")
     xdo("type", "Imported connection")
     click(find("Imported connection", button))

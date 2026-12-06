@@ -146,6 +146,7 @@ def verify_deletion(find, process, project):
     target = "Update the setup guide."
     click(filtered_history_button(find, process, "history-1", target, delete=True))
     find("Delete conversation?")
+    find(f"“{target}” and its local message history will be permanently deleted.", Atspi.Role.LABEL)
     assert find("Cancel", button).do_action(0)
     wait_for(lambda: control("Delete permanently", button) is None, "delete dialog dismissed", process)
     assert attachment.is_file()
@@ -165,6 +166,7 @@ def verify_deletion(find, process, project):
         draft, = db.execute("SELECT id FROM rooms WHERE id LIKE 'session-%'").fetchone()
         click(filtered_history_button(find, process, draft, "New session", delete=True))
         # A draft uses the same confirmation as a saved conversation.
+        find("“New session” and its local message history will be permanently deleted.", Atspi.Role.LABEL)
         assert find("Delete permanently", button).do_action(0)
         wait_for(lambda: db.execute("SELECT 1 FROM rooms WHERE id = ?", (draft,)).fetchone() is None,
                  "deletion of the current empty draft", process)
@@ -186,7 +188,7 @@ def verify_history(find, process, model):
     check_history_positions(find)
     check_history_scroll(find, process)
     search_history(find, "no such conversation")
-    find("No matching conversations.")
+    find("No matching conversations")
     click(filtered_history_button(find, process, "design-notes", "Review the sidebar design."))
     find("The earlier design is ready.", Atspi.Role.LABEL)
     other = find("Message", Atspi.Role.ENTRY)

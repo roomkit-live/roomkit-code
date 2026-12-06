@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from fixture_model import Model, call
+from fixture_model import LengthLimited, Model, call
 
 metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"], text=True))
 binary = Path(metadata["target_directory"]) / "debug" / "roomkit-code"
@@ -125,6 +125,18 @@ def round_limit(root, model):
     # The second round's call never ran: one result reached the model.
     assert len(model.tool_results()) == 1, model.tool_results()
     assert len(model.requests) == 2, len(model.requests)
+
+
+def partial_answer_at_token_limit(root, model):
+    code, out, err = run(root, model, "--prompt", "Inspect this project.", "--json")
+    assert code == 1, (code, out, err)
+    events = [json.loads(line) for line in out.splitlines()]
+    assert any(e["kind"] == "message_finalized" and e["message"]["text"] == "I will check the files." for e in events)
+    assert any(e["kind"] == "run_stop_reason" and e["reason"] == "token_limit" for e in events)
+    for kind in ("run_finished", "operation_finished"):
+        assert [e["outcome"] for e in events if e["kind"] == kind] == ["failed"], (kind, events)
+    assert "output or context limit" in err, err
+    assert len(model.requests) == 1 and not model.tool_results()
 
 
 def past_fifty_rounds(root, model):
@@ -510,6 +522,7 @@ scenario("ask refuses approvals", [call("shell", command="touch denied.txt"), AN
 # calls only loses its end before the host reads it, in the terminal too
 # (a defect of the kit's delivery, reported apart).
 scenario("round limit fails the launch", [call("list", path="."), call("list", "Still looking.", path="."), ANSWER], round_limit)
+scenario("partial answer at token limit", [LengthLimited("I will check the files.")], partial_answer_at_token_limit)
 # Each call differs: the engine stops a turn that repeats one exact call.
 scenario("no round limit unattended", [call("glob", pattern=f"*{i}*") for i in range(55)] + [ANSWER], past_fifty_rounds)
 scenario("message from standard input", [ANSWER], from_stdin)

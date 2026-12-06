@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 roomkit-code = { path = "..", version = "0.7.1" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "8503ac1ffc3d8c7c98b931ca4069009515f2b47c" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "f7056b83d83bf9db29a1d1b33d288a66591e29ba" }
 
 # The Linux distribution supports both Wayland and X11 sessions.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -23,6 +23,7 @@ rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "67
 
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]
+jsonschema = { git = "https://github.com/roomkit-live/jsonschema", rev = "3db9f4c52fb258a2e3d8b998e5857a784dbea58e" }
 winit = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }
 parley_engine = { git = "https://github.com/anomalyco/rune", rev = "6787ae435c73d892819f2034c6ceef9c20f629a3" }

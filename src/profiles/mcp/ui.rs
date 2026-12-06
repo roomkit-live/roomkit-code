@@ -12,17 +12,16 @@ use roomkit_tui::protocol::{
 };
 use roomkit_tui_engine::CommandResult;
 
-fn panel(
-    current: &SessionConfig,
-    title: String,
-    body: String,
-    actions: Vec<Choice>,
-) -> CommandResult {
+fn panel(title: String, body: String, actions: Vec<Choice>) -> PanelSpec {
+    PanelSpec::new(uuid::Uuid::new_v4().to_string(), "mcp", title, body)
+        .with_actions(actions)
+        .with_dismiss(Action::Close.to_string())
+}
+
+fn show(current: &SessionConfig, panel: PanelSpec) -> CommandResult {
     CommandResult::Events(vec![Event::Panel {
         conversation: current.room.as_str().into(),
-        panel: PanelSpec::new(uuid::Uuid::new_v4().to_string(), "mcp", title, body)
-            .with_actions(actions)
-            .with_dismiss(Action::Close.to_string()),
+        panel,
     }])
 }
 pub(super) async fn list(
@@ -73,17 +72,15 @@ pub(super) async fn list(
         );
     }
     let name = agent.as_ref().map_or(current.agent.as_str(), |a| &a.label);
-    let message = if actions.len() == 2 {
-        "No servers configured. Add a local process or an HTTP endpoint."
-    } else {
-        "Select a server to inspect its connection and manage tools for this agent."
-    };
-    panel(
-        current,
+    let mut spec = panel(
         format!("MCP servers · {name}"),
-        message.into(),
+        "Select a server to inspect its connection and manage tools for this agent.".into(),
         actions,
-    )
+    );
+    if state.store.servers().servers.is_empty() {
+        spec = spec.with_empty_state("No MCP servers configured", "To give your agent access to external tools, add a stdio server for a local process or an HTTP server for a remote endpoint.");
+    }
+    show(current, spec)
 }
 
 pub(super) fn available(runtime: &Service, id: &str, server: &McpToolProvider) -> Vec<AiTool> {
@@ -211,8 +208,7 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
             ),
         ))
         .collect();
-    panel(
-        current,
+    let mut spec = panel(
         format!("MCP tools · {id}"),
         format!(
             "{status} · {} available tools · {} selected for {}. Select an entry to toggle it. At most 64 MCP tools per agent.",
@@ -221,7 +217,16 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
             current.agent
         ),
         actions,
-    )
+    );
+    if tools.is_empty() {
+        let help = if shown.live.is_some() {
+            "This server has no tools available for this agent. Check the server configuration, then reconnect to refresh its tools."
+        } else {
+            "Return to the server and connect it to see which tools you can enable for this agent."
+        };
+        spec = spec.with_empty_state("No MCP tools available", help);
+    }
+    show(current, spec)
 }
 
 /// The text of `config`'s panel: its connection, its tools and those the
@@ -528,22 +533,24 @@ pub(super) fn confirm_delete(
         token: token.clone(),
         id: server.id.clone(),
     });
-    Ok(panel(
+    Ok(show(
         current,
-        format!("Delete MCP server {}?", server.id),
-        "Removes the saved connection configuration. The server itself is kept.".into(),
-        vec![
-            choice(
-                Action::ConfirmDelete {
-                    id: &server.id,
-                    token: &token,
-                }
-                .to_string(),
-                "Delete configuration",
-                "",
-            ),
-            choice(Action::List.to_string(), "Cancel", "").with_setting("", Role::Back, ""),
-        ],
+        panel(
+            format!("Delete MCP server {}?", server.id),
+            "Removes the saved connection configuration. The server itself is kept.".into(),
+            vec![
+                choice(
+                    Action::ConfirmDelete {
+                        id: &server.id,
+                        token: &token,
+                    }
+                    .to_string(),
+                    "Delete configuration",
+                    "",
+                ),
+                choice(Action::List.to_string(), "Cancel", "").with_setting("", Role::Back, ""),
+            ],
+        ),
     ))
 }
 pub(super) fn delete(

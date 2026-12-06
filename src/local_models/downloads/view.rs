@@ -77,9 +77,16 @@ impl Downloads {
             .into_iter()
             .map(|entry| format!("{}\n{}", entry.label, entry.detail))
             .collect();
-        let body = if rows.is_empty() {
-            "No model downloads.".into()
-        } else if state.active.is_empty() {
+        let mut spec = PanelSpec::new("local-model-downloads", "downloads", "Model downloads", "")
+            .with_dismiss("close");
+        // Keep destructive actions off the first row as transfers finish or the view opens.
+        let mut actions = vec![
+            Choice::new("marketplace", "Model library").with_model_library(ModelLibraryEntry::Back),
+        ];
+        if rows.is_empty() {
+            return spec.with_actions(actions).with_empty_state("No model downloads", "Choose a model in the model library and start a download. Its progress will appear here.");
+        }
+        spec.body = if state.active.is_empty() {
             rows.join("\n\n")
         } else {
             format!(
@@ -87,10 +94,6 @@ impl Downloads {
                 rows.join("\n\n")
             )
         };
-        // Keep destructive actions off the first row as transfers finish or the view opens.
-        let mut actions = vec![
-            Choice::new("marketplace", "Model library").with_model_library(ModelLibraryEntry::Back),
-        ];
         for job in state.active.values().take(16) {
             actions.push(Choice::new(
                 format!("cancel {}", job.ticket),
@@ -105,14 +108,7 @@ impl Downloads {
                 ));
             }
         }
-        PanelSpec::new(
-            "local-model-downloads",
-            "downloads",
-            "Model downloads",
-            body,
-        )
-        .with_actions(actions)
-        .with_dismiss("close")
+        spec.with_actions(actions)
     }
 }
 

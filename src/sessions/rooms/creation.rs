@@ -42,7 +42,8 @@ pub(crate) async fn active_rooms(
             statuses: Some(vec![RoomStatus::Active]),
             ..Default::default()
         }),
-        limit: usize::MAX,
+        // Include every binding with a LIMIT that SQLite can represent.
+        limit: usize::try_from(i64::MAX).unwrap_or(usize::MAX),
         group: None,
     };
     let mut rooms = Vec::new();
