@@ -55,7 +55,7 @@ fn voice_requires_an_explicit_compatible_connection_and_never_falls_back() -> cr
     prefs.connection = Some("proxy".into());
     prefs.model = "gpt-live-1".into();
     let (adapter, profile) = provider::resolve(&prefs, &all)?;
-    let live = adapter.build(&prefs, profile)?;
+    let live = adapter.build(&prefs, profile, Arc::new(|_, _| {}))?;
     assert_eq!(live.model_name(), prefs.model);
     assert!(live.supports_integrator_delegation());
     Ok(())
@@ -201,10 +201,24 @@ fn a_gemini_profile_reuses_an_existing_key_and_offers_native_models_and_voices()
     let (adapter, profile) = provider::resolve(active, &profiles)?;
     active.validate(adapter)?;
     assert_eq!(
-        adapter.build(active, profile)?.model_name(),
+        adapter
+            .build(active, profile, Arc::new(|_, _| {}))?
+            .model_name(),
         "gemini-4-live"
     );
     assert_eq!(active.voice, "Kore");
+    assert!(!active.live_captions);
+    let home = editor.home();
+    let enabled = choose(&mut editor, dir.path(), home, "Live microphone captions")?;
+    assert!(
+        matches!(&enabled, Event::Choices {choices,..} if choices.iter()
+        .any(|row| row.label == "Live microphone captions" && row.description.starts_with("On") && row.description.contains("billed")))
+    );
+    assert!(Settings::load(dir.path())?.value.active()?.live_captions);
+    let list = choose(&mut editor, dir.path(), enabled, "Voice agents")?;
+    let agent = choose(&mut editor, dir.path(), list, "Studio Gemini")?;
+    choose(&mut editor, dir.path(), agent, "Live microphone captions")?;
+    assert!(!Settings::load(dir.path())?.value.active()?.live_captions);
     assert_eq!(saved.agents["default"].model, VoiceAgent::default().model);
     let options = saved.audio(adapter);
     assert_eq!(
@@ -282,13 +296,12 @@ async fn gpt_live_dials_the_selected_connections_api_base_with_its_stored_key() 
     };
     let connections = Connections::from([(profile.id.clone(), profile)]);
     let (adapter, selected) = provider::resolve(&prefs, &connections)?;
-    let provider = adapter.build(&prefs, selected)?;
     let mut call = crate::voice::VoiceCall::open(
         "test-room",
         vec![],
         adapter,
-        prefs.voice,
-        provider,
+        prefs.voice.clone(),
+        |preview| adapter.build(&prefs, selected, preview),
         Arc::new(MockRealtimeTransport::new()),
         |_| {},
     )?;

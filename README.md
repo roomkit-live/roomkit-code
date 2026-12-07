@@ -155,7 +155,11 @@ Microphone audio and recent conversation text go to the selected voice provider.
 utterance appears once in the conversation. The voice agent handles small talk and
 delegates project requests to the selected coding agent, using
 the conversation's usual tools and approvals. Your provisional words appear in
-italics inside the composer, alongside any text you type. Its spoken response
+italics inside the composer, alongside any text you type. Gemini 4 Live may first
+return words after you pause. To see them while speaking, enable **Live microphone
+captions** in **Voice settings** before starting the call. This sends microphone
+audio to a separately billed Gemini Transcribe session on the same connection.
+The option is off by default for each profile. The agent’s spoken response
 appears as it streams and keeps its place when the coding agent answers. The
 terminal uses its accent color for voice. A quiet, fixed `Voice` label at the right
 edge of the composer indicates an open voice session. In narrow terminals it

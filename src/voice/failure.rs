@@ -33,6 +33,9 @@ pub(super) fn observe(
 }
 
 pub(super) fn describe(code: &str, detail: &str) -> String {
+    if code == "input_captions_unavailable" {
+        return "Live microphone captions are unavailable for this call. You can keep talking. Check Gemini Transcribe access and quota for this API key.".into();
+    }
     let message = detail.to_ascii_lowercase();
     if let Some(status) = message
         .strip_prefix("openai websocket handshake refused (")

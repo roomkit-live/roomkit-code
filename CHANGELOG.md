@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gemini Live voice profiles can show words in the composer as you speak. Enable **Live microphone captions** in **Voice settings** to use a separately billed Gemini Transcribe session. Each completed utterance appears once in the conversation.
+
 ## [0.8.0]
 
 ### Installation and rollback

@@ -5,6 +5,7 @@ use std::time::Duration;
 use super::{provider, settings::Settings};
 use roomkit::model::{ChannelId, ParticipantId, RoomId};
 use roomkit::voice::{VoiceBackend, VoiceSessionState};
+use roomkit_providers_client::realtime::InputPreviewCallback;
 use roomkit_providers_local_audio::LocalAudioBackend;
 use roomkit_realtime::{
     RealtimeVoiceChannel, RealtimeVoiceChannelOptions, RealtimeVoiceProvider, ReasoningBackend,
@@ -40,6 +41,18 @@ struct InputPreview {
 }
 
 impl InputPreview {
+    fn observer(drafts: watch::Sender<Self>) -> InputPreviewCallback {
+        Arc::new(move |_, words| {
+            drafts.send_if_modified(|current| {
+                if words.is_empty() && (current.recorded.is_some() || current.words.is_empty()) {
+                    return false;
+                }
+                *current = InputPreview::new(words, None);
+                true
+            });
+        })
+    }
+
     fn new(words: &str, recorded: Option<Recorded>) -> Self {
         let start = words.ceil_char_boundary(words.len().saturating_sub(210));
         Self {
@@ -375,14 +388,13 @@ impl Call {
         let agent = saved.active()?;
         let (adapter, connection) = provider::resolve(agent, &connections)?;
         agent.validate(adapter)?;
-        let provider = adapter.build(agent, connection)?;
         let audio = Arc::new(LocalAudioBackend::new(saved.audio(adapter))?);
         let call = Self::open(
             room,
             history,
             adapter,
             agent.voice.clone(),
-            provider,
+            |preview| adapter.build(agent, connection, preview),
             audio.clone(),
             |output| {
                 let _speaker =
@@ -398,13 +410,15 @@ impl Call {
         history: Vec<serde_json::Value>,
         adapter: provider::Adapter,
         voice: String,
-        provider: Arc<dyn RealtimeVoiceProvider>,
+        build: impl FnOnce(InputPreviewCallback) -> Result<Arc<dyn RealtimeVoiceProvider>>,
         transport: Arc<dyn VoiceBackend>,
         observe_output: impl FnOnce(Arc<Output>),
     ) -> Result<Self> {
         let room = RoomId::new(room)?;
         let person = ParticipantId::new(crate::names::PERSON)?;
         let (events_tx, events) = mpsc::channel(32);
+        let (preview_tx, preview) = watch::channel(InputPreview::default());
+        let provider = build(InputPreview::observer(preview_tx.clone()))?;
         let meter = super::usage::listen(adapter, provider.as_ref(), events_tx.clone());
         let connected = meter.clone();
         let dialogue = Arc::new(Dialogue {
@@ -412,7 +426,6 @@ impl Call {
             delegations: Default::default(),
             events: events_tx.clone(),
         });
-        let (preview_tx, preview) = watch::channel(InputPreview::default());
         let (ended, talking) = watch::channel(false);
         let output = Output::new(events_tx.clone());
         output.subscribe(&*provider);

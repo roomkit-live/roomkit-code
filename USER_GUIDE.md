@@ -860,6 +860,12 @@ connection for the voice agent.
 
 ### Talk, type and interrupt
 
+Gemini 4 Live may return its first words after you pause. To see a preview while
+speaking, open **Voice settings** with your Gemini profile selected and turn on
+**Live microphone captions**. From the next call, microphone audio also goes
+to Gemini Transcribe using the same API key. This stream is billed separately
+and defaults to off. The voice agent supplies the transcript saved in the room.
+
 Your provisional words appear in italics in the composer. When the provider
 finalizes the utterance, the transcript appears as your message. You can type
 while the microphone is open. Voice replies stream into the conversation.
@@ -884,7 +890,8 @@ The terminal exit report lists voice calls separately from coding-agent tokens a
 task costs. GPT-Live reports cumulative session seconds. For the official OpenAI
 GPT-Live 1 and 1.1 WebSocket endpoints, the estimate uses the active rate of
 $0.05 per minute. When provider seconds are unavailable the report labels the
-locally measured connection duration. Gemini Live reports input and output tokens.
+locally measured connection duration. Gemini Live reports input and output tokens
+for the conversational session. Additional Gemini Transcribe usage appears in your Google API billing.
 Custom endpoint prices and charges without sufficient usage detail are shown as
 unavailable. Earlier conversations show their saved fragment counts.
 

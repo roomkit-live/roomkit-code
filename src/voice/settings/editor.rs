@@ -36,6 +36,7 @@ enum Action {
     Voices,
     Connection(String),
     ActiveConnection,
+    SetCaptions(bool),
     ActiveCatalog(Catalog),
     Unavailable(&'static str),
     Model(String),
@@ -78,9 +79,10 @@ impl Action {
             Self::Delete | Self::ConfirmDelete => ("Remove profile", Destructive),
             Self::Devices(_) => ("Audio devices", Row),
             Self::Device(_, _) => ("Available devices", Row),
-            Self::ActiveConnection | Self::ActiveCatalog(_) | Self::Agents => {
-                ("Voice profile", Row)
-            }
+            Self::ActiveConnection
+            | Self::ActiveCatalog(_)
+            | Self::SetCaptions(_)
+            | Self::Agents => ("Voice profile", Row),
             Self::Open(_) | Self::Select | Self::Name => ("Profile", Row),
             Self::Unavailable(_) => ("Unavailable connections", Row),
             Self::Connection(_) => ("Saved connections", Row),
@@ -117,9 +119,12 @@ impl Editor {
                 } else {
                     ""
                 };
-                let choice = Choice::new(format!("{}:{i}", self.menu), label)
-                    .with_description(description)
-                    .with_setting(group, role, status);
+                let choice =
+                    Choice::new(format!("{}:{i}", self.menu), label).with_description(description);
+                let choice = match action {
+                    Action::SetCaptions(enable) => choice.with_setting_switch(group, !enable),
+                    _ => choice.with_setting(group, role, status),
+                };
                 (action, choice)
             })
             .unzip();
@@ -162,6 +167,9 @@ impl Editor {
                 &agent.voice,
             ));
         }
+        if let Some(row) = active.and_then(|agent| self.captions_row(agent)) {
+            rows.push(row);
+        }
         for device in [Device::Input, Device::Output] {
             let current = device.selected(s).as_ref().map_or_else(
                 || "System default".to_owned(),
@@ -179,6 +187,39 @@ impl Editor {
             rows.push(row(Action::Devices(device), device.label(), current));
         }
         self.list("Voice settings · Voice agents and audio devices", rows)
+    }
+
+    fn captions_row(&self, agent: &VoiceAgent) -> Option<Row> {
+        let connections = voice_connections(&self.directory).ok()?;
+        let (adapter, _) = provider::resolve(agent, &connections).ok()?;
+        (adapter == Adapter::GeminiLive).then(|| {
+            let state = if agent.live_captions { "On" } else { "Off" };
+            row(
+                Action::SetCaptions(!agent.live_captions),
+                "Live microphone captions",
+                format!("{state} · Preview words as you speak. Starting with your next call, Gemini Transcribe receives microphone audio in a separately billed session when enabled."),
+            )
+        })
+    }
+
+    fn set_captions(&mut self, dir: &Path, enable: bool) -> crate::Result<Event> {
+        let active = self.draft.is_none();
+        if active {
+            self.edit_active()?;
+        }
+        let (id, agent) = self.draft.as_mut().ok_or("Reopen the voice agent")?;
+        let (adapter, _) = provider::resolve(agent, &voice_connections(dir)?)?;
+        if adapter != Adapter::GeminiLive {
+            return Err("Choose a Gemini Live connection".into());
+        }
+        let id = id.clone();
+        agent.live_captions = enable;
+        self.persist_agent(dir)?;
+        if active {
+            Ok(self.home())
+        } else {
+            self.agent_menu(id)
+        }
     }
 
     fn connection_label(&self, agent: Option<&VoiceAgent>) -> String {
@@ -226,7 +267,7 @@ impl Editor {
             .get(&id)
             .ok_or("Unknown voice agent")?
             .clone();
-        let rows = vec![
+        let mut rows = vec![
             row(
                 Action::Select,
                 "Select agent",
@@ -243,6 +284,9 @@ impl Editor {
             row(Action::Delete, "Delete agent", "Remove this voice profile"),
             row(Action::BackToAgents, "Back", "Voice agents"),
         ];
+        if let Some(row) = self.captions_row(&agent) {
+            rows.insert(4, row);
+        }
         let title = agent.name.clone();
         self.draft = Some((id, agent));
         Ok(self.list(title, rows))
@@ -321,6 +365,9 @@ impl Editor {
             .unwrap_or_default();
         if agent.name == previous.label() {
             agent.name = adapter.label().into();
+        }
+        if agent.connection.as_deref() != Some(id) {
+            agent.live_captions = false;
         }
         agent.connection = Some(id.to_owned());
         if self.saved.value.agents.contains_key(agent_id) && agent.validate(adapter).is_ok() {
@@ -423,6 +470,11 @@ impl Editor {
     }
 
     fn save_agent(&mut self, dir: &Path) -> crate::Result<Event> {
+        self.persist_agent(dir)?;
+        Ok(self.agents())
+    }
+
+    fn persist_agent(&mut self, dir: &Path) -> crate::Result<()> {
         let _lease = profile_edit_lease(self.saved.path())?;
         let (id, agent) = self.draft.as_ref().ok_or("Reopen the voice agent")?;
         let (adapter, _) = provider::resolve(agent, &voice_connections(dir)?)?;
@@ -432,7 +484,7 @@ impl Editor {
             next.selected = Some(id.clone());
         }
         self.saved.save(next)?;
-        Ok(self.agents())
+        Ok(())
     }
 
     /// Resolve a choice against the menu that issued it, including the return
@@ -488,6 +540,7 @@ impl Editor {
                 self.edit_active()?;
                 self.catalog(&voice_connections(dir)?, step)?
             }
+            Action::SetCaptions(enable) => self.set_captions(dir, enable)?,
             Action::ActiveConnection => self.active_connections(dir)?,
             Action::Unavailable(reason) => self.connections(&voice_connections(dir)?, reason)?,
             Action::Connections => self.pick_connection(dir)?,

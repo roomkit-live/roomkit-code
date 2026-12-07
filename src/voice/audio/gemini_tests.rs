@@ -35,6 +35,25 @@ fn check_setup(setup: &Value) -> Result<()> {
     Ok(())
 }
 
+const PREVIEWS: [&str; 2] = ["Wrong guess", "Run the tests please"];
+
+async fn send_previews(socket: &mut WebSocket) -> Result<()> {
+    // Wait for each composer update before the server is allowed to send the next one.
+    for text in PREVIEWS {
+        send(
+            socket,
+            json!({"serverContent":{"interimInputTranscription":{"text":text}}}),
+        )
+        .await?;
+        let ack = receive(socket).await?;
+        assert_eq!(
+            ack.pointer("/clientContent/turns/0/parts/0/text"),
+            Some(&json!(text))
+        );
+    }
+    Ok(())
+}
+
 async fn conversation(mut socket: WebSocket) -> Result<()> {
     check_setup(&receive(&mut socket).await?["setup"])?;
     send(&mut socket, json!({"setupComplete":{}})).await?;
@@ -49,6 +68,7 @@ async fn conversation(mut socket: WebSocket) -> Result<()> {
         typed.pointer("/clientContent/turns/0/parts/0/text"),
         Some(&json!("User at the keyboard: use Rust"))
     );
+    send_previews(&mut socket).await?;
     send(
         &mut socket,
         json!({"serverContent":{"inputTranscription":{"text":"Run the tests"}}}),
@@ -90,16 +110,28 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
         vec![json!({"role":"assistant","text":"Earlier result"})],
         provider::Adapter::GeminiLive,
         "Kore".into(),
-        Arc::new(GeminiLiveProvider::new(config)?),
+        |preview| {
+            let provider = GeminiLiveProvider::new(config)?;
+            provider.on_input_preview(preview);
+            Ok(Arc::new(provider))
+        },
         Arc::new(MockRealtimeTransport::new()),
         |_| {},
     )?;
     let result = tokio::time::timeout(Duration::from_secs(8), async {
         let mut recorded = false;
+        let mut updates = call.preview.clone();
+        let mut previews = PREVIEWS.into_iter();
         loop {
             tokio::select!{
                 biased;
                 checked = &mut server => return checked?,
+                Ok(()) = updates.changed(), if previews.len() > 0 => {
+                    let expected = previews.next().ok_or("Unexpected preview")?;
+                    assert_eq!(call.indicator(),Some(format!("Mic › {expected}")));
+                    assert!(call.preview.borrow().recorded.is_none());
+                    call.context.send(expected.to_owned()).await?;
+                }
                 event = call.events.recv() => match event {
                     Some(Heard::Listening) => call.context.send("User at the keyboard: use Rust".into()).await?,
                     Some(Heard::User{text,recorded: receipt}) => {

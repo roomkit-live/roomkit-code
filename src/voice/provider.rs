@@ -98,6 +98,7 @@ impl Adapter {
         self,
         saved: &VoiceAgent,
         p: &Provider,
+        preview: roomkit_providers_client::realtime::InputPreviewCallback,
     ) -> crate::Result<Arc<dyn RealtimeVoiceProvider>> {
         p.kind.check_endpoint(&p.base_url)?;
         p.check_credential_transport()?;
@@ -109,7 +110,10 @@ impl Adapter {
             Self::GeminiLive => {
                 let mut config = GeminiLiveConfig::new(key);
                 config.model.clone_from(&saved.model);
-                Ok(Arc::new(GeminiLiveProvider::new(config)?))
+                config.live_captions = saved.live_captions;
+                let provider = GeminiLiveProvider::new(config)?;
+                provider.on_input_preview(preview);
+                Ok(Arc::new(provider))
             }
             Self::GptLive => {
                 let mut config = OpenAiLiveConfig::integrator(key);

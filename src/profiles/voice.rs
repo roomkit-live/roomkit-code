@@ -9,6 +9,8 @@ pub(crate) struct VoiceAgent {
     pub connection: Option<String>,
     pub model: String,
     pub voice: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub live_captions: bool,
 }
 impl Default for VoiceAgent {
     fn default() -> Self {
@@ -17,6 +19,7 @@ impl Default for VoiceAgent {
             connection: None,
             model: "gpt-live-1.1".into(),
             voice: "marin".into(),
+            live_captions: false,
         }
     }
 }

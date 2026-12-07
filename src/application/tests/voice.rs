@@ -275,7 +275,7 @@ async fn open(app: &Application, settings: &crate::config::Settings, argument: &
             history,
             crate::voice::VoiceAdapter::GptLive,
             "marin".into(),
-            upstream.clone(),
+            |_| Ok(upstream.clone()),
             headset.clone(),
             |o| output = Some(o),
         )?;
