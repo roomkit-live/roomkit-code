@@ -120,6 +120,14 @@ impl ProfileStore {
         }
         let mut config = self.mcp.value.clone();
         config.servers.remove(id);
+        // Clear the grant before the tool namespace can be reused for a new server.
+        mcp::forget_login(
+            self.mcp
+                .path()
+                .parent()
+                .ok_or("Missing project directory")?,
+            id,
+        )?;
         if changed {
             self.mcp.save_pair(config, &mut self.project, project)?;
         } else {

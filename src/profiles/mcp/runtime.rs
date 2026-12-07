@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 pub(super) struct Connection {
     pub server: Option<McpToolProvider>,
     pub status: String,
+    oauth: Option<Arc<super::oauth::Live>>,
     consumers: tokio::sync::watch::Sender<()>,
 }
 impl Connection {
@@ -17,6 +18,7 @@ impl Connection {
             server,
             status,
             consumers: tokio::sync::watch::Sender::new(()),
+            oauth: None,
         }
     }
 
@@ -71,10 +73,34 @@ impl Service {
             .filter(McpToolProvider::connected)
     }
 
+    pub(crate) async fn memory_connection(
+        &self,
+        id: &str,
+    ) -> Result<(McpToolProvider, Option<super::oauth::GrantLease>), String> {
+        let entry = self.connections.lock().await.get(id).cloned();
+        let Some(Connection {
+            server: Some(server),
+            oauth,
+            ..
+        }) = entry
+        else {
+            return Err(format!("Project memory is offline. Connect {id} in /mcp."));
+        };
+        let guard = match oauth {
+            Some(live) => Some(live.ready(&server).await?),
+            None => None,
+        };
+        if !server.connected() {
+            return Err(format!("Project memory is offline. Connect {id} in /mcp."));
+        }
+        Ok((server, guard))
+    }
+
     async fn replace(
         &self,
         id: &str,
         connector: Option<McpToolProvider>,
+        oauth: Option<Arc<super::oauth::Live>>,
         replace_once_connected: bool,
         stopped: impl Future<Output = ()> + Send,
     ) -> Change {
@@ -93,20 +119,28 @@ impl Service {
             };
             (previous, kept)
         };
-        if !kept && let Some(old) = previous.take().and_then(|c| c.server) {
-            old.close().await;
+        if !kept && let Some(old) = previous.take() {
+            if let Some(live) = old.oauth {
+                live.cancel();
+            }
+            if let Some(server) = old.server {
+                server.close().await;
+            }
         }
         let attempt = match connector {
             Some(connector) => Attempt::connect(id, connector, previous.take(), stopped).await,
             None => Attempt::disconnected(),
         };
         let Attempt {
-            connection,
+            mut connection,
             connected,
             status,
             error,
             outcome,
         } = attempt;
+        if connected {
+            connection.oauth = oauth;
+        }
         let replaced = self
             .connections
             .lock()
@@ -133,6 +167,9 @@ impl Service {
             tokio::select! {
                 () = stop.cancelled() => {},
                 () = previous.consumers.closed() => {},
+            }
+            if let Some(live) = previous.oauth {
+                live.cancel();
             }
             server.close().await;
         });
@@ -214,6 +251,10 @@ impl Connection {
         let handler = server
             .as_tool_handler(AsToolHandlerOptions::default())
             .map_err(|_| "Invalid MCP tool selection")?;
+        let handler = match &self.oauth {
+            Some(live) => live.handler(server.clone(), handler),
+            None => handler,
+        };
         let served = tools.iter().map(|tool| tool.name.clone()).collect();
         Ok(Some(McpTools {
             label: id.to_owned(),
@@ -240,10 +281,12 @@ pub(super) fn failure(error: &McpError) -> &'static str {
     match error {
         McpError::Http {
             status: Some(401), ..
-        } => "Authentication required or rejected · check credential environment references",
+        } => {
+            "Authentication required or rejected · edit the connection to choose OAuth 2.0 or check its credentials"
+        }
         McpError::Http {
             status: Some(403), ..
-        } => "The MCP endpoint refused access · check credential permissions",
+        } => "The MCP endpoint refused access · check the OAuth scopes or credential permissions",
         McpError::Http {
             status: Some(404), ..
         } => "MCP endpoint not found or session expired · check the URL and reconnect",
@@ -354,7 +397,7 @@ impl Profiles {
         kit: &RoomKit<SqliteStore>,
         current: SessionConfig,
         id: String,
-        connector: Option<McpToolProvider>,
+        connector: Option<super::oauth::Connector>,
         replace_once_connected: bool,
     ) -> roomkit_tui_engine::CommandResult {
         use roomkit_tui::protocol::{Item, Message, RunOutcome};
@@ -377,6 +420,30 @@ impl Profiles {
                         None,
                     );
                 }
+                let (connector, oauth) = match connector {
+                    None => (None, None),
+                    Some(connector) => {
+                        let directory = crate::storage::project_directory(
+                            &profiles.state_dir,
+                            &profiles.workspace,
+                        );
+                        tokio::select! {
+                            () = context.cancelled() => return Ok(RunOutcome::Interrupted),
+                            () = runtime.stop.cancelled() => return Ok(RunOutcome::Interrupted),
+                            result = connector.authorize(&directory, &profiles.workspace, runtime.stop.child_token()) => match result {
+                                Ok((server, oauth)) => (Some(server), oauth),
+                                Err(reason) => {
+                                    profiles.diagnostics.record(
+                                        "mcp_connection",
+                                        serde_json::json!({"room":current.room.as_str(),"server":id,"status":reason}),
+                                        None,
+                                    );
+                                    return Err(reason);
+                                }
+                            },
+                        }
+                    }
+                };
                 let stopped = async {
                     tokio::select! { () = context.cancelled() => {}, () = runtime.stop.cancelled() => {} }
                 };
@@ -388,7 +455,7 @@ impl Profiles {
                     error,
                     outcome,
                 } = runtime
-                    .replace(&id, connector, replace_once_connected, stopped)
+                    .replace(&id, connector, oauth, replace_once_connected, stopped)
                     .await;
                 profiles.diagnostics.record(
                     "mcp_connection",

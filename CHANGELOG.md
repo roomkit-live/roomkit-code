@@ -10,6 +10,9 @@
 
 ### Getting started and desktop settings
 
+- MCP servers have editable display names and stable tool IDs. Paste a local launch command, or open Advanced settings to edit individual arguments and environment references.
+- Remote MCP connections support browser-based OAuth 2.0 with PKCE, private project credentials and token renewal, alongside Bearer, Basic, API-key and public endpoints. Both desktop and terminal forms show the fields for the chosen method.
+
 - The welcome screen walks through connecting a provider, choosing a model and sending a first message. In the terminal, press Enter or type `/setup`. Completing a local download can open the first agent’s setup with that model selected.
 - Open **Settings** in the sidebar for agents, models, providers, voice, MCP servers, skills, executors and diagnostics. Choose **Fit to window**, **Icons only** or **Expand on hover** under **Sidebar layout**. Conversation history groups entries by date. Click the version in Details to open the updater.
 - Providers are grouped into hosted and local connections, with hardware information for local inference. The model library groups Hub GGUFs and Mirai checkpoints by source and shows their downloads. The agent editor offers model selection and direct editing, activation and deletion. Both directories use display names and generate internal IDs automatically.

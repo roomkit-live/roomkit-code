@@ -2302,14 +2302,12 @@ Connections are independent of model providers. Each local stdio server runs
 with your user permissions in this project's workspace; it is not restricted by the built-in filesystem tools'
 workspace boundary.
 
-1. Choose **Add a stdio server**. Enter a server ID, executable and arguments as a
-   JSON array. For example: program `python3`, arguments `["/path/to/server.py"]`.
-   No shell parsing is performed; each array element is one argument.
-2. If credentials are needed, export them before launching RoomKit Code. In
-   **Environment references**, map the child variable to the host variable's
-   **name**, for example `{"API_KEY":"MY_SERVICE_KEY"}`. The configuration stores
-   references, not their values. Keep secrets out of arguments. Apart from the
-   engine's basic environment allowlist, variables are only passed explicitly.
+1. Choose **Add a stdio server**, give it a name and paste its launch command.
+   For example, `python3 "/path with spaces/server.py"` passes the path as one argument.
+   RoomKit runs the executable directly. The generated tool namespace stays stable when you rename the server.
+2. **Advanced settings** lets you edit the executable and individual arguments, set a timeout
+   or map environment variables, for example `{"API_KEY":"MY_SERVICE_KEY"}`.
+   Export referenced variables before launching RoomKit. Keep secrets out of command arguments.
 3. **Save** connects the server, discovers its tools and enables them for the
    current agent. Editing a connected server reconnects it automatically; opening
    or cancelling its form keeps the existing connection running. Existing tool
@@ -2329,19 +2327,19 @@ For a remote server choose **Add an HTTP server** (or `/mcp add-http`):
 
 - **Endpoint URL**: the full MCP endpoint, for example
   `https://mcp.example.com/mcp`. JSON replies and SSE response streams are supported.
-- **Bearer token · environment variable**: optional variable **name**, such as
-  `MY_MCP_TOKEN`, exported before starting the app. The app adds `Bearer ` itself.
-  Leave empty for an unauthenticated server.
-- **Header references**: `{}` by default. For API-key authentication use, for
-  example, `{"X-API-Key":"MY_MCP_KEY"}`. Values are environment variable names;
-  never paste credentials here. Do not configure Authorization twice.
-- **Save** connects and enables tools for the current agent, as for stdio.
-  Credentials are resolved at connection time and their values are never saved.
-
-HTTP redirects are not followed. An expired session requires explicit reconnect;
-failed calls are not automatically replayed. Authentication failures show a safe
-status without exposing response bodies or credential values. OAuth login and
-refresh are not part of this transport yet.
+- Choose **OAuth 2.0** to sign in through your default browser. RoomKit discovers the
+  authorization service and requests a desktop client registration when the client ID is empty.
+  For a pre-registered client, enter its ID, optional secret environment variable and registered
+  loopback port (`http://127.0.0.1:PORT/callback`). Leave scopes empty to use the service's advertised scopes.
+  The browser must be on the machine running RoomKit. Grant and refresh tokens are saved privately for this
+  project. Disconnecting keeps the grant for your next connection. Choose **Forget sign-in** on the disconnected server to switch accounts.
+- Choose **Bearer token** to send a token from a host environment variable, or **Basic**
+  for a username and a password read from a host environment variable.
+- Choose **No authentication** for a public endpoint. Choose **API key** to specify the HTTP header and the name of its environment variable.
+  **Advanced settings** also accepts additional header references and a connection timeout.
+- **Save and connect** discovers and enables tools for the current agent. Before subsequent tool calls,
+  RoomKit checks the OAuth grant and reconnects the transport if the access token has rotated.
+  A failed tool call is never automatically replayed.
 
 In **Ask**, every MCP call requires approval, including tools advertised as
 read-only. **Plan** blocks MCP calls. **Yolo** executes selected tools without asking. Server instructions
@@ -2381,7 +2379,7 @@ existing selection and removed tools are unavailable. Connections survive agent 
 conversation changes and are closed on application exit.
 
 This version includes stdio and Streamable HTTP tool discovery and calls.
-Legacy HTTP+SSE transport, MCP OAuth, prompts/resources browsing,
+Legacy HTTP+SSE transport, prompts/resources browsing,
 subscription-based catalogue refresh and
 MCP-hosted skills are not yet exposed. Non-text tool content follows the current
 engine adapter's text/placeholder behavior.

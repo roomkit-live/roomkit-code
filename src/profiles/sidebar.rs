@@ -105,7 +105,13 @@ impl Profiles {
                     .with_action(action("providers", "")),
             );
         }
-        let servers: Vec<String> = state.store.servers().servers.keys().cloned().collect();
+        let servers: Vec<_> = state
+            .store
+            .servers()
+            .servers
+            .values()
+            .map(|s| (s.id.clone(), s.name().to_owned()))
+            .collect();
         let configured = !servers.is_empty();
         let tool_snapshot = state
             .runtime

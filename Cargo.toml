@@ -17,6 +17,9 @@ include = ["build.rs", "src/**", "Cargo.toml", "Cargo.lock", "README.md", "USER_
 uzu-vulkan = ["roomkit-providers-uzu/vulkan"]
 
 [dependencies]
+shlex = "2.0.1"
+async-trait = "0.1"
+rmcp = { version = "=3.12.0", default-features = false, features = ["auth", "reqwest-tls-no-provider"] }
 roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "940879ab6f82282439a1c14d8bee24cb86b769af" }
 roomkit-providers-client = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "940879ab6f82282439a1c14d8bee24cb86b769af" }
 cpal = { version = "0.17.3", default-features = false }
@@ -41,8 +44,8 @@ roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github
 roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "940879ab6f82282439a1c14d8bee24cb86b769af", features = ["live"] }
 roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "940879ab6f82282439a1c14d8bee24cb86b769af" }
 roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "940879ab6f82282439a1c14d8bee24cb86b769af" }
-roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "672496c9e9458d87116a2de164c2e60b5ff8b7e3" }
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "672496c9e9458d87116a2de164c2e60b5ff8b7e3" }
+roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "88fdcd3355a901eefddb1f16e08c41552ea01f63" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "88fdcd3355a901eefddb1f16e08c41552ea01f63" }
 roomkit-tools-memory = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "cc007d0a021f40b06da1d4696650f3a8db0f6da9" }
 roomkit-tools-code = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "cc007d0a021f40b06da1d4696650f3a8db0f6da9" }
 roomkit-tools-coding-agent = { version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "cc007d0a021f40b06da1d4696650f3a8db0f6da9" }
@@ -62,7 +65,7 @@ clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "signal", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "signal", "fs", "net", "io-util"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 fs2 = "0.4"
 # PNG validation and encoding of private image attachments.

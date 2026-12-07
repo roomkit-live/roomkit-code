@@ -7,6 +7,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import shlex
 import struct
 import subprocess
 import tempfile
@@ -96,16 +97,22 @@ with tempfile.TemporaryDirectory(prefix="roomkit-mcp-pty-") as directory:
         wait_for(b"RoomKit Code")
         wait_for(b"Tab commands")
         command("/mcp add", b"save to connect and enable tools")
-        args = json.dumps([str(script), "normal", str(pidfile), str(trace)])
-        for index, value in enumerate(["demo", "python3", args, "{}", "5"]):
-            send(b"\x15" + value.encode())
-            if index < 4:
-                send(b"\t")
+        args = [str(script), "normal", str(pidfile), str(trace)]
+        send("demo")
+        send(b"\t")
+        send(shlex.join(["python3", *args]))
+        # Switching editors must preserve the pasted command without starting it.
+        send(b"\t ")
+        wait_for(b"Field 1 / 6", send(b"\x13"))
+        assert not pidfile.exists()
+        send(b"\x1b[Z ")
+        wait_for(b"Field 1 / 3", send(b"\x13"))
+        assert not pidfile.exists()
         wait_for(b"\x1b]7501;state=done", send(b"\x13"))
         assert pidfile.exists() and not requests and not trace.exists()
         config_path = next((base / "state/projects").glob("*/mcp.json"))
         assert config_path.stat().st_mode & 0o777 == 0o600
-        assert json.loads(config_path.read_text())["servers"]["demo"]["transport"]["args"] == json.loads(args)
+        assert json.loads(config_path.read_text())["servers"]["demo"]["transport"]["args"] == args
         pid = int(pidfile.read_text())
         os.kill(pid, 0)
         command("/mcp show demo", b"Status: Connected")
@@ -147,7 +154,7 @@ with tempfile.TemporaryDirectory(prefix="roomkit-mcp-pty-") as directory:
             raise AssertionError("Disconnected MCP process is still alive")
         except ProcessLookupError:
             pass
-        command("/mcp disable demo", b"Selected for code: none")
+        command("/mcp disable demo", b"Selected for Code: none")
         dismiss()
         command("/mcp delete demo", b"Delete configuration")
         wait_for(b"configuration removed", send(b"\r"))
@@ -166,10 +173,12 @@ with tempfile.TemporaryDirectory(prefix="roomkit-mcp-pty-") as directory:
             time.sleep(0.01)
         url = f"http://127.0.0.1:{http_port.read_text()}/mcp"
         command("/mcp add-http", b"save to connect and enable tools")
-        for index, value in enumerate(["remote", url, "MCP_FIXTURE_TOKEN", "{}", "5"]):
-            send(b"\x15" + value.encode())
-            if index < 4:
-                send(b"\t")
+        send("remote")
+        send(b"\t")
+        send(url)
+        send(b"\t  ")  # No authentication -> OAuth -> Bearer.
+        send(b"\t")  # Only the selected method’s fields are visible.
+        send("MCP_FIXTURE_TOKEN")
         wait_for(b"\x1b]7501;state=done", send(b"\x13"))
         stored = config_path.read_text()
         assert "MCP_FIXTURE_TOKEN" in stored and "fixture-secret-token" not in stored

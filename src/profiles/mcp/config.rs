@@ -9,6 +9,8 @@ use std::{collections::BTreeMap, time::Duration};
 #[serde(deny_unknown_fields)]
 pub(in crate::profiles) struct Server {
     pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
     pub transport: Transport,
     pub timeout_seconds: u64,
 }
@@ -23,8 +25,86 @@ pub(in crate::profiles) enum Transport {
     Http {
         url: String,
         bearer_env: Option<String>,
+        #[serde(default, skip_serializing_if = "HttpAuth::is_none")]
+        auth: HttpAuth,
         headers: BTreeMap<String, String>,
     },
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
+pub(in crate::profiles) enum HttpAuth {
+    #[default]
+    None,
+    ApiKey {
+        header: String,
+        variable: String,
+    },
+    Basic {
+        username: String,
+        password_env: String,
+    },
+    OAuth2 {
+        client_id: String,
+        #[serde(default)]
+        secret_env: String,
+        scopes: String,
+        callback_port: u16,
+    },
+}
+impl HttpAuth {
+    fn is_none(&self) -> bool {
+        matches!(self, Self::None)
+    }
+    pub(super) fn mode(&self, bearer: &Option<String>) -> &'static str {
+        match self {
+            Self::ApiKey { .. } => "api_key",
+            Self::Basic { .. } => "basic",
+            Self::OAuth2 { .. } => "oauth2",
+            Self::None if bearer.is_some() => "bearer",
+            Self::None => "none",
+        }
+    }
+    fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::ApiKey {
+                header,
+                variable: name,
+            } if header.trim().is_empty() || !variable(name) => Err(
+                "Enter an HTTP header name and the environment variable containing the API key"
+                    .into(),
+            ),
+            Self::Basic {
+                username,
+                password_env,
+            } if username.trim().is_empty()
+                || username.len() > 256
+                || username.contains(':')
+                || username.chars().any(char::is_control)
+                || !variable(password_env) =>
+            {
+                Err(
+                    "Enter a Basic username and the environment variable containing its password"
+                        .into(),
+                )
+            }
+            Self::OAuth2 {
+                client_id,
+                secret_env,
+                scopes,
+                ..
+            } if (!secret_env.is_empty() && (client_id.is_empty() || !variable(secret_env)))
+                || client_id.len() > 2048
+                || scopes.len() > 2048
+                || client_id.chars().any(char::is_control)
+                || !scopes
+                    .bytes()
+                    .all(|b| b == b' ' || (b.is_ascii_graphic() && !matches!(b, b'"' | b'\\'))) =>
+            {
+                Err("Enter a valid OAuth client ID and space-separated scopes".into())
+            }
+            _ => Ok(()),
+        }
+    }
 }
 impl Transport {
     pub fn is_http(&self) -> bool {
@@ -35,6 +115,7 @@ impl Transport {
             Self::Http {
                 url: String::new(),
                 bearer_env: None,
+                auth: HttpAuth::None,
                 headers: BTreeMap::new(),
             }
         } else {
@@ -73,6 +154,7 @@ impl Transport {
             Self::Http {
                 url,
                 bearer_env,
+                auth,
                 headers,
             } => {
                 if url.len() > 4096 || url.chars().any(char::is_control) {
@@ -82,6 +164,10 @@ impl Transport {
                     return Err(
                         "Use an HTTP(S) MCP endpoint without URL credentials or a fragment".into(),
                     );
+                }
+                auth.validate()?;
+                if !auth.is_none() && bearer_env.is_some() {
+                    return Err("Choose one HTTP authentication method".into());
                 }
                 if bearer_env.as_ref().is_some_and(|v| !variable(v)) {
                     return Err(
@@ -97,26 +183,21 @@ impl Transport {
                             .into(),
                     );
                 }
+                let credential_header = match auth {
+                    HttpAuth::ApiKey { header, .. } => Some(header.as_str()),
+                    HttpAuth::None if bearer_env.is_none() => None,
+                    _ => Some("authorization"),
+                };
                 let mut names = std::collections::BTreeSet::new();
                 let mut sent = BTreeMap::new();
-                for name in headers.keys() {
-                    if !names.insert(name.to_ascii_lowercase())
-                        || (bearer_env.is_some() && name.eq_ignore_ascii_case("authorization"))
-                    {
-                        return Err(
-                            "Duplicate HTTP header; configure Authorization only once".into()
-                        );
+                for name in headers.keys().map(String::as_str).chain(credential_header) {
+                    if !names.insert(name.to_ascii_lowercase()) {
+                        return Err("Duplicate HTTP header; configure each header only once".into());
                     }
-                    sent.insert(name.clone(), "validation".to_owned());
-                    if endpoint(url, sent.clone()).is_none() {
-                        return Err("Invalid or transport-owned HTTP header".into());
-                    }
+                    sent.insert(name.to_owned(), "validation".to_owned());
                 }
-                if bearer_env.is_some() {
-                    sent.insert("authorization".into(), "Bearer validation".into());
-                    if endpoint(url, sent).is_none() {
-                        return Err("Too many HTTP headers".into());
-                    }
+                if endpoint(url, sent).is_none() {
+                    return Err("Invalid, duplicate or transport-owned HTTP header".into());
                 }
             }
         }
@@ -144,7 +225,7 @@ fn variable(name: &str) -> bool {
         && !name.starts_with(|c: char| c.is_ascii_digit())
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
-fn credential(source: &str) -> Result<String, String> {
+pub(super) fn credential(source: &str) -> Result<String, String> {
     let value = std::env::var(source)
         .map_err(|_| "A required MCP environment variable is missing or not Unicode")?;
     if value.contains('\0') {
@@ -153,7 +234,18 @@ fn credential(source: &str) -> Result<String, String> {
     Ok(value)
 }
 impl Server {
+    pub fn name(&self) -> &str {
+        if self.label.is_empty() {
+            &self.id
+        } else {
+            &self.label
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
+        if self.label.chars().count() > 80 || self.label.chars().any(char::is_control) {
+            return Err("Use a server name of at most 80 printable characters".into());
+        }
         if !valid_id(&self.id) {
             return Err("MCP IDs must contain 1–24 letters, digits or hyphens".into());
         }
@@ -167,9 +259,10 @@ impl Server {
         if let Transport::Http {
             url,
             bearer_env,
+            auth,
             headers,
         } = &self.transport
-            && (bearer_env.is_some() || !headers.is_empty())
+            && (bearer_env.is_some() || !auth.is_none() || !headers.is_empty())
             && crate::http_client::plaintext_to_remote(url)
         {
             return Err(crate::http_client::PLAINTEXT_CREDENTIAL.into());
@@ -184,7 +277,15 @@ impl Server {
         &self,
         workspace: &std::path::Path,
     ) -> Result<McpToolProvider, String> {
+        self.connection_with_token(workspace, None)
+    }
+    pub(super) fn connection_with_token(
+        &self,
+        workspace: &std::path::Path,
+        access_token: Option<(&str, McpHeaders)>,
+    ) -> Result<McpToolProvider, String> {
         self.validate()?;
+        self.check_credential_transport()?;
         let connect_timeout = Duration::from_secs(self.timeout_seconds);
         let label = Some(self.id.clone());
         match &self.transport {
@@ -211,6 +312,7 @@ impl Server {
             Transport::Http {
                 url,
                 bearer_env,
+                auth,
                 headers,
             } => {
                 if endpoint(url, BTreeMap::new()).is_none() {
@@ -232,15 +334,49 @@ impl Server {
                     }
                     sent.insert("authorization".into(), format!("Bearer {token}"));
                 }
+                match auth {
+                    HttpAuth::ApiKey { header, variable } => {
+                        let key = credential(variable)?;
+                        if key.is_empty() {
+                            return Err("The API key environment variable is empty".into());
+                        }
+                        sent.insert(header.clone(), key);
+                    }
+                    HttpAuth::Basic {
+                        username,
+                        password_env,
+                    } => {
+                        use base64::{Engine as _, engine::general_purpose::STANDARD};
+                        let password = credential(password_env)?;
+                        if password.is_empty() {
+                            return Err("The Basic password environment variable is empty".into());
+                        }
+                        sent.insert(
+                            "authorization".into(),
+                            format!(
+                                "Basic {}",
+                                STANDARD.encode(format!("{username}:{password}"))
+                            ),
+                        );
+                    }
+                    HttpAuth::OAuth2 { .. } => {
+                        let (token, _) = access_token
+                            .as_ref()
+                            .ok_or("Sign in to this MCP server with OAuth 2.0")?;
+                        sent.insert("authorization".into(), format!("Bearer {token}"));
+                    }
+                    HttpAuth::None => {}
+                }
+                let headers = access_token.map(|(_, headers)| headers).unwrap_or_default();
+                headers.replace(sent);
                 let options = FromUrlOptions {
-                    headers: Some(McpHeaders::new(sent)),
+                    headers: Some(headers),
                     label,
                     connect_timeout,
                     ..FromUrlOptions::default()
                 };
-                McpToolProvider::from_url(url, options).map_err(|_| {
-                    "The MCP bearer environment variable contains an invalid value".into()
-                })
+                McpToolProvider::from_url(url, options)
+                    .map_err(|_| "The MCP Authorization header contains an invalid value".into())
             }
         }
     }
@@ -273,6 +409,27 @@ fn current_schema<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u
 }
 
 impl Servers {
+    /// A stable tool namespace derived once from the display name. Existing
+    /// selections, saved conversations and CLI references keep it after a rename.
+    pub fn unused_id(&self, label: &str) -> String {
+        let slug = label
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
+            .to_ascii_lowercase();
+        let base = if slug.is_empty() { "server" } else { &slug };
+        let prefix = |n: usize| base[..base.len().min(n)].trim_end_matches('-');
+        let mut id = prefix(24).to_owned();
+        let mut n = 2;
+        while self.servers.contains_key(&id) {
+            let suffix = format!("-{n}");
+            id = format!("{}{suffix}", prefix(24 - suffix.len()));
+            n += 1;
+        }
+        id
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.schema != 2 || self.servers.len() > 32 {
             return Err("Unsupported MCP configuration version or more than 32 servers".into());
@@ -295,6 +452,7 @@ mod tests {
     fn server() -> Server {
         Server {
             id: "fixture".into(),
+            label: String::new(),
             transport: Transport::Stdio {
                 program: "fixture-server".into(),
                 args: vec![],
@@ -302,6 +460,21 @@ mod tests {
             },
             timeout_seconds: 30,
         }
+    }
+
+    #[test]
+    fn existing_aliases_survive_renaming_and_new_names_cannot_collide() {
+        let mut saved = Servers::default();
+        let mut legacy = server();
+        assert_eq!(legacy.name(), "fixture");
+        legacy.label = "My dice".into();
+        assert_eq!(legacy.id, "fixture");
+        assert_eq!(legacy.name(), "My dice");
+        saved.servers.insert(legacy.id.clone(), legacy);
+        assert_eq!(saved.unused_id("Fixture"), "fixture-2");
+        assert_eq!(saved.unused_id("Dice & Dragons"), "dice-dragons");
+        assert_eq!(saved.unused_id("🎲"), "server");
+        assert!(valid_id(&saved.unused_id(&"a".repeat(80))));
     }
 
     #[test]
@@ -365,6 +538,7 @@ mod tests {
         let mut transport = Transport::Http {
             url: "http://localhost/mcp".into(),
             bearer_env: Some("MY_MCP_TOKEN".into()),
+            auth: HttpAuth::None,
             headers: BTreeMap::new(),
         };
         assert!(transport.validate().is_ok());
@@ -397,10 +571,12 @@ mod tests {
     fn missing_http_credential_is_reported_without_its_name_or_value() {
         let server = Server {
             id: "fixture".into(),
+            label: String::new(),
             timeout_seconds: 30,
             transport: Transport::Http {
                 url: "http://localhost/mcp".into(),
                 bearer_env: Some("ROOMKIT_MCP_MISSING_CREDENTIAL_FIXTURE".into()),
+                auth: HttpAuth::None,
                 headers: BTreeMap::new(),
             },
         };

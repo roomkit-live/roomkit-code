@@ -889,8 +889,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
  "serde",
+ "wasm-bindgen",
  "windows-link",
 ]
 
@@ -3704,6 +3706,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "oauth2"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "51e219e79014df21a225b1860a479e2dcd7cbd9130f4defd4bd0e191ea31d67d"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "getrandom 0.2.17",
+ "http",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "url",
+]
+
+[[package]]
 name = "obfstr"
 version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4316,11 +4337,22 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "rand"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
+dependencies = [
+ "libc",
+ "rand_chacha 0.3.1",
+ "rand_core 0.6.4",
+]
+
+[[package]]
+name = "rand"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
 dependencies = [
- "rand_chacha",
+ "rand_chacha 0.9.0",
  "rand_core 0.9.5",
 ]
 
@@ -4333,6 +4365,16 @@ dependencies = [
  "chacha20",
  "getrandom 0.4.3",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand_chacha"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88"
+dependencies = [
+ "ppv-lite86",
+ "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -4412,7 +4454,7 @@ dependencies = [
  "paste",
  "profiling",
  "rand 0.9.5",
- "rand_chacha",
+ "rand_chacha 0.9.0",
  "simd_helpers",
  "thiserror 2.0.21",
  "v_frame",
@@ -4723,6 +4765,7 @@ version = "3.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc4fa9a7558c480e1817c0f02e9a73782001ac1f47fb9d26cc073915963282ea"
 dependencies = [
+ "async-trait",
  "base64 0.23.1",
  "bytes",
  "futures",
@@ -4730,8 +4773,10 @@ dependencies = [
  "indexmap 2.14.2",
  "jiff 1.0.3",
  "libc",
+ "oauth2",
  "percent-encoding",
  "pin-project-lite",
+ "reqwest 0.13.5",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4743,6 +4788,7 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "unicode-normalization",
+ "url",
 ]
 
 [[package]]
@@ -4850,6 +4896,7 @@ version = "0.8.0"
 dependencies = [
  "agent-client-protocol",
  "async-stream",
+ "async-trait",
  "axum",
  "base64 0.23.1",
  "clap",
@@ -4864,6 +4911,7 @@ dependencies = [
  "png",
  "redis",
  "reqwest 0.13.5",
+ "rmcp",
  "roomkit",
  "roomkit-acp",
  "roomkit-ai",
@@ -4902,6 +4950,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "shlex 2.0.1",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
@@ -5425,7 +5474,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672496c9e9458d87116a2de164c2e60b5ff8b7e3#672496c9e9458d87116a2de164c2e60b5ff8b7e3"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=88fdcd3355a901eefddb1f16e08c41552ea01f63#88fdcd3355a901eefddb1f16e08c41552ea01f63"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5445,7 +5494,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-engine"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672496c9e9458d87116a2de164c2e60b5ff8b7e3#672496c9e9458d87116a2de164c2e60b5ff8b7e3"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=88fdcd3355a901eefddb1f16e08c41552ea01f63#88fdcd3355a901eefddb1f16e08c41552ea01f63"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -5460,7 +5509,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672496c9e9458d87116a2de164c2e60b5ff8b7e3#672496c9e9458d87116a2de164c2e60b5ff8b7e3"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=88fdcd3355a901eefddb1f16e08c41552ea01f63#88fdcd3355a901eefddb1f16e08c41552ea01f63"
 dependencies = [
  "serde",
  "serde_json",
@@ -5469,7 +5518,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672496c9e9458d87116a2de164c2e60b5ff8b7e3#672496c9e9458d87116a2de164c2e60b5ff8b7e3"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=88fdcd3355a901eefddb1f16e08c41552ea01f63#88fdcd3355a901eefddb1f16e08c41552ea01f63"
 dependencies = [
  "roomkit-tui-protocol",
 ]
@@ -7108,6 +7157,7 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+ "serde_derive",
 ]
 
 [[package]]

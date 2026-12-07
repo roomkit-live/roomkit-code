@@ -53,6 +53,27 @@ async fn stdio_form(
     let Event::Form { form, .. } = &events[0] else {
         panic!("Expected form")
     };
+    assert!(form.fields.iter().any(|f| f.name == "command"));
+    assert!(!form.fields.iter().any(|f| f.name == "id"));
+    let mut draft = FormValues::new();
+    draft.insert("label", id);
+    draft.insert("next", "advanced");
+    let change = Command::SubmitForm {
+        name: "mcp".into(),
+        form: form.id.clone(),
+        values: Box::new(draft),
+    };
+    let CommandResult::Events(events) = app
+        .profiles
+        .mcp(&app.kit, request(app, change), app.view.clone())
+        .await
+        .unwrap()
+    else {
+        panic!("Expected advanced form")
+    };
+    let Event::Form { form, .. } = &events[0] else {
+        panic!("Expected advanced form")
+    };
     let args = json!([
         script,
         mode,
@@ -61,7 +82,7 @@ async fn stdio_form(
     ])
     .to_string();
     let values = [
-        ("id", id),
+        ("label", id),
         ("program", "python3"),
         ("args", &args),
         ("environment", "{}"),
@@ -948,7 +969,8 @@ async fn submit_http(
     };
     assert!(form.title.contains("HTTP"));
     let values = [
-        ("id", "remote"),
+        ("label", "remote"),
+        ("auth", "bearer"),
         ("url", url),
         ("bearer_env", "PATH"),
         ("headers", "{}"),

@@ -28,6 +28,7 @@ pub(in crate::profiles) enum Action<'a> {
     },
     Connect(&'a str),
     Disconnect(&'a str),
+    ForgetLogin(&'a str),
     /// Every tool of the server, for the current agent.
     Enable(&'a str),
     /// None of them.
@@ -72,6 +73,7 @@ impl<'a> Action<'a> {
                 token: third.unwrap_or_default(),
             },
             "connect" => Self::Connect(id),
+            "forget-login" => Self::ForgetLogin(id),
             "disconnect" => Self::Disconnect(id),
             "enable" => Self::Enable(id),
             "disable" => Self::Disable(id),
@@ -90,6 +92,7 @@ impl<'a> Action<'a> {
     pub(in crate::profiles) fn mutates(&self) -> bool {
         match self {
             Self::ConfirmDelete { .. }
+            | Self::ForgetLogin(_)
             | Self::Enable(_)
             | Self::Disable(_)
             | Self::Toggle { .. } => true,
@@ -121,6 +124,7 @@ impl fmt::Display for Action<'_> {
             Self::Delete(id) => write!(f, "delete:{id}"),
             Self::ConfirmDelete { id, token } => write!(f, "confirm-delete:{id}:{token}"),
             Self::Connect(id) => write!(f, "connect:{id}"),
+            Self::ForgetLogin(id) => write!(f, "forget-login:{id}"),
             Self::Disconnect(id) => write!(f, "disconnect:{id}"),
             Self::Enable(id) => write!(f, "enable:{id}"),
             Self::Disable(id) => write!(f, "disable:{id}"),

@@ -146,12 +146,10 @@ impl MemoryBackend for RemoteMemory {
         cancel: &'a CancellationToken,
     ) -> MemoryFuture<'a> {
         Box::pin(async move {
-            let server = self.runtime.connection(&self.server).await.ok_or_else(|| {
-                ToolError::InvalidInput(format!(
-                    "Project memory is offline. Connect {} in /mcp.",
-                    self.server
-                ))
-            })?;
+            let (server, _grant) = tokio::select! {
+                ()=cancel.cancelled()=>return Err(ToolError::Cancelled),
+                result=self.runtime.memory_connection(&self.server)=>result.map_err(ToolError::InvalidInput)?,
+            };
             let args = serde_json::Map::from_iter([
                 ("scope".into(), serde_json::json!(self.scope)),
                 ("max_bytes".into(), serde_json::json!(QUOTA)),

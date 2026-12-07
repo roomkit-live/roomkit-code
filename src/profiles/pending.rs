@@ -1,4 +1,4 @@
-use super::{deletion, executors, ui};
+use super::{deletion, executors, mcp, ui};
 
 /// One interactive editor or confirmation owns the current profile view.
 pub(super) enum PendingUi {
@@ -12,7 +12,8 @@ pub(super) enum PendingUi {
         room: String,
         form: String,
         id: Option<String>,
-        http: bool,
+        draft: Box<mcp::Server>,
+        advanced: bool,
     },
     DeleteMcp {
         room: String,

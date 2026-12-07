@@ -6,10 +6,7 @@ use super::{
     config::{Server, Transport},
 };
 use roomkit_mcp::McpToolProvider;
-use roomkit_tui::protocol::{
-    Choice, Event, FieldKind, FormField, FormSpec, FormValues, PanelSection, PanelSpec,
-    SettingRole as Role,
-};
+use roomkit_tui::protocol::{Choice, Event, PanelSection, PanelSpec, SettingRole as Role};
 use roomkit_tui_engine::CommandResult;
 
 fn panel(title: String, body: String, actions: Vec<Choice>) -> PanelSpec {
@@ -65,7 +62,7 @@ pub(super) async fn list(
         actions.push(
             choice(
                 Action::Show(id).to_string(),
-                id,
+                server.name(),
                 format!("{transport} · {selected} tools selected for this agent · {status}"),
             )
             .with_setting("Servers", Role::Row, short),
@@ -103,6 +100,7 @@ pub(super) fn available(runtime: &Service, id: &str, server: &McpToolProvider) -
 /// those the current agent selected.
 struct Shown<'a> {
     id: &'a str,
+    label: &'a str,
     status: &'a str,
     live: Option<&'a McpToolProvider>,
     tools: Vec<AiTool>,
@@ -128,6 +126,7 @@ pub(super) async fn detail(
     let selected = agent.as_ref().and_then(|a| a.mcp.get(&config.id));
     let shown = Shown {
         id: &config.id,
+        label: config.name(),
         status: connection.map_or("Disconnected", |c| c.status()),
         live,
         tools: live
@@ -138,10 +137,23 @@ pub(super) async fn detail(
     if tools_page {
         return Ok(tools_panel(current, &shown, offset));
     }
-    let body = server_body(current, config, &shown)?;
+    let agent_name = agent
+        .as_ref()
+        .map_or(current.agent.as_str(), |a| a.label.as_str());
+    let body = server_body(agent_name, config, &shown)?;
     // A server that stopped answering still holds what its connection opened.
     let held = live.is_none() && connection.is_some_and(|c| c.server.is_some());
-    let actions = server_actions(&shown, held);
+    let actions = server_actions(
+        &shown,
+        held,
+        matches!(
+            config.transport,
+            Transport::Http {
+                auth: super::config::HttpAuth::OAuth2 { .. },
+                ..
+            }
+        ),
+    );
     let plain = body
         .iter()
         .map(|s| s.body.as_str())
@@ -152,7 +164,7 @@ pub(super) async fn detail(
         panel: PanelSpec::new(
             uuid::Uuid::new_v4().to_string(),
             "mcp",
-            format!("MCP · {}", shown.id),
+            format!("MCP · {}", shown.label),
             plain,
         )
         .with_actions(actions)
@@ -209,7 +221,7 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
         ))
         .collect();
     let mut spec = panel(
-        format!("MCP tools · {id}"),
+        format!("MCP tools · {}", shown.label),
         format!(
             "{status} · {} available tools · {} selected for {}. Select an entry to toggle it. At most 64 MCP tools per agent.",
             tools.len(),
@@ -232,11 +244,11 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
 /// The text of `config`'s panel: its connection, its tools and those the
 /// current agent selected.
 fn server_body(
-    current: &SessionConfig,
+    agent_name: &str,
     config: &Server,
     shown: &Shown<'_>,
 ) -> Result<Vec<PanelSection>, String> {
-    let (id, status, names, tools) = (shown.id, shown.status, shown.names, &shown.tools);
+    let (status, names, tools) = (shown.status, shown.names, &shown.tools);
     let process = shown
         .live
         .and_then(|s| s.process_id())
@@ -247,19 +259,39 @@ fn server_body(
             args,
             environment,
         } => format!(
-            "Transport: stdio\nProcess: {process}\nProgram: {program}\nArguments (JSON): {}\nEnvironment references (child → host): {}\nWorking directory: project workspace",
-            serde_json::to_string(args).map_err(|_| "Invalid arguments")?,
+            "Transport: stdio\nProcess: {process}\nCommand: {}\nEnvironment references (child → host): {}\nWorking directory: project workspace",
+            super::forms::command_line(program, args)
+                .unwrap_or_else(|| format!("{program} {args:?}")),
             serde_json::to_string(environment).map_err(|_| "Invalid environment")?
         ),
         Transport::Http {
             url,
             bearer_env,
+            auth,
             headers,
-        } => format!(
-            "Transport: Streamable HTTP\nEndpoint: {url}\nBearer token environment: {}\nHeader references (header → host variable): {}",
-            bearer_env.as_deref().unwrap_or("none"),
-            serde_json::to_string(headers).map_err(|_| "Invalid headers")?
-        ),
+        } => {
+            use super::config::HttpAuth;
+            let method = match auth {
+                HttpAuth::OAuth2 { .. } => "OAuth 2.0 · browser sign-in".to_owned(),
+                HttpAuth::Basic { username, .. } => format!("Basic · {username}"),
+                HttpAuth::ApiKey { header, .. } => format!("API key · {header}"),
+                HttpAuth::None if bearer_env.is_some() => "Bearer token".into(),
+                HttpAuth::None => "None".into(),
+            };
+            let mut details =
+                format!("Transport: Streamable HTTP\nEndpoint: {url}\nAuthentication: {method}");
+            if !headers.is_empty() {
+                details.push_str(&format!(
+                    "\nAdditional headers: {}",
+                    headers
+                        .keys()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            details
+        }
     };
     Ok(vec![
         PanelSection::new(
@@ -272,9 +304,9 @@ fn server_body(
         PanelSection::new(
             "Tool access",
             format!(
-                "Available tools: {}\nSelected for {}: {}\n\nTools use mcp__{id}__<tool>. Ask requests approval for each call. Plan blocks MCP calls. Yolo runs selected tools.",
+                "Available tools: {}\nSelected for {}: {}\n\nAsk requests approval for each call. Plan blocks MCP calls. Yolo runs selected tools.",
                 tools.len(),
-                current.agent,
+                agent_name,
                 if names.is_empty() {
                     "none".into()
                 } else {
@@ -287,7 +319,7 @@ fn server_body(
 
 /// The actions of a server's panel. `held`: the server stopped answering
 /// but its connection still holds a process or a session.
-fn server_actions(shown: &Shown<'_>, held: bool) -> Vec<Choice> {
+fn server_actions(shown: &Shown<'_>, held: bool, oauth: bool) -> Vec<Choice> {
     let id = shown.id;
     let live = shown.live.is_some();
     let mut actions = if live {
@@ -337,6 +369,13 @@ fn server_actions(shown: &Shown<'_>, held: bool) -> Vec<Choice> {
             "Keep the connection for other configured agents",
         ));
     }
+    if oauth && !live && !held {
+        actions.push(choice(
+            Action::ForgetLogin(id).to_string(),
+            "Forget sign-in",
+            "Remove the saved authorization from this project. Connect again to choose an account.",
+        ));
+    }
     if !live {
         actions.push(
             choice(
@@ -358,160 +397,6 @@ fn server_actions(shown: &Shown<'_>, held: bool) -> Vec<Choice> {
         choice(Action::List.to_string(), "Back to servers", "").with_setting("", Role::Back, ""),
     );
     actions
-}
-
-fn field(name: &str, label: &str, value: String, help: &str) -> FormField {
-    let kind = if matches!(name, "args" | "headers" | "environment") {
-        FieldKind::Multiline
-    } else {
-        FieldKind::Text
-    };
-    FormField::new(name, label, kind)
-        .with_help(help)
-        .with_value(value)
-        .required()
-}
-pub(super) fn form(
-    state: &mut State,
-    current: &SessionConfig,
-    server: Option<&Server>,
-    http: bool,
-) -> Result<CommandResult, String> {
-    let id = uuid::Uuid::new_v4().to_string();
-    let default = Server {
-        id: String::new(),
-        transport: Transport::empty(http),
-        timeout_seconds: 30,
-    };
-    let config = server.unwrap_or(&default);
-    let mut fields = vec![field(
-        "id",
-        "Server ID",
-        config.id.clone(),
-        "1–24 letters, digits or hyphens; cannot rename an existing server",
-    )];
-    match &config.transport {
-        Transport::Stdio { program, args, environment } => fields.extend([
-            field(
-                "program", "Program", program.clone(),
-                "Executable path or PATH name, for example uvx or npx; no shell parsing",
-            ),
-            field(
-                "args", "Arguments · JSON array",
-                serde_json::to_string(args).map_err(|_| "Invalid arguments")?,
-                "For example [\"-y\",\"my-mcp-server\"]; keep secrets in environment variables",
-            ),
-            field(
-                "environment", "Environment references · JSON object",
-                serde_json::to_string(environment).map_err(|_| "Invalid environment")?,
-                "For example {\"API_KEY\":\"MY_SERVICE_KEY\"}; values are host variable NAMES, not secrets",
-            ),
-        ]),
-        Transport::Http { url, bearer_env, headers } => {
-            fields.push(field(
-                "url", "Endpoint URL", url.clone(),
-                "Full Streamable HTTP endpoint, for example https://mcp.example.com/mcp; no URL credentials",
-            ));
-            let mut bearer = field(
-                "bearer_env", "Bearer token · environment variable", bearer_env.clone().unwrap_or_default(),
-                "Optional variable NAME, for example MY_MCP_TOKEN; the app adds Bearer automatically",
-            );
-            bearer.required = false;
-            fields.push(bearer);
-            fields.push(field(
-                "headers", "Header references · JSON object",
-                serde_json::to_string(headers).map_err(|_| "Invalid headers")?,
-                "Optional headers, e.g. {\"X-API-Key\":\"MY_MCP_KEY\"}; use {} for none; values are variable NAMES",
-            ));
-        }
-    }
-    fields.push(field(
-        "timeout",
-        "Connection timeout · seconds",
-        config.timeout_seconds.to_string(),
-        "1–120; covers handshake and discovery; Esc interrupts",
-    ));
-    state.pending = Some(PendingUi::McpForm {
-        room: current.room.to_string(),
-        form: id.clone(),
-        id: server.map(|s| s.id.clone()),
-        http,
-    });
-    Ok(CommandResult::Events(vec![Event::Form {
-        conversation: current.room.as_str().into(),
-        form: FormSpec::new(
-            id,
-            "mcp",
-            if http {
-                "MCP HTTP server · save to connect and enable tools"
-            } else {
-                "MCP stdio server · save to connect and enable tools"
-            },
-            fields,
-        ).with_dismiss(Action::Close.to_string()).with_description("Saving connects the server. For a new connection, discovered tools are enabled for this agent. Local processes run in this workspace with your user permissions."),
-    }]))
-}
-
-pub(super) fn save(
-    state: &mut State,
-    current: &SessionConfig,
-    form: &str,
-    values: &FormValues,
-    workspace: &std::path::Path,
-) -> Result<(Server, McpToolProvider), String> {
-    let Some(PendingUi::McpForm {
-        room,
-        form: expected,
-        id,
-        http,
-    }) = &state.pending
-    else {
-        return Err("Reopen /mcp before saving this form".into());
-    };
-    if room != current.room.as_str() || expected != form {
-        return Err("This MCP form is stale".into());
-    }
-    let value = |name: &str| values.get(name).unwrap_or("");
-    let server = Server {
-        id: value("id").trim().into(),
-        transport: if *http {
-            Transport::Http {
-                url: value("url").trim().into(),
-                bearer_env: (!value("bearer_env").trim().is_empty())
-                    .then(|| value("bearer_env").trim().into()),
-                headers: serde_json::from_str(value("headers")).map_err(
-                    |_| "Header references must be a JSON object of string variable names",
-                )?,
-            }
-        } else {
-            Transport::Stdio {
-                program: value("program").trim().into(),
-                args: serde_json::from_str(value("args"))
-                    .map_err(|_| "Arguments must be a JSON array of strings")?,
-                environment: serde_json::from_str(value("environment")).map_err(
-                    |_| "Environment references must be a JSON object of string variable names",
-                )?,
-            }
-        },
-        timeout_seconds: value("timeout")
-            .trim()
-            .parse()
-            .map_err(|_| "Invalid connection timeout")?,
-    };
-    server.validate()?;
-    server.check_credential_transport()?;
-    if id.as_ref().is_some_and(|id| id != &server.id) {
-        return Err("An existing server ID cannot be renamed".into());
-    }
-    if id.is_none() && state.store.servers().servers.contains_key(&server.id) {
-        return Err("This MCP server ID already exists".into());
-    }
-    // Resolve credentials before saving: invalid fields leave both the form and
-    // any live connection intact. Network work starts after command admission.
-    let connector = server.connection(workspace)?;
-    state.store.save_server(server.clone())?;
-    state.pending = None;
-    Ok((server, connector))
 }
 
 pub(super) fn confirm_delete(
@@ -536,7 +421,7 @@ pub(super) fn confirm_delete(
     Ok(show(
         current,
         panel(
-            format!("Delete MCP server {}?", server.id),
+            format!("Delete MCP server {}?", server.name()),
             "Removes the saved connection configuration. The server itself is kept.".into(),
             vec![
                 choice(

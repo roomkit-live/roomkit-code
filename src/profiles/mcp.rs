@@ -4,6 +4,9 @@
 //! roomkit-mcp's; there is no application tool implementation here.
 mod action;
 mod config;
+mod forms;
+mod oauth;
+pub(super) use oauth::forget as forget_login;
 mod runtime;
 mod ui;
 
@@ -39,13 +42,7 @@ impl Profiles {
         let arguments = match request.command {
             Command::Invoke { arguments, .. } => arguments,
             Command::SubmitForm { form, values, .. } => {
-                let mut state = self.state.lock().await;
-                let _lease = state.store.edit_lease()?;
-                let (server, connector) =
-                    ui::save(&mut state, &current, &form, &values, &self.workspace)?;
-                let http = server.transport.is_http();
-                let connector = Some(connector);
-                return Ok(self.connection_execution(kit, current, server.id, connector, http));
+                return self.save_mcp(kit, current, &form, &values).await;
             }
             _ => return Err("Unsupported MCP request".into()),
         };
@@ -82,8 +79,8 @@ impl Profiles {
         match action {
             Action::Close | Action::ConfirmDelete { .. } => Ok(CommandResult::Events(Vec::new())),
             Action::List => Ok(ui::list(&state, &current, runtime).await),
-            Action::Add => ui::form(&mut state, &current, None, false),
-            Action::AddHttp => ui::form(&mut state, &current, None, true),
+            Action::Add => forms::form(&mut state, &current, None, false),
+            Action::AddHttp => forms::form(&mut state, &current, None, true),
             Action::Show(id) => {
                 let server = server(&state, id)?;
                 ui::detail(&state, &current, runtime, &server, 0, false).await
@@ -95,12 +92,25 @@ impl Profiles {
             Action::Edit(id) => {
                 let server = server(&state, id)?;
                 let http = server.transport.is_http();
-                ui::form(&mut state, &current, Some(&server), http)
+                forms::form(&mut state, &current, Some(&server), http)
             }
             Action::Delete(id) => {
                 let server = server(&state, id)?;
                 self.mcp_service.refuse_while_held(id).await?;
                 ui::confirm_delete(&mut state, &current, &server)
+            }
+            Action::ForgetLogin(id) => {
+                let server = server(&state, id)?;
+                let _operation = runtime
+                    .operation
+                    .try_lock()
+                    .map_err(|_| "Wait for the current connection attempt to finish")?;
+                runtime.refuse_while_held(id).await?;
+                oauth::forget(
+                    &crate::storage::project_directory(&self.state_dir, &self.workspace),
+                    id,
+                )?;
+                ui::detail(&state, &current, runtime, &server, 0, false).await
             }
             Action::Connect(id) | Action::Disconnect(id) => {
                 let server = server(&state, id)?;
@@ -140,6 +150,25 @@ enum Selection<'a> {
 }
 
 impl Profiles {
+    async fn save_mcp(
+        self: &Arc<Self>,
+        kit: &RoomKit<SqliteStore>,
+        current: SessionConfig,
+        form: &str,
+        values: &roomkit_tui::protocol::FormValues,
+    ) -> Result<CommandResult, String> {
+        let mut state = self.state.lock().await;
+        let _lease = state.store.edit_lease()?;
+        let (server, connector) =
+            match forms::submit(&mut state, &current, form, values, &self.workspace)? {
+                forms::Submission::Edit(page) => return Ok(page),
+                forms::Submission::Connect(server, connector) => (server, connector),
+            };
+        let http = server.transport.is_http();
+        let connector = Some(connector);
+        Ok(self.connection_execution(kit, current, server.id, connector, http))
+    }
+
     /// `/mcp confirm-delete:<id>:<revision>`: deletes the server the
     /// person confirmed, as it was when they were asked.
     async fn delete_server(
@@ -149,6 +178,11 @@ impl Profiles {
         id: &str,
         revision: &str,
     ) -> Result<CommandResult, String> {
+        let _operation = self
+            .mcp_service
+            .operation
+            .try_lock()
+            .map_err(|_| "Wait for the current connection attempt to finish")?;
         self.mcp_service.refuse_while_held(id).await?;
         let result = ui::delete(state, current, id, revision)?;
         self.mcp_service.connections.lock().await.remove(id);
@@ -169,7 +203,7 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let id = server.id.as_str();
         let command = if connect {
-            Some(server.connection(&self.workspace)?)
+            Some(oauth::Connector::new(server, &self.workspace)?)
         } else {
             None
         };
@@ -238,13 +272,13 @@ impl Profiles {
 impl Service {
     pub(super) async fn sidebar(
         &self,
-        servers: &[String],
+        servers: &[(String, String)],
         agent: Option<&Agent>,
     ) -> roomkit_tui::protocol::SidebarSection {
         use roomkit_tui::protocol::{SidebarContent, SidebarEntry, SidebarSection, SidebarTone};
         let connections = self.connections.lock().await;
         let mut entries = Vec::new();
-        for id in servers {
+        for (id, name) in servers {
             let connection = connections.get(id);
             let live = connection
                 .and_then(|c| c.server.as_ref())
@@ -258,7 +292,7 @@ impl Service {
                 .filter(|name| available.iter().any(|tool| &tool.name == *name))
                 .count();
             entries.push(
-                SidebarEntry::new(format!("{} {id}", if live.is_some() { "●" } else { "○" }))
+                SidebarEntry::new(format!("{} {name}", if live.is_some() { "●" } else { "○" }))
                     .with_detail(format!(
                         "{} · {enabled} active tools",
                         connection.map_or("Disconnected", |c| c.status())
