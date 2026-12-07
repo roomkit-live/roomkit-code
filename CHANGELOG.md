@@ -2,6 +2,7 @@
 
 ## [0.8.1]
 
+- Claude can continue after a failed tool call that returns an image or references a deferred tool. These results previously caused Anthropic to reject the next request with HTTP 400.
 - Linux binaries now include Uzu’s experimental Vulkan backend. To run a local Uzu model, use a GPU and driver that support Vulkan 1.3. Linux source builds enable Vulkan by default and require Rust 1.98 or later, libclang and the Slang shader compiler. The Makefile installs the pinned Slang version.
 - Gemini Live can show words in the composer while you speak. Enable **Live microphone captions** in **Voice settings** before starting a call. This opt-in feature uses a separately billed Gemini Transcribe session. Each completed utterance appears once in the conversation.
 - Spoken messages stay visible until saved and can be recorded even when the selected coding model is unavailable.
