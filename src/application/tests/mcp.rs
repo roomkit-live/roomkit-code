@@ -809,7 +809,28 @@ async fn a_large_catalogue_and_a_second_server_get_their_own_tool_selections() {
     assert!(tools.iter().any(|t| t.name == "mcp__dice__read"));
     invoke(&app, "enable catalogue").await.unwrap();
     invoke(&app, "disable catalogue").await.unwrap();
-    invoke(&app, "toggle:catalogue:tool-000").await.unwrap();
+    let CommandResult::Events(events) = invoke(&app, "tools:catalogue:30").await.unwrap() else {
+        panic!("Expected tools page")
+    };
+    let [Event::Panel { panel, .. }] = events.as_slice() else {
+        panic!("Opening a page presents a new panel")
+    };
+    let choice = &panel.actions[20];
+    assert_eq!(choice.label, "[off] tool-050");
+    assert_eq!(choice.setting.as_ref().unwrap().checked, Some(false));
+    let CommandResult::Events(events) = invoke(&app, &choice.value).await.unwrap() else {
+        panic!("Expected the selection to update the page")
+    };
+    let [Event::PanelUpdated { panel: updated, .. }] = events.as_slice() else {
+        panic!("Switching a tool must update the open panel in place")
+    };
+    assert_eq!(updated.id, panel.id);
+    assert_eq!(updated.actions[20].value, choice.value);
+    assert_eq!(updated.actions[20].label, "[on] tool-050");
+    assert_eq!(
+        updated.actions[20].setting.as_ref().unwrap().checked,
+        Some(true)
+    );
     let selected = app
         .profiles
         .tools("code")
@@ -818,7 +839,7 @@ async fn a_large_catalogue_and_a_second_server_get_their_own_tool_selections() {
         .filter(|t| t.name.starts_with("mcp__catalogue__"))
         .map(|t| t.name)
         .collect::<Vec<_>>();
-    assert_eq!(selected, vec!["mcp__catalogue__tool-000"]);
+    assert_eq!(selected, vec!["mcp__catalogue__tool-050"]);
     let provider = saved_provider_id(&settings);
     edit_profile(
         &mut app,

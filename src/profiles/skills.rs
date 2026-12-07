@@ -422,7 +422,12 @@ fn selection_name(key: &str) -> &str {
 
 /// `/skills`: the skills discovered, each with whether `agent` has it, the
 /// ones it selected that are no longer found, and the catalogue's actions.
-fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) -> CommandResult {
+fn list(
+    catalogue: &Catalogue,
+    current: &SessionConfig,
+    agent: &model::Agent,
+    reloaded: bool,
+) -> CommandResult {
     let mut choices = vec![
         ui::choice(
             Action::Locations.to_string(),
@@ -433,9 +438,9 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
         ui::choice(
             Action::Reload.to_string(),
             "Reload skills",
-            "Reread files and refresh the current agent",
+            "Reread skill files for this project",
         )
-        .with_setting("", Role::Toolbar, ""),
+        .with_setting("", Role::Refresh, ""),
     ];
     for (name, entry) in &catalogue.entries {
         let status = if entry.error().is_some() {
@@ -447,11 +452,18 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
         } else {
             "disabled"
         };
-        choices.push(
-            Choice::new(Action::Open(name).to_string(), format!("{name} · {status}"))
-                .with_description(entry.description())
-                .with_setting(entry.source, Role::Row, status),
-        );
+        let mut choice = Choice::new(Action::Open(name).to_string(), format!("{name} · {status}"))
+            .with_description(entry.description())
+            .with_setting(entry.source, Role::Row, status);
+        if matches!(status, "enabled" | "disabled") {
+            let enabled = agent.skills.contains(&entry.selection);
+            let action = Action::SetInList {
+                name: &entry.selection,
+                enabled: !enabled,
+            };
+            choice = choice.with_inline_switch(action.to_string(), enabled);
+        }
+        choices.push(choice);
     }
     let missing = agent
         .skills
@@ -467,11 +479,14 @@ fn list(catalogue: &Catalogue, current: &SessionConfig, agent: &model::Agent) ->
             .with_setting("Missing skills", Role::Destructive, "Missing"),
         );
     }
-    let title = format!(
+    let mut title = format!(
         "Skills for {} · {} discovered",
         agent.label,
         catalogue.entries.len()
     );
+    if reloaded {
+        title.push_str(" · Reloaded");
+    }
     ui::choices(current, "skills", &title, choices)
 }
 
@@ -533,10 +548,15 @@ impl Profiles {
         let name = match action {
             Action::Close => return Ok(CommandResult::Events(Vec::new())),
             Action::Reload => return self.reload_skills(kit, &mut state, current, &agent).await,
+            Action::SetInList { name, enabled } => {
+                self.set_skill(kit, &mut state, &mut agent, name, enabled)
+                    .await?;
+                return Ok(list(&self.skills.snapshot(), &current, &agent, false));
+            }
             Action::Use { name, task } => return self.skills.use_skill(&agent, name, task),
             Action::List => {
                 let catalogue = self.skills.snapshot();
-                return Ok(list(&catalogue, &current, &agent));
+                return Ok(list(&catalogue, &current, &agent, false));
             }
             Action::Locations => {
                 let catalogue = self.skills.snapshot();
@@ -553,7 +573,7 @@ impl Profiles {
         let catalogue = self.skills.snapshot();
         if !catalogue.entries.contains_key(name) && matches!(action, Action::Disable(_)) {
             if self.gui {
-                return Ok(list(&catalogue, &current, &agent));
+                return Ok(list(&catalogue, &current, &agent, false));
             }
             return Ok(CommandResult::Events(vec![Event::Notice {
                 error: false,
@@ -578,7 +598,7 @@ impl Profiles {
         &self,
         kit: &RoomKit<SqliteStore>,
         state: &mut State,
-        mut current: SessionConfig,
+        current: SessionConfig,
         agent: &model::Agent,
     ) -> Result<CommandResult, String> {
         let next = self.skills.discover().await?;
@@ -610,8 +630,7 @@ impl Profiles {
         // The other agents hold the skills as they were read before.
         self.reinstall_others(kit, state, &agent.id, |other| !other.skills.is_empty())
             .await;
-        state.view(&mut current, &self.uzu);
-        Ok(CommandResult::Switch(Box::new(current)))
+        Ok(list(&self.skills.snapshot(), &current, agent, true))
     }
 
     /// `/skills enable <name>` and `disable <name>`: gives `agent` the

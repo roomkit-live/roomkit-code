@@ -11,6 +11,7 @@
 ### Getting started and desktop settings
 
 - Saved MCP connections reopen with the project and an explicit disconnect is remembered. First connection selects the complete server catalogue, including when the agent already uses other servers.
+- The desktop MCP and skill catalogues have individual switches. Changing tool access or reloading skills keeps the current list open.
 - MCP servers have editable display names and stable tool IDs. Paste a local launch command, or open Advanced settings to edit individual arguments and environment references.
 - Remote MCP connections support browser-based OAuth 2.0 with PKCE, private project credentials and token renewal, alongside Bearer, Basic, API-key and public endpoints. Both desktop and terminal forms show the fields for the chosen method.
 

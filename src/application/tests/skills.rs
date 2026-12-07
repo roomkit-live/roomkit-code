@@ -83,12 +83,34 @@ async fn first_skill_creation_has_host_locations_before_discovery_and_enablement
     );
     // Creating the file neither refreshes the catalogue nor grants availability.
     assert!(!format!("{:?}", command(&app, "list").await.unwrap()).contains("project-review"));
-    command(&app, "reload").await.unwrap();
-    assert!(
-        format!("{:?}", command(&app, "list").await.unwrap()).contains("project-review · disabled")
-    );
+    let CommandResult::Events(events) = command(&app, "reload").await.unwrap() else {
+        panic!("Reload must show the newly discovered skills in the open catalogue")
+    };
+    let [Event::Choices { title, choices, .. }] = events.as_slice() else {
+        panic!("Expected the refreshed catalogue")
+    };
+    assert!(title.contains("1 discovered · Reloaded"));
+    let row = choices
+        .iter()
+        .find(|c| c.value == "open:project-review")
+        .unwrap();
+    let setting = row.setting.as_ref().unwrap();
+    assert_eq!(setting.checked, Some(false));
     assert!(command(&app, "use project-review").await.is_err());
-    command(&app, "enable project-review").await.unwrap();
+    let CommandResult::Events(events) = command(&app, setting.switch_action.as_deref().unwrap())
+        .await
+        .unwrap()
+    else {
+        panic!("Enabling a skill from the catalogue must keep the catalogue open")
+    };
+    let [Event::Choices { choices, .. }] = events.as_slice() else {
+        panic!("Expected choices")
+    };
+    let row = choices
+        .iter()
+        .find(|c| c.value == "open:project-review")
+        .unwrap();
+    assert_eq!(row.setting.as_ref().unwrap().checked, Some(true));
     assert!(
         app.profiles
             .tools("code")

@@ -12,7 +12,7 @@ mod startup;
 mod ui;
 
 use super::*;
-use action::Action;
+use action::{Action, ToolsPage};
 pub(crate) use config::valid_id;
 pub(super) use config::{Server, Servers};
 use roomkit_tui::protocol::{Command, Request};
@@ -84,11 +84,12 @@ impl Profiles {
             Action::AddHttp => forms::form(&mut state, &current, None, true),
             Action::Show(id) => {
                 let server = server(&state, id)?;
-                ui::detail(&state, &current, runtime, &server, 0, false).await
+                ui::detail(&state, &current, runtime, &server, None).await
             }
             Action::Tools { id, page } => {
                 let server = server(&state, id)?;
-                ui::detail(&state, &current, runtime, &server, page, true).await
+                let page = Some(ToolsPage::open(page));
+                ui::detail(&state, &current, runtime, &server, page).await
             }
             Action::Edit(id) => {
                 let server = server(&state, id)?;
@@ -111,7 +112,7 @@ impl Profiles {
                     &crate::storage::project_directory(&self.state_dir, &self.workspace),
                     id,
                 )?;
-                ui::detail(&state, &current, runtime, &server, 0, false).await
+                ui::detail(&state, &current, runtime, &server, None).await
             }
             Action::Connect(id) | Action::Disconnect(id) => {
                 let server = server(&state, id)?;
@@ -147,7 +148,7 @@ enum Selection<'a> {
     /// One tool, on or off; the tools are then shown again from `page`.
     Toggle {
         tool: &'a str,
-        page: usize,
+        page: ToolsPage,
     },
 }
 
@@ -267,11 +268,11 @@ impl Profiles {
         let selected = agent.mcp.get(id).map_or(0, Vec::len);
         let fields = serde_json::json!({"agent": agent.id, "server": id, "tools": selected});
         self.diagnostics.record("mcp_selection", fields, None);
-        let (page, toggled) = match selection {
-            Selection::Toggle { page, .. } => (page, true),
-            _ => (0, false),
+        let tools = match selection {
+            Selection::Toggle { page, .. } => Some(page),
+            _ => None,
         };
-        ui::detail(state, current, &self.mcp_service, server, page, toggled).await
+        ui::detail(state, current, &self.mcp_service, server, tools).await
     }
 }
 

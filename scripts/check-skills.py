@@ -82,6 +82,9 @@ with tempfile.TemporaryDirectory() as directory:
         os.write(master, b"/skills\r")
         wait_for(b"project-review")
         wait_for(b"disabled")
+        offset = len(captured)
+        os.write(master, b"\x1b[B\r")  # Reload from within the catalogue.
+        wait_for(b"Reloaded", offset)
         # Do not queue the next slash while Escape is still unread: together
         # they become an Alt key sequence instead of closing the menu.
         offset = len(captured)

@@ -2,7 +2,7 @@ use super::super::ui::choice;
 use super::super::*;
 use super::{
     Service,
-    action::Action,
+    action::{Action, ToolsPage},
     config::{Server, Transport},
 };
 use roomkit_mcp::McpToolProvider;
@@ -107,15 +107,13 @@ struct Shown<'a> {
     names: &'a [String],
 }
 
-/// The panel of server `config`: its tools from `offset` when
-/// `tools_page`, its connection and actions otherwise.
+/// Show the server detail or its requested page of tools.
 pub(super) async fn detail(
     state: &State,
     current: &SessionConfig,
     runtime: &Service,
     config: &Server,
-    offset: usize,
-    tools_page: bool,
+    tools_page: Option<ToolsPage>,
 ) -> Result<CommandResult, String> {
     let connections = runtime.connections.lock().await;
     let connection = connections.get(&config.id);
@@ -134,8 +132,8 @@ pub(super) async fn detail(
             .unwrap_or_default(),
         names: selected.map_or(&[][..], Vec::as_slice),
     };
-    if tools_page {
-        return Ok(tools_panel(current, &shown, offset));
+    if let Some(page) = tools_page {
+        return Ok(tools_panel(current, &shown, page));
     }
     let agent_name = agent
         .as_ref()
@@ -175,10 +173,11 @@ pub(super) async fn detail(
 }
 
 /// The page of `shown`'s tools from `offset`, 30 at a time, each a toggle.
-fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> CommandResult {
+fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, page: ToolsPage) -> CommandResult {
+    let panel_id = page.panel.unwrap_or_else(uuid::Uuid::new_v4);
     let (id, status, names, tools) = (shown.id, shown.status, shown.names, &shown.tools);
-    let offset = offset.min(tools.len().saturating_sub(1)) / 30 * 30;
-    let page = |page, label| {
+    let offset = page.offset.min(tools.len().saturating_sub(1)) / 30 * 30;
+    let navigation = |page, label| {
         choice(Action::Tools { id, page }.to_string(), label, "").with_setting(
             "",
             Role::Toolbar,
@@ -190,29 +189,25 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
         .skip(offset)
         .take(30)
         .map(|tool| {
-            let on = if names.contains(&tool.name) {
-                "on"
-            } else {
-                "off"
-            };
+            let checked = names.contains(&tool.name);
+            let on = if checked { "on" } else { "off" };
             let toggle = Action::Toggle {
                 id,
                 tool: &tool.name,
-                page: offset,
+                page: ToolsPage {
+                    offset,
+                    panel: Some(panel_id),
+                },
             };
             choice(
                 toggle.to_string(),
                 format!("[{on}] {}", tool.name),
                 tool.description.chars().take(120).collect::<String>(),
             )
-            .with_setting(
-                "Tools",
-                Role::Row,
-                if on == "on" { "Enabled" } else { "Disabled" },
-            )
+            .with_setting_switch("Tools", checked)
         })
-        .chain((offset > 0).then(|| page(offset.saturating_sub(30), "Previous page")))
-        .chain((offset + 30 < tools.len()).then(|| page(offset + 30, "Next page")))
+        .chain((offset > 0).then(|| navigation(offset.saturating_sub(30), "Previous page")))
+        .chain((offset + 30 < tools.len()).then(|| navigation(offset + 30, "Next page")))
         .chain(std::iter::once(
             choice(Action::Show(id).to_string(), "Back to server", "").with_setting(
                 "",
@@ -221,7 +216,9 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
             ),
         ))
         .collect();
-    let mut spec = panel(
+    let mut spec = PanelSpec::new(
+        panel_id.to_string(),
+        "mcp",
         format!("MCP tools · {}", shown.label),
         format!(
             "{status} · {} available tools · {} selected for {}. Select an entry to toggle it.",
@@ -229,8 +226,9 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
             names.len(),
             current.agent
         ),
-        actions,
-    );
+    )
+    .with_actions(actions)
+    .with_dismiss(Action::Close.to_string());
     if tools.is_empty() {
         let help = if shown.live.is_some() {
             "This server has no tools available for this agent. Check the server configuration, then reconnect to refresh its tools."
@@ -239,7 +237,14 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
         };
         spec = spec.with_empty_state("No MCP tools available", help);
     }
-    show(current, spec)
+    if page.panel.is_some() {
+        CommandResult::Events(vec![Event::PanelUpdated {
+            conversation: current.room.as_str().into(),
+            panel: spec,
+        }])
+    } else {
+        show(current, spec)
+    }
 }
 
 /// The text of `config`'s panel: its connection, its tools and those the

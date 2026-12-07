@@ -120,8 +120,8 @@ with tempfile.TemporaryDirectory(prefix="roomkit-mcp-pty-") as directory:
         dismiss()
         command("/mcp tools demo", b"[on] read")
         # Automatic activation still permits an individual override.
-        wait_for(b"[off] read", send(b"\r"))
-        wait_for(b"[on] read", send(b"\r"))
+        wait_for(b"[off] danger", send(b"\x1b[B\r"))
+        wait_for(b"[on] danger", send(b"\r"))
         dismiss()
         command("/mcp toggle:demo:danger", b"[off] danger")
         dismiss()

@@ -3,10 +3,27 @@
 //! menu cannot offer what the command does not understand.
 
 use std::fmt;
+use uuid::Uuid;
+
+/// The existing panel is supplied by a switch. A typed command opens a new panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ToolsPage {
+    pub offset: usize,
+    pub panel: Option<Uuid>,
+}
+
+impl ToolsPage {
+    pub(super) fn open(offset: usize) -> Self {
+        Self {
+            offset,
+            panel: None,
+        }
+    }
+}
 
 /// One action of `/mcp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::profiles) enum Action<'a> {
+pub(super) enum Action<'a> {
     List,
     Close,
     /// The form of a new stdio server.
@@ -37,7 +54,7 @@ pub(in crate::profiles) enum Action<'a> {
     Toggle {
         id: &'a str,
         tool: &'a str,
-        page: usize,
+        page: ToolsPage,
     },
 }
 
@@ -80,7 +97,14 @@ impl<'a> Action<'a> {
             "toggle" => Self::Toggle {
                 id,
                 tool: third.ok_or("Choose an MCP tool")?,
-                page: page(parts.next()),
+                page: ToolsPage {
+                    offset: page(parts.next()),
+                    panel: parts
+                        .next()
+                        .map(Uuid::parse_str)
+                        .transpose()
+                        .map_err(|_| "Invalid MCP tools panel")?,
+                },
             },
             _ => return Err(USAGE.into()),
         })
@@ -128,7 +152,13 @@ impl fmt::Display for Action<'_> {
             Self::Disconnect(id) => write!(f, "disconnect:{id}"),
             Self::Enable(id) => write!(f, "enable:{id}"),
             Self::Disable(id) => write!(f, "disable:{id}"),
-            Self::Toggle { id, tool, page } => write!(f, "toggle:{id}:{tool}:{page}"),
+            Self::Toggle { id, tool, page } => {
+                write!(f, "toggle:{id}:{tool}:{}", page.offset)?;
+                if let Some(panel) = page.panel {
+                    write!(f, ":{panel}")?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -164,7 +194,10 @@ mod tests {
             Action::Toggle {
                 id: "files",
                 tool: "read_file",
-                page: 60,
+                page: ToolsPage {
+                    offset: 60,
+                    panel: Some(Uuid::new_v4()),
+                },
             },
         ];
         for action in actions {

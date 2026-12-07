@@ -2197,7 +2197,10 @@ The model receives the actual discovery roots from the same catalogue as the UI.
 Use **/skills** to inspect the catalogue, source paths and loading errors for the
 selected agent. Skills start **disabled**. Open one, inspect its instructions,
 then choose **Enable for this agent**. The choice persists with that agent's
-project profile. Other agents keep their own selection.
+project profile. In the desktop catalogue, click a skill name to inspect its
+instructions or use its switch to change availability for the current agent.
+**Reload skills** rescans the directories in the open catalogue and keeps your
+filter. Other agents keep their own selection.
 
 RoomKit's native `SkillRegistry` advertises only enabled names/descriptions to
 the model. The model loads instructions with `activate_skill`, then supplementary
@@ -2313,6 +2316,8 @@ workspace boundary.
    or cancelling its form keeps the existing connection running. Existing tool
    selections, including fully disabled servers, are preserved.
 4. Use **Choose tools for this agent** when you want to adjust the defaults.
+   In the desktop list, each tool has its own switch. Changing a switch keeps
+   the same page, scroll position and filter.
    Tools appear as `mcp__<server>__<tool>` and cannot collide with built-in tools.
    On first connection the current agent gets all compatible tools discovered from that server.
    Each server can publish up to 512 tools. Large catalogues use tool search and paginated selection.

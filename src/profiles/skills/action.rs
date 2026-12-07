@@ -16,6 +16,11 @@ pub(in crate::profiles) enum Action<'a> {
     Open(&'a str),
     Enable(&'a str),
     Disable(&'a str),
+    /// Apply an explicit selection and return the refreshed catalogue.
+    SetInList {
+        name: &'a str,
+        enabled: bool,
+    },
     /// Has the agent load the skill, then do `task`, or introduce the skill
     /// without one.
     Use {
@@ -44,6 +49,10 @@ impl<'a> Action<'a> {
         };
         Ok(match action {
             "open" => Self::Open(rest),
+            "list-enable" | "list-disable" => Self::SetInList {
+                name: rest,
+                enabled: action == "list-enable",
+            },
             "enable" => Self::Enable(rest),
             "disable" => Self::Disable(rest),
             "use" => {
@@ -63,7 +72,7 @@ impl<'a> Action<'a> {
     /// the lease unnoticed.
     pub(in crate::profiles) fn mutates(&self) -> bool {
         match self {
-            Self::Reload | Self::Enable(_) | Self::Disable(_) => true,
+            Self::Reload | Self::Enable(_) | Self::Disable(_) | Self::SetInList { .. } => true,
             Self::List | Self::Close | Self::Locations | Self::Open(_) | Self::Use { .. } => false,
         }
     }
@@ -80,6 +89,11 @@ impl fmt::Display for Action<'_> {
             Self::Open(name) => write!(f, "open:{name}"),
             Self::Enable(name) => write!(f, "enable:{name}"),
             Self::Disable(name) => write!(f, "disable:{name}"),
+            Self::SetInList { name, enabled } => write!(
+                f,
+                "list-{}:{name}",
+                if *enabled { "enable" } else { "disable" }
+            ),
             Self::Use { name, task: None } => write!(f, "use:{name}"),
             Self::Use {
                 name,
@@ -103,6 +117,14 @@ mod tests {
             Action::Open("review"),
             Action::Enable("review"),
             Action::Disable("review"),
+            Action::SetInList {
+                name: "user/review",
+                enabled: true,
+            },
+            Action::SetInList {
+                name: "user/review",
+                enabled: false,
+            },
             Action::Use {
                 name: "review",
                 task: None,
