@@ -23,6 +23,7 @@ impl Fixture {
         let project = base.join("project");
         let state = project.join("private-state");
         let external = base.join("shared notes");
+        fs::create_dir(base.join("tmp")).unwrap();
         for p in [&project, &external, &state] {
             fs::create_dir(p).unwrap();
         }
@@ -35,7 +36,15 @@ impl Fixture {
     }
 
     fn access(&self) -> Arc<FileAccess> {
-        Arc::new(FileAccess::new(&self.project, &self.state, &self.state).unwrap())
+        Arc::new(
+            FileAccess::with_temp(
+                &self.project,
+                &self.state,
+                &self.state,
+                &self._temp.path().join("tmp"),
+            )
+            .unwrap(),
+        )
     }
 }
 
@@ -102,8 +111,8 @@ fn scratch_survives_resume_and_deleting_the_room_only_removes_its_own_files() {
     let access = f.access();
     access.enable("first", true).unwrap();
     access.enable("other", true).unwrap();
-    let first = access.scratch("first");
-    let other = access.scratch("other");
+    let first = access.scratch("first", true).path(false);
+    let other = access.scratch("other", true).path(false);
     fs::write(first.join("note"), "keep until deletion").unwrap();
     fs::write(other.join("note"), "keep").unwrap();
     fs::write(f.external.join("note"), "keep").unwrap();
@@ -143,6 +152,102 @@ fn scratch_survives_resume_and_deleting_the_room_only_removes_its_own_files() {
     assert!(other.join("note").exists());
     assert!(f.external.join("note").exists());
     assert!(!access.settings().unwrap().value.rooms.contains_key("first"));
+}
+
+#[test]
+fn temporary_scratch_is_private_even_with_a_grant_to_its_parent_and_recovers_after_cleanup() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let access = f.access();
+    let temp = f._temp.path().join("tmp");
+    access
+        .add("one", temp.to_str().unwrap(), true, false)
+        .unwrap();
+    access.enable("one", true).unwrap();
+    access.enable("two", true).unwrap();
+    let scratch = access.scratch("one", true);
+    let other = access.scratch("two", true).path(false);
+    assert_eq!(
+        scratch.path(false).parent().unwrap(),
+        temp.join("roomkit-code")
+    );
+    for path in [temp.join("roomkit-code"), scratch.path(false)] {
+        assert_eq!(
+            fs::metadata(path).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+    assert!(
+        access
+            .add("three", other.to_str().unwrap(), true, false)
+            .is_err()
+    );
+    let workspace = || {
+        let (scope, _) = access.scope(Some("one"), true).unwrap();
+        roomkit_tools_core::WorkspaceRoot::new(f.project.clone(), &f.project)
+            .scoped(&scope.roots, &scope.excluded)
+    };
+    let allowed = |path: &Path| workspace().join(path.to_str().unwrap()).is_ok();
+    assert!(allowed(&temp.join("notes")));
+    assert!(allowed(&scratch.path(false)));
+    assert!(!allowed(&other));
+    access.enable("one", false).unwrap();
+    assert!(!allowed(&scratch.path(false)));
+    access.enable("one", true).unwrap();
+    fs::remove_dir_all(temp.join("roomkit-code")).unwrap();
+    assert!(allowed(&scratch.path(false)));
+    assert!(scratch.path(false).is_dir());
+    assert!(!other.exists());
+
+    let second_state = f.external.join("state");
+    fs::create_dir(&second_state).unwrap();
+    let second = FileAccess::with_temp(&f.project, &second_state, &second_state, &temp).unwrap();
+    second.enable("one", true).unwrap();
+    assert_ne!(scratch.path(false), second.scratch("one", true).path(false));
+}
+
+#[test]
+fn legacy_enabled_and_disabled_scratchpads_keep_their_files_and_location() {
+    let f = Fixture::new();
+    let access = f.access();
+    fs::write(f.state.join("file-access.json"), r#"{"project":{},"rooms":{"enabled":{"folders":{},"scratch":true},"disabled":{"folders":{},"scratch":false}}}"#).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(
+        f.state.join("file-access.json"),
+        fs::Permissions::from_mode(0o600),
+    )
+    .unwrap();
+    for room in ["enabled", "disabled"] {
+        let scratch = access.scratch(room, false);
+        scratch.open(true).unwrap();
+        let file = scratch.path(false).join("note");
+        fs::write(&file, "keep").unwrap();
+        access.enable(room, true).unwrap();
+        let (scope, lease) = access.scope(Some(room), true).unwrap();
+        assert_eq!(scope.roots, [(scratch.path(true), scratch.path(false))]);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "keep");
+        drop(lease);
+        access.erase(room).unwrap();
+        assert!(!file.exists());
+    }
+    assert!(!access.temp_display.exists());
+}
+
+#[test]
+fn unsafe_temporary_storage_is_refused_without_touching_its_contents() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let access = f.access();
+    let base = &access.temp_display;
+    symlink(&f.external, base).unwrap();
+    assert!(access.enable("one", true).is_err());
+    assert_eq!(fs::read_dir(&f.external).unwrap().count(), 0);
+    fs::remove_file(base).unwrap();
+    fs::create_dir(base).unwrap();
+    fs::set_permissions(base, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(access.enable("one", true).unwrap_err().contains("0700"));
+    assert_eq!(fs::read_dir(base).unwrap().count(), 0);
+    access.erase("unrelated").unwrap();
 }
 
 use roomkit_tui::protocol::Event;

@@ -5,7 +5,7 @@ mod scratch;
 mod tests;
 mod tools;
 
-use crate::storage::{FileLease, directory, document::Document};
+use crate::storage::{FileLease, document::Document};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -25,6 +25,8 @@ struct Room {
     folders: BTreeMap<String, Grant>,
     scratch: bool,
     #[serde(default)]
+    temporary_scratch: bool,
+    #[serde(default)]
     project_only: bool,
 }
 
@@ -43,12 +45,20 @@ pub(crate) struct FileAccess {
     root: PathBuf,
     state: PathBuf,
     private: PathBuf,
+    temp_parent: PathBuf,
+    temp_display: PathBuf,
     forms: Mutex<BTreeMap<String, String>>,
 }
 
 impl FileAccess {
     pub fn new(root: &Path, state: &Path, private: &Path) -> std::io::Result<Self> {
+        Self::with_temp(root, state, private, Path::new("/tmp"))
+    }
+
+    fn with_temp(root: &Path, state: &Path, private: &Path, temp: &Path) -> std::io::Result<Self> {
         Ok(Self {
+            temp_parent: temp.canonicalize()?,
+            temp_display: temp.join("roomkit-code"),
             root: root.canonicalize()?,
             state: state.canonicalize()?,
             private: private.canonicalize()?,
@@ -58,12 +68,6 @@ impl FileAccess {
 
     fn settings(&self) -> Result<Document<Settings>, String> {
         Document::load(self.state.join("file-access.json"))
-    }
-
-    fn scratch(&self, room: &str) -> PathBuf {
-        self.state
-            .join("scratchpads")
-            .join(crate::digest::sha256_hex(room))
     }
 
     fn add(&self, room: &str, input: &str, write: bool, project: bool) -> Result<(), String> {
@@ -82,7 +86,11 @@ impl FileAccess {
             return Err("Choose an existing folder.".into());
         }
         let overlaps = |other: &Path| path.starts_with(other) || other.starts_with(&path);
-        if overlaps(&self.root) || overlaps(&self.private) || overlaps(&self.state) {
+        if overlaps(&self.root)
+            || overlaps(&self.private)
+            || overlaps(&self.state)
+            || path.starts_with(self.temp_parent.join("roomkit-code"))
+        {
             return Err(
                 "Choose a separate folder outside the workspace and RoomKit's private storage."
                     .into(),
@@ -131,6 +139,7 @@ impl FileAccess {
     fn scope(&self, room: Option<&str>, write: bool) -> Result<(Scope, Option<FileLease>), String> {
         let mut extra = Vec::new();
         let mut lease = None;
+        let temporary_storage = self.temp_parent.join("roomkit-code");
         if let Some(id) = room {
             let doc = self.settings()?;
             let current = doc.value.rooms.get(id);
@@ -140,13 +149,16 @@ impl FileAccess {
                         .project
                         .values()
                         .chain(current.into_iter().flat_map(|r| r.folders.values()))
-                        .filter(|grant| !write || grant.write)
+                        .filter(|grant| {
+                            (!write || grant.write) && !grant.path.starts_with(&temporary_storage)
+                        })
                         .map(|grant| (grant.path.clone(), grant.given.clone())),
                 );
-                if current.is_some_and(|r| r.scratch) {
-                    let scratch = self.scratch(id);
+                if let Some(current) = current.filter(|r| r.scratch) {
+                    let scratch = self.scratch(id, current.temporary_scratch);
                     lease = Some(
-                        directory::open(&scratch)
+                        scratch
+                            .open(true)
                             .and_then(FileLease::shared)
                             .map_err(|e| {
                                 format!(
@@ -154,14 +166,14 @@ impl FileAccess {
                                 )
                             })?,
                     );
-                    extra.push((scratch.clone(), scratch));
+                    extra.push((scratch.path(true), scratch.path(false)));
                 }
             }
         }
         Ok((
             Scope {
                 roots: extra,
-                excluded: vec![self.private.clone(), self.state.clone()],
+                excluded: vec![self.private.clone(), self.state.clone(), temporary_storage],
             },
             lease,
         ))
@@ -189,10 +201,10 @@ impl FileAccess {
             };
             lines.push(format!("{mode}: {:?}", grant.path));
         }
-        if current.is_some_and(|r| r.scratch) {
+        if let Some(current) = current.filter(|r| r.scratch) {
             lines.push(format!(
                 "private conversation scratchpad (read/write): {:?}",
-                self.scratch(room)
+                self.scratch(room, current.temporary_scratch).path(false)
             ));
         }
         if lines.is_empty() {
@@ -206,7 +218,14 @@ impl FileAccess {
 
     pub(crate) fn erase(&self, room: &str) -> Result<(), String> {
         let mut doc = self.settings()?;
-        self.remove_scratch(room)?;
+        self.scratch(
+            room,
+            doc.value
+                .rooms
+                .get(room)
+                .is_some_and(|r| r.temporary_scratch),
+        )
+        .remove()?;
         if doc.value.rooms.contains_key(room) {
             let mut next = doc.value.clone();
             next.rooms.remove(room);

@@ -170,10 +170,12 @@ impl FileAccess {
             .collect();
         grants.sort_by(|a, b| a.2.path.cmp(&b.2.path));
         folder_page(page, &grants, &mut body, &mut actions);
-        if current.is_some_and(|r| r.scratch) {
+        if let Some(current) = current.filter(|r| r.scratch) {
             body.push_str(&format!(
                 "\n\nConversation scratchpad · read/write\n{}",
-                self.scratch(room).display()
+                self.scratch(room, current.temporary_scratch)
+                    .path(false)
+                    .display()
             ));
             actions.extend([
                 Choice::new("open", "Open scratchpad"),
@@ -181,7 +183,7 @@ impl FileAccess {
                 Choice::new("empty", "Empty scratchpad…"),
             ]);
         } else {
-            body.push_str("\n\nA private scratchpad keeps working files across restarts. Deleting the conversation also deletes its scratchpad.");
+            body.push_str("\n\nEnable a private folder for this conversation’s working files. New scratchpads live under /tmp/roomkit-code and may be cleared by the system.");
             actions.push(Choice::new("enable", "Enable conversation scratchpad"));
         }
         Ok(panel(room, "File access", body, actions))

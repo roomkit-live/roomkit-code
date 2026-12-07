@@ -1788,7 +1788,10 @@ this project** to remember the grant across sessions. The agent uses the
 absolute path for these additional directories.
 
 **Enable conversation scratchpad** gives this conversation a private working
-directory in RoomKit’s private project storage, outside the repository with the default storage location. If you set `--state-dir`, the scratchpad follows it. It survives restart and resume. Open it in
+directory under `/tmp/roomkit-code`. You can resume with its files after restarting
+RoomKit. The operating system may clear temporary files, in which case RoomKit
+recreates the folder empty. Existing scratchpads stay in their original project
+storage and retain their files. Open it in
 your file manager, disable access while keeping its contents, or choose
 **Empty scratchpad…** to clear it after confirmation. Deleting the conversation
 also deletes its scratchpad. Revoking access to a folder you added keeps its
