@@ -131,6 +131,7 @@ fn past_search_thresholds(tokens: usize, count: usize, window: Option<u64>) -> b
 /// requests declare outright.
 pub(super) struct Preamble {
     pub prompt: String,
+    pub capability_prompt: Option<String>,
     pub inventory: Inventory,
     pub tool_snapshot: String,
     /// Whether any catalogue is served through RoomKit Tool Search.
@@ -186,6 +187,7 @@ pub(super) struct ToolOptions {
     pub ceiling: Option<u64>,
     pub intent_required: bool,
     pub compact: bool,
+    pub capability_updates: bool,
     pub engine: Vec<AiTool>,
 }
 
@@ -206,6 +208,7 @@ pub(super) fn preamble(
         intent_required,
         ceiling,
         compact,
+        capability_updates,
         engine,
     } = options;
     let deferred_mcp = hides_mcp(mcp, intent_required, ceiling);
@@ -248,8 +251,38 @@ pub(super) fn preamble(
                 .flat_map(|s| s.tools.iter().map(|t| t.name.clone())),
         );
     }
+    let (prompt, capability_prompt) = if capability_updates {
+        // Keep operator instructions and identity in the leading system message.
+        // The per-tool permission summary follows the current declarations.
+        let paragraphs = || INSTRUCTIONS.split("\n\n");
+        let fixed_template = paragraphs()
+            .filter(|p| tagged(p).is_none())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+            .replace("{permissions} ", "");
+        let fixed =
+            render_instructions(std::iter::once(fixed_template.as_str()), &[], false, shell);
+        let guidance = render_instructions(
+            paragraphs()
+                .filter(|p| tagged(p).is_some())
+                .chain(std::iter::once("{permissions}")),
+            &listed,
+            search,
+            shell,
+        );
+        (
+            format!("{fixed}\n{}\n{ACTIVITY_INSTRUCTIONS}", identity(profile)),
+            Some(format!(
+                "{guidance}\n\n{}\n\n{context}",
+                available(&listed, listing)
+            )),
+        )
+    } else {
+        (format!("{base}\n{context}\n{ACTIVITY_INSTRUCTIONS}"), None)
+    };
     Preamble {
-        prompt: format!("{base}\n{context}\n{ACTIVITY_INSTRUCTIONS}"),
+        prompt,
+        capability_prompt,
         inventory: Inventory { tools, composition },
         tool_snapshot: tool_snapshot(&listed, search),
         search,
@@ -275,8 +308,12 @@ fn base_prompt(
 ) -> String {
     let available = available(tools, listing);
     let instructions = instructions(tools, !matches!(listing, ToolListing::Declared), shell);
+    format!("{instructions}\n{}\n{available}\n", identity(profile))
+}
+
+fn identity(profile: &Agent) -> String {
     format!(
-        "{instructions}\nCurrent agent: {} (ID: {}). Answer as this selected participant. Other participants may have different tools and providers.{}\nAgent instructions:\n{}\n{available}\n",
+        "Current agent: {} (ID: {}). Answer as this selected participant. Other participants may have different tools and providers.{}\nAgent instructions:\n{}",
         profile.label,
         profile.id,
         profile.specialty(),
@@ -315,6 +352,15 @@ fn available(tools: &[AiTool], listing: ToolListing) -> String {
 /// tool starting so), so that a request carries no guidance for a tool it does
 /// not declare.
 fn instructions(tools: &[AiTool], hidden: bool, shell: ShellFacts) -> String {
+    render_instructions(INSTRUCTIONS.split("\n\n"), tools, hidden, shell)
+}
+
+fn render_instructions<'a>(
+    paragraphs: impl Iterator<Item = &'a str>,
+    tools: &[AiTool],
+    hidden: bool,
+    shell: ShellFacts,
+) -> String {
     let has = |name: &str| tools.iter().any(|tool| tool.name == name);
     let names_a_tool = |tag: &str| match tag.strip_suffix('*') {
         Some(prefix) => tools.iter().any(|tool| tool.name.starts_with(prefix)),
@@ -328,8 +374,7 @@ fn instructions(tools: &[AiTool], hidden: bool, shell: ShellFacts) -> String {
             || name == READ_STORED_RESULT
             || (hidden && TOOL_SEARCH_INFRA_TOOL_NAMES.contains(&name))
     };
-    INSTRUCTIONS
-        .split("\n\n")
+    paragraphs
         .filter_map(|paragraph| match tagged(paragraph) {
             Some((names, text)) => names.split(' ').any(names_a_tool).then_some(text),
             None => Some(paragraph),

@@ -1,7 +1,7 @@
 use super::*;
 use roomkit_tui_engine::CommandResult;
 
-fn install(root: &std::path::Path, body: &str) {
+pub(super) fn install(root: &std::path::Path, body: &str) {
     let skill = root.join(".agents/skills/project-review");
     std::fs::create_dir_all(skill.join("references")).unwrap();
     std::fs::write(

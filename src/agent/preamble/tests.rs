@@ -318,3 +318,47 @@ fn tool_schemas_count_the_intent_property_and_the_function_wrapper() {
     let sent = schema_chars(std::slice::from_ref(&tool), false);
     assert!(sent > bare + "_roomkit_intent".len() + r#"{"type":"function"}"#.len());
 }
+
+#[test]
+fn changing_mcp_catalogue_keeps_uzu_operator_instructions_stable() {
+    use roomkit_ai::{ToolHandler, ToolResult};
+    let profile: Agent = serde_json::from_value(serde_json::json!({
+        "id":"code", "label":"Code", "provider":"local", "model":"m",
+        "instructions":"Project policy.", "tools":[],
+    }))
+    .unwrap();
+    let render = |mcp: &[McpTools]| {
+        preamble(
+            &profile,
+            vec![],
+            &SkillRegistry::default(),
+            &[],
+            mcp,
+            ToolOptions {
+                ceiling: None,
+                intent_required: false,
+                compact: false,
+                capability_updates: true,
+                engine: vec![],
+            },
+            facts(120_000),
+        )
+    };
+    let before = render(&[]);
+    let after = render(&[McpTools {
+        label: "demo".into(),
+        instructions: None,
+        tools: vec![AiTool::new("mcp__demo__sample", "Read a sample").unwrap()],
+        handler: ToolHandler::new(|_, _| async { Ok(ToolResult::Text("sample".into())) }),
+    }]);
+    assert_eq!(before.prompt, after.prompt);
+    assert!(after.prompt.contains("Project policy."));
+    assert!(after.prompt.contains("Never claim to grant approval"));
+    assert!(!after.prompt.contains("{shell_"));
+    let before = before.capability_prompt.unwrap();
+    let after = after.capability_prompt.unwrap();
+    assert!(!before.contains("MCP tools are named"));
+    assert!(after.contains("MCP tools are named"));
+    assert!(after.contains("run without approval"));
+    assert!(!after.contains("Project policy."));
+}

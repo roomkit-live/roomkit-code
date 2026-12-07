@@ -143,12 +143,10 @@ pub(crate) async fn create(
 ) -> Result<(PreparedAgent, Inventory)> {
     profile.validate()?;
     let unattended = extensions.unattended;
-    // An unattended launch's agent is told nothing of its jobs' end.
-    let shell = shell_facts(unattended);
-    let policy = extensions.policy.clone();
-    let vision =
-        (profile.vision || matches!(provider, CodeProvider::Uzu(_))) && provider.supports_vision();
-    let mut tools = native_tools(root, resources, policy, vision, profile).await?;
+    let uzu = matches!(provider, CodeProvider::Uzu(_));
+    let vision = (profile.vision || uzu) && provider.supports_vision();
+    let mut tools =
+        native_tools(root, resources, extensions.policy.clone(), vision, profile).await?;
     let recall = tools::add_memory(&mut tools, profile, &extensions);
     let mut tools = selected(profile, tools, (unattended, extensions.planning));
     if !unattended && channel != crate::names::REMOTE_AGENT {
@@ -170,8 +168,6 @@ pub(crate) async fn create(
         skill_roots,
         mcp,
         intent_required,
-        compact_tools,
-        max_tool_rounds,
         delegation,
         images,
         ceiling,
@@ -187,16 +183,18 @@ pub(crate) async fn create(
         &mcp,
         preamble::ToolOptions {
             intent_required,
-            compact: compact_tools,
+            compact: extensions.compact_tools,
+            capability_updates: uzu,
             ceiling,
             engine: engine_tools(delegation, human_input.as_ref()),
         },
-        shell,
+        shell_facts(unattended),
     );
     let compactions = resources.compactions.clone();
     let memory = tiered_memory(channel, ceiling, &provider, &compactions);
     let options = AiChannelOptions {
         system_prompt: Some(preamble.prompt),
+        capability_prompt: preamble.capability_prompt,
         tools: tool_entries(tools, &mcp),
         tool_handler: mcp_handler(&mcp)?,
         server_instructions: mcp
@@ -212,7 +210,7 @@ pub(crate) async fn create(
         // before: the engine's five-minute bound on a turn's tool loop would
         // end it before the calls of its next round run.
         tool_loop_timeout: None,
-        max_tool_rounds,
+        max_tool_rounds: extensions.max_tool_rounds,
         max_context_events: HISTORY,
         retry_policy: Some(retry_policy()),
         reasoning_effort: profile.reasoning_effort.clone(),
@@ -221,7 +219,7 @@ pub(crate) async fn create(
             .clone()
             .map(|memory| memory as Arc<dyn roomkit_ai::memory::MemoryProvider>),
         evict_threshold_tokens: stored_result_threshold(ceiling),
-        replay_stored_tool_images: matches!(provider, CodeProvider::Uzu(_)),
+        replay_stored_tool_images: uzu,
         image_resolver: Some(images),
         human_input_handler: human_input,
         tool_search: Some(preamble.search),

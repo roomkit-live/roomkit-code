@@ -184,7 +184,7 @@ async fn an_agent_form_keeps_its_opening_revision_through_an_mcp_refresh() {
     app.close().await.unwrap();
 }
 
-async fn configure(
+pub(super) async fn configure(
     app: &Application,
     root: &std::path::Path,
     id: &str,
