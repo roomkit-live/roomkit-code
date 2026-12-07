@@ -16,6 +16,7 @@ pub(crate) struct Resources {
     pub files: Arc<crate::files::Files>,
     /// The application's own guide, shared by every agent.
     pub docs: Arc<dyn DocsBackend>,
+    pub file_access: Arc<crate::file_access::FileAccess>,
     pub mutations: Workspace,
     pub processes: ProcessSession,
     /// Every agent's shell: one, which follows the background jobs its
@@ -85,6 +86,7 @@ impl Resources {
             plans,
             files,
             docs: crate::docs::guide(global)?,
+            file_access: Arc::new(crate::file_access::FileAccess::new(root, state, global)?),
             mutations,
             processes,
             shell,

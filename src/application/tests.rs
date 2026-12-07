@@ -1944,6 +1944,7 @@ mod conversation_settings;
 mod delegation;
 mod docs;
 mod exit_summary;
+mod file_access;
 mod files;
 mod global_agents;
 mod machines;

@@ -15,6 +15,7 @@ type Fitted = Result<Arc<CodeAgent>, String>;
 
 #[derive(Clone)]
 pub(super) struct AgentSlot {
+    access: Option<Arc<crate::file_access::FileAccess>>,
     remote: Option<Arc<super::worker::WorkerAgents>>,
     instructions: Arc<crate::instructions::Instructions>,
     files: Arc<crate::files::Files>,
@@ -47,6 +48,7 @@ impl AgentSlot {
         roster: Arc<crate::delegation::Roster>,
     ) -> Self {
         Self {
+            access: None,
             remote: None,
             instructions,
             files,
@@ -60,6 +62,11 @@ impl AgentSlot {
             fitted: Arc::default(),
             human_input: None,
         }
+    }
+
+    pub(super) fn with_access(mut self, access: Arc<crate::file_access::FileAccess>) -> Self {
+        self.access = Some(access);
+        self
     }
 
     /// The slot whose turns read in `turn_ends` what came before them, as
@@ -178,6 +185,13 @@ impl AgentSlot {
             .any(|past| past.id != event.id && past.source.channel_id == self.id);
         self.instructions.begin(room, agent, earlier).await;
         let mut project = self.instructions.load(vec![], true).await.render();
+        if let Some(access) = &self.access {
+            let note = crate::sync::blocking(|| access.note(room));
+            if !note.is_empty() {
+                project.push_str("\n\n");
+                project.push_str(&note);
+            }
+        }
         if let Some(tools) = tool_snapshot {
             project.push_str("\n\n");
             project.push_str(tools);

@@ -84,20 +84,11 @@ impl CommandHandler for Sessions {
         images: &[roomkit_tui::protocol::ImageUpload],
         current: &SessionConfig,
     ) -> std::result::Result<EventContent, Rejection> {
-        let bindings = self
-            .kit
-            .list_bindings(
-                &current.room,
-                ListBindingsOptions {
-                    organization_id: current.organization.clone(),
-                },
-            )
-            .await
-            .map_err(|_| Rejection::unavailable("Cannot authorize image attachments"))?;
         if !current.can_attach_images
-            || !bindings
-                .iter()
-                .any(|b| b.channel_id == self.channel && b.access == Access::ReadWrite)
+            || !self
+                .can_write(current)
+                .await
+                .map_err(|_| Rejection::unavailable("Cannot authorize image attachments"))?
         {
             return Err(Rejection::refused("This attachment cannot submit images"));
         }
@@ -136,7 +127,7 @@ impl CommandHandler for Sessions {
     }
 
     fn allow_form_while_busy(&self, name: &str) -> bool {
-        matches!(name, "message" | "models" | "machines")
+        matches!(name, "message" | "models" | "machines" | "access")
     }
 
     fn allow_while_busy(&self, name: &str) -> bool {
@@ -154,6 +145,7 @@ impl CommandHandler for Sessions {
                 | "machines"
                 | "executors"
                 | "back"
+                | "access"
                 | "files"
                 | "diagnostics"
                 | "plans"
@@ -177,6 +169,38 @@ impl CommandHandler for Sessions {
 }
 
 impl Sessions {
+    async fn can_write(&self, current: &SessionConfig) -> Result<bool, String> {
+        let bindings = self
+            .kit
+            .list_bindings(
+                &current.room,
+                ListBindingsOptions {
+                    organization_id: current.organization.clone(),
+                },
+            )
+            .await
+            .map_err(|_| "Cannot verify write access to this conversation")?;
+        Ok(bindings
+            .iter()
+            .any(|b| b.channel_id == self.channel && b.access == Access::ReadWrite))
+    }
+
+    async fn file_access(
+        &self,
+        current: &SessionConfig,
+        request: Request,
+    ) -> Result<CommandResult, String> {
+        if !self.can_write(current).await? {
+            return Err(
+                "Write access to this conversation is required to manage file access.".into(),
+            );
+        }
+        let result =
+            crate::sync::blocking(|| self.profiles.resources.file_access.panel(current, request));
+        self.services.sidebar_changes.send_replace(());
+        result
+    }
+
     /// Route a command to the part of the application that owns it.
     #[expect(
         clippy::cognitive_complexity,
@@ -196,6 +220,7 @@ impl Sessions {
             _ => return Err("Unsupported application request".into()),
         };
         match name {
+            "access" => return self.file_access(&current, request).await,
             "message" => return crate::messages::command::handle(self, current, request).await,
             "machines" => {
                 return self

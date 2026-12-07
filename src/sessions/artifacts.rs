@@ -12,6 +12,11 @@ pub(crate) async fn erase(
     let agents = profiles.plan_agents().await;
     crate::sync::blocking(|| {
         profiles
+            .resources
+            .file_access
+            .erase(room.as_str())
+            .map_err(|_| "Could not remove the conversation’s scratchpad or folder access")?;
+        profiles
             .images
             .erase(room)
             .map_err(|_| "Could not remove the conversation's attachments")?;

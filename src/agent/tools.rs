@@ -188,24 +188,13 @@ pub(super) async fn native_tools(
     vision: bool,
     profile: &Agent,
 ) -> Result<Vec<Arc<dyn Tool>>> {
-    let mutations = resources.mutations.clone();
     let shell = resources.shell.clone();
     let processes = &resources.processes;
     let plans = &resources.plans;
     let docs = &resources.docs;
     let modes = crate::permissions::ModeTools::new(policy, plans.clone());
-    let mut tools: Vec<Arc<dyn Tool>> = vec![
-        Arc::new(CodeOutline::new(CodeOutlineTool::new(root).await?)),
-        Arc::new(List::new(ListTool::new(root).await?)),
-        Arc::new(Glob::new(GlobTool::new(root).await?)),
-        Arc::new(Grep::new(GrepTool::new(root).await?)),
-        Arc::new(roomkit_tools_roomkit::Read::new(ReadTool::new(root).await?)),
-        Arc::new(Diff::new(DiffTool::new(root).await?)),
-        Arc::new(roomkit_tools_roomkit::Write::new(
-            WriteTool::from_workspace(mutations.clone()),
-        )),
-        Arc::new(Edit::new(EditTool::from_workspace(mutations.clone()))),
-        Arc::new(Patch::new(PatchTool::from_workspace(mutations))),
+    let mut tools = file_tools(root, resources).await?;
+    let others: Vec<Arc<dyn Tool>> = vec![
         Arc::new(roomkit_tools_roomkit::RunTests::new(shell.clone())),
         Arc::new(Shell::new(shell)),
         Arc::new(WebFetch::new(resources.fetch.clone())),
@@ -226,6 +215,7 @@ pub(super) async fn native_tools(
         Arc::new(DocsSearch::new(DocsSearchTool::new(docs.clone()))),
         Arc::new(DocsRead::new(DocsReadTool::new(docs.clone()))),
     ];
+    tools.extend(others);
     let inspect = profile
         .tools
         .iter()
@@ -236,6 +226,58 @@ pub(super) async fn native_tools(
         .into_iter()
         .map(|tool| resources.files.wrap(resources.instructions.wrap(tool)))
         .collect())
+}
+
+/// Each call gets the current room's roots, retaining shared mutation locks
+/// and the outline worker limit across rooms.
+async fn file_tools(root: &Path, resources: &Resources) -> Result<Vec<Arc<dyn Tool>>> {
+    let access = &resources.file_access;
+    let outline = CodeOutlineTool::new(root).await?;
+    let list = ListTool::new(root).await?;
+    let glob = GlobTool::new(root).await?;
+    let grep = GrepTool::new(root).await?;
+    let read = ReadTool::new(root).await?;
+    let diff = DiffTool::new(root).await?;
+    let write = resources.mutations.clone();
+    let edit = write.clone();
+    let patch = write.clone();
+    Ok(vec![
+        access.tool(false, move |r| {
+            Arc::new(CodeOutline::new(outline.scoped(&r.roots, &r.excluded)))
+        }),
+        access.tool(false, move |r| {
+            Arc::new(List::new(list.scoped(&r.roots, &r.excluded)))
+        }),
+        access.tool(false, move |r| {
+            Arc::new(Glob::new(glob.scoped(&r.roots, &r.excluded)))
+        }),
+        access.tool(false, move |r| {
+            Arc::new(Grep::new(grep.scoped(&r.roots, &r.excluded)))
+        }),
+        access.tool(false, move |r| {
+            Arc::new(roomkit_tools_roomkit::Read::new(
+                read.scoped(&r.roots, &r.excluded),
+            ))
+        }),
+        access.tool(false, move |r| {
+            Arc::new(Diff::new(diff.scoped(&r.roots, &r.excluded)))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(roomkit_tools_roomkit::Write::new(
+                WriteTool::from_workspace(write.scoped(&r.roots, &r.excluded)),
+            ))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(Edit::new(EditTool::from_workspace(
+                edit.scoped(&r.roots, &r.excluded),
+            )))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(Patch::new(PatchTool::from_workspace(
+                patch.scoped(&r.roots, &r.excluded),
+            )))
+        }),
+    ])
 }
 
 #[cfg(test)]

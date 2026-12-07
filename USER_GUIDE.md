@@ -1778,6 +1778,27 @@ line ranges before a targeted `read`. It does not resolve types or index an
 entire project. Outline cards show source ranges, syntax warnings and pagination;
 expansion reveals more symbols only when that result contains them.
 
+## File access and conversation scratchpad
+
+Open **Details → File access** or type **/access** in the desktop or terminal.
+The native file tools start in the project directory. Choose **Add a folder**
+to share an existing directory separate from the project, RoomKit’s private storage and other granted folders. The default gives the current conversation read
+access. Select **Read and write** to allow changes, or **All conversations in
+this project** to remember the grant across sessions. The agent uses the
+absolute path for these additional directories.
+
+**Enable conversation scratchpad** gives this conversation a private working
+directory in RoomKit’s private project storage, outside the repository with the default storage location. If you set `--state-dir`, the scratchpad follows it. It survives restart and resume. Open it in
+your file manager, disable access while keeping its contents, or choose
+**Empty scratchpad…** to clear it after confirmation. Deleting the conversation
+also deletes its scratchpad. Revoking access to a folder you added keeps its
+files. **Restrict this conversation to the project** pauses every additional
+grant, including project-wide grants and the scratchpad, until you restore them.
+
+These controls apply to read, list, glob, grep, diff, code_outline, write, edit
+and patch independently of Ask, Plan and Yolo. Shell commands, test runners,
+processes and MCP servers have their own execution permissions.
+
 ## Changed files
 
 The sidebar's **Files** section lists the files this conversation's agents

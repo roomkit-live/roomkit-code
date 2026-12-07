@@ -138,6 +138,7 @@ impl Profiles {
                     SidebarSection::new("Context", breakdown),
                     self.plans.sidebar(current).await,
                     self.resources.files.sidebar(current.room.as_str()).await,
+                    self.resources.file_access.sidebar(current.room.as_str()),
                     mcp,
                     self.processes.sidebar(),
                 ],

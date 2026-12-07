@@ -30,6 +30,14 @@ impl WorkspaceInstructions for Instructions {
         self.in_workspace(target)
     }
     async fn rules(&self, room: &str, agent: &str, targets: Vec<String>) -> Option<String> {
+        // External grants do not make another project's instruction files authoritative.
+        let targets: Vec<_> = targets
+            .into_iter()
+            .filter(|p| !Path::new(p).is_absolute())
+            .collect();
+        if targets.is_empty() {
+            return None;
+        }
         let report = self.load(targets, false).await;
         if (report.checked_scopes.is_empty() && report.problems.is_empty())
             || !self.emit(room, agent, &report)

@@ -8,6 +8,7 @@ pub(super) struct AgentRuntime {
     pub(super) compactions: Arc<crate::compaction::Compactions>,
     /// The files the agents' tools change, which a slot settles as it closes.
     pub(super) files: Arc<crate::files::Files>,
+    access: Arc<crate::file_access::FileAccess>,
     policy: crate::permissions::Policy,
     pub(super) slots: BTreeMap<String, AgentSlot>,
     /// The requests of every agent's `ask_user`, which each slot declares to
@@ -43,6 +44,7 @@ impl AgentRuntime {
         remote_worker: bool,
     ) -> Self {
         Self {
+            access: resources.file_access.clone(),
             remote_worker,
             instructions: resources.instructions.clone(),
             compactions: resources.compactions.clone(),
@@ -78,6 +80,7 @@ impl AgentRuntime {
             self.compactions.clone(),
             self.roster.clone(),
         )
+        .with_access(self.access.clone())
         .with_turn_ends(self.turn_ends.clone())
         .with_human_input(self.asking.clone());
         kit.register_channel(slot.clone())

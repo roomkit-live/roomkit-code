@@ -16,6 +16,7 @@ mod diagnostics;
 mod digest;
 mod docs;
 mod exit_summary;
+mod file_access;
 mod files;
 mod herdr;
 mod hooks;

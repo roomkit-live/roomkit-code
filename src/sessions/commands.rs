@@ -8,6 +8,11 @@ use super::*;
 pub(crate) fn commands() -> Vec<CommandSpec> {
     [
         (
+            "access",
+            "Manage authorized folders and the conversation scratchpad",
+            "",
+        ),
+        (
             "voice",
             "Talk using your microphone and speakers or headset",
             "[start|stop|toggle|settings]",
