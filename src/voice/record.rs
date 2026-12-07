@@ -11,9 +11,8 @@ pub(crate) async fn record(
     operation: &OperationId,
     text: &str,
 ) -> Result<CommandResult, String> {
-    if let Some(reason) = &view.submission_error {
-        return Err(reason.clone());
-    }
+    // A coding model is only needed if the voice agent delegates. Admission
+    // hooks and process_inbound still govern the user's message in this room.
     sessions
         .services
         .hooks

@@ -106,7 +106,9 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
                         assert_eq!(text,"Run the tests");
                         assert!(!recorded);
                         recorded = true;
+                        assert_eq!(call.indicator().as_deref(), Some("Mic › Run the tests"));
                         receipt.send_replace(Some(Ok(4)));
+                        assert_eq!(call.indicator().as_deref(), Some("Mic · listening"));
                     }
                     Some(Heard::Delegate(answer)) => {
                         assert!(recorded);

@@ -153,6 +153,70 @@ async fn a_recoverable_provider_error_keeps_the_call_usable_until_a_terminal_err
     app.close().await.unwrap();
 }
 
+#[tokio::test]
+async fn an_unavailable_coding_model_allows_voice_transcripts_but_refuses_coding_work() {
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(Vec::new()).await;
+    let settings = settings(project.path(), state.path(), &mock.base_url);
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    let unavailable = "The coding model is unavailable on this platform";
+    app.view.submission_error = Some(unavailable.into());
+    let (client, bridge, engine, provider, session, _) = open(&app, &settings, "").await;
+
+    let words = "Can you hear me?";
+    for is_final in [false, true] {
+        provider
+            .simulate_transcription(
+                &session,
+                words,
+                SimulateTranscriptionOptions {
+                    role: TranscriptionRole::User,
+                    is_final,
+                },
+            )
+            .await
+            .unwrap();
+        if !is_final {
+            wait_for_indicator(&client, &format!("Mic › {words}")).await;
+        }
+    }
+    loop {
+        match event(&client).await {
+            Event::Item {
+                item: Item::Message(m),
+                ..
+            } if m.text == words => break,
+            Event::Notice { text, .. } => panic!("{text}"),
+            _ => {}
+        }
+    }
+    command(
+        &client,
+        2,
+        "main",
+        Command::Answer {
+            agent: app.view.agent.as_str().into(),
+        },
+    );
+    loop {
+        if let Event::Reply { request, error } = event(&client).await
+            && request == RequestId::new(2)
+        {
+            assert_eq!(error.unwrap().message, unavailable);
+            break;
+        }
+    }
+    hang_up(&client, &session, "stop").await;
+    drop(client);
+    bridge.await.unwrap();
+    engine.await.unwrap().unwrap();
+    let messages = reopened_messages(&app, state.path()).await;
+    assert_eq!(messages.iter().filter(|m| m.text == words).count(), 1);
+    assert!(mock.requests.lock().unwrap().is_empty());
+    app.close().await.unwrap();
+}
+
 async fn assert_delegation_result(provider: &MockRealtimeProvider) {
     tokio::time::timeout(Duration::from_secs(8), async {
         while provider.delegation_outputs().is_empty() {

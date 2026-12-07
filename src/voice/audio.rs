@@ -31,6 +31,24 @@ pub(super) type Answer = watch::Sender<Option<String>>;
 
 pub(super) type Recorded = watch::Sender<Option<std::result::Result<u64, String>>>;
 
+#[derive(Default)]
+struct InputPreview {
+    words: String,
+    // A provider can deliver the partial and final before the UI's next poll.
+    // Keep the final visible until this specific utterance is admitted or rejected.
+    recorded: Option<Recorded>,
+}
+
+impl InputPreview {
+    fn new(words: &str, recorded: Option<Recorded>) -> Self {
+        let start = words.ceil_char_boundary(words.len().saturating_sub(210));
+        Self {
+            words: words[start..].to_owned(),
+            recorded,
+        }
+    }
+}
+
 pub(super) enum Heard {
     Listening,
     Usage,
@@ -214,7 +232,7 @@ impl Dialogue {
         self: &Arc<Self>,
         provider: &dyn RealtimeVoiceProvider,
         events_tx: mpsc::Sender<Heard>,
-        preview_tx: watch::Sender<String>,
+        preview_tx: watch::Sender<InputPreview>,
         output: Arc<Output>,
     ) {
         // Pin the matching utterance on the provider's ordered callback queue.
@@ -258,19 +276,20 @@ impl Dialogue {
         &self,
         text: String,
         done: bool,
-        preview: &watch::Sender<String>,
+        preview: &watch::Sender<InputPreview>,
     ) -> Option<Heard> {
         let mut user = crate::sync::lock(&self.user);
         if *user.job.finalized.borrow() {
             *user = Utterance::default();
         }
         if done {
-            preview.send_replace(String::new());
             if text.trim().is_empty() {
+                preview.send_replace(InputPreview::default());
                 user.finish_empty();
                 return None;
             }
             user.job.finalized.send_replace(true);
+            preview.send_replace(InputPreview::new(&text, Some(user.job.recorded.clone())));
             return Some(Heard::User {
                 text,
                 recorded: user.job.recorded.clone(),
@@ -282,7 +301,7 @@ impl Dialogue {
             let cut = user.words.ceil_char_boundary(user.words.len() - 1024);
             user.words.drain(..cut);
         }
-        preview.send_replace(user.words.clone());
+        preview.send_replace(InputPreview::new(&user.words, None));
         None
     }
 }
@@ -305,7 +324,8 @@ pub(crate) struct Call {
     #[cfg(test)]
     pub(crate) channel: RealtimeVoiceChannel,
     pub(super) events: mpsc::Receiver<Heard>,
-    preview: watch::Receiver<String>,
+    preview: watch::Receiver<InputPreview>,
+    preview_recorded: bool,
     output: Arc<Output>,
     talking: watch::Receiver<bool>,
     speaking: bool,
@@ -392,7 +412,7 @@ impl Call {
             delegations: Default::default(),
             events: events_tx.clone(),
         });
-        let (preview_tx, preview) = watch::channel(String::new());
+        let (preview_tx, preview) = watch::channel(InputPreview::default());
         let (ended, talking) = watch::channel(false);
         let output = Output::new(events_tx.clone());
         output.subscribe(&*provider);
@@ -470,6 +490,7 @@ impl Call {
             channel: observed_channel,
             events,
             preview,
+            preview_recorded: false,
             output,
             speaking: false,
             talking,
@@ -481,18 +502,24 @@ impl Call {
 
     pub(super) fn indicator(&mut self) -> Option<String> {
         let speaking = self.output.audible_now();
+        let preview = self.preview.borrow_and_update();
+        let recorded = preview
+            .recorded
+            .as_ref()
+            .is_some_and(|r| r.borrow().is_some());
+        let talking = self.talking.borrow_and_update();
         if speaking == self.speaking
-            && !self.preview.has_changed().unwrap_or(false)
-            && !self.talking.has_changed().unwrap_or(false)
+            && recorded == self.preview_recorded
+            && !preview.has_changed()
+            && !talking.has_changed()
         {
             return None;
         }
         self.speaking = speaking;
-        let talking = *self.talking.borrow_and_update();
-        let words = self.preview.borrow_and_update();
-        if talking || !words.trim().is_empty() {
-            let recent = &words[words.ceil_char_boundary(words.len().saturating_sub(210))..];
-            return Some(format!("Mic › {recent}"));
+        self.preview_recorded = recorded;
+        let words = if recorded { "" } else { &preview.words };
+        if *talking || !words.trim().is_empty() {
+            return Some(format!("Mic › {words}"));
         }
         Some(if speaking {
             format!("{} · speaking", self.adapter.label())
@@ -533,7 +560,7 @@ mod tests {
         let preview = watch::Sender::default();
         dialogue.user_words("maybe".into(), false, &preview);
         assert!(dialogue.user_words(" ".into(), true, &preview).is_none());
-        assert!(preview.borrow().is_empty());
+        assert!(preview.borrow().words.is_empty());
         assert!(matches!(
             tokio::time::timeout(Duration::from_secs(1), dialogue.delegate(&job)).await,
             Ok(Err(_))
