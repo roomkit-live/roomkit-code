@@ -144,6 +144,7 @@ pub(in crate::profiles) mod local;
 mod local_context;
 mod marketplace;
 mod menus;
+mod model_guide;
 mod parse;
 
 pub(super) use action::Action;

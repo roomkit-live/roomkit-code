@@ -12,7 +12,7 @@ pub(super) fn home(current: &SessionConfig) -> CommandResult {
         choice(
             "gguf - search",
             "Browse Hugging Face",
-            "Find language models and choose a GGUF variant.",
+            "Find a model, then compare versions by download size and precision.",
         )
         .with_provider_brand("huggingface")
         .with_model_library(Entry::Source {
@@ -23,10 +23,10 @@ pub(super) fn home(current: &SessionConfig) -> CommandResult {
         choice(
             "mirai-catalog",
             "Browse Mirai",
-            platform
-                .as_ref()
-                .err()
-                .map_or("Explore checkpoints for Apple silicon.", String::as_str),
+            platform.as_ref().err().map_or(
+                "Find local Uzu models for chat, screenshots and tools.",
+                String::as_str,
+            ),
         )
         .with_provider_brand("uzu")
         .with_model_library(Entry::Source {
@@ -115,11 +115,14 @@ impl Profiles {
             entries.push(checkpoint_choice(&entry, dest, &id, downloading));
         }
         let title = if installed && entries.is_empty() {
-            "No installed Mirai models"
+            "No installed Mirai models".to_owned()
         } else if installed {
-            "Installed Mirai models"
+            "Installed Mirai models".to_owned()
         } else {
-            "Mirai catalogue"
+            format!(
+                "Mirai catalogue · Choose by what you want to do. Within a model family, smaller editions save memory. {}",
+                model_guide::memory_guide()
+            )
         };
         if installed {
             let browse = choice(
@@ -136,7 +139,7 @@ impl Profiles {
         if matches!(dest, Destination::Library) {
             entries.push(Choice::new("library", "Model library").with_model_library(Entry::Back));
         }
-        Ok(choices(current, dest.command(), title, entries))
+        Ok(choices(current, dest.command(), &title, entries))
     }
 
     pub(super) async fn mirai_action(
@@ -219,8 +222,8 @@ fn checkpoint_choice(
         (false, true, _) => ("use", "Installed"),
         (false, false, _) => ("details", "Available"),
     };
-    let size = format!("{:.2} GB", entry.bytes as f64 / 1e9);
-    let detail = entry.capabilities.description();
+    let size = model_guide::download_size(entry.bytes);
+    let detail = checkpoint_guide(entry);
     let repo = &entry.checkpoint.repo;
     let option = choice(
         dest.source_arg("mirai", verb, id),
@@ -239,19 +242,37 @@ fn checkpoint_choice(
     }
 }
 
+fn checkpoint_guide(entry: &mirai::Entry) -> String {
+    let usage = entry.capabilities.description();
+    let mut detail = match model_guide::mirai_edition(entry.quantization.as_deref()) {
+        Some(edition) => format!("{edition} · {usage}"),
+        None => usage,
+    };
+    if model_guide::exceeds_memory(entry.bytes, hardware::device().memory_bytes()) {
+        detail.push_str(" The download alone is at least as large as this computer’s memory.");
+    }
+    detail
+}
+
 fn checkpoint_panel(entry: &mirai::Entry, dest: &Destination, id: &str) -> PanelSpec {
     let (action, label) = if entry.installed {
         ("use", "Use model")
     } else {
         ("download", "Download in background")
     };
-    let body = format!(
-        "{}\n{} · {:.2} GB · {}",
+    let mut body = format!(
+        "{}\n\n{}\n\nDownload size: {}. {}",
         entry.checkpoint.repo,
-        entry.checkpoint.revision,
-        entry.bytes as f64 / 1e9,
-        entry.capabilities.description()
+        checkpoint_guide(entry),
+        model_guide::download_size(entry.bytes),
+        model_guide::memory_guide(),
     );
+    if let Some(tokens) = entry.capabilities.context_window.filter(|&n| n > 0) {
+        body.push_str(&format!(
+            "\nModel context limit: {tokens} tokens. Longer conversations use more memory."
+        ));
+    }
+    body.push_str(&format!("\nRevision: {}", entry.checkpoint.revision));
     let mut actions = vec![Choice::new(dest.source_arg("mirai", action, id), label)];
     if entry.installed && matches!(dest, Destination::Library) {
         actions.push(Choice::new(
@@ -276,4 +297,44 @@ fn checkpoint_panel(entry: &mirai::Entry, dest: &Destination, id: &str) -> Panel
         body,
     )
     .with_actions(actions)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirai_explains_registry_editions_and_supported_uses_before_downloading() {
+        let mut entry = mirai::Entry {
+            checkpoint: Checkpoint {
+                repo: "example/Model-M".into(),
+                revision: "rev1".into(),
+            },
+            bytes: 6_000_000_000,
+            installed: false,
+            aliases: vec![],
+            quantization: Some("mirai-m".into()),
+            capabilities: vec!["requires_tools".into(), "vision".into()].into(),
+        };
+        entry.capabilities.context_window = Some(65536);
+        let dest = Destination::Library;
+        let id = entry.checkpoint.id();
+        let option = checkpoint_choice(&entry, &dest, &id, false);
+        assert!(
+            matches!(option.model_library.as_deref(), Some(Entry::Item { detail, metric, .. })
+            if detail.contains("Medium edition") && detail.contains("Needs an enabled tool") && detail.contains("screenshots") && metric == "6.00 GB")
+        );
+        let panel = checkpoint_panel(&entry, &dest, &id);
+        assert!(panel.body.contains("65536 tokens") && panel.actions[0].value.contains("download"));
+        entry.quantization = None;
+        entry.capabilities = vec![].into();
+        entry.bytes = 0;
+        let panel = checkpoint_panel(&entry, &dest, &id);
+        assert!(panel.body.contains("Chat about text") && panel.body.contains("Size unknown"));
+        assert!(
+            !panel.body.contains("edition")
+                && !panel.body.contains("screenshots")
+                && !panel.body.contains("tokens")
+        );
+    }
 }

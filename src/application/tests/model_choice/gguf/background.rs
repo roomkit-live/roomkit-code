@@ -178,6 +178,9 @@ async fn library_downloads_a_gguf_without_a_local_agent_and_keeps_the_current_mo
         let files = invoke(&app, "models", &found(&results)[0].value).await;
         let get = &offered(&files).1[0];
         assert!(get.description.contains("download in background"));
+        assert!(matches!(get.model_library.as_deref(),
+            Some(roomkit_tui::protocol::ModelLibraryEntry::Item { name, detail, metric, .. })
+            if name.contains("Higher precision") && detail.contains("4-bit") && metric == "6 B"));
         let mut changes = app.profiles.local_models.downloads.changes.subscribe();
         let result = invoke(&app, "models", &get.value).await;
         assert!(matches!(result, CommandResult::Events(ref events) if matches!(&events[..], [Event::Panel { panel, .. }] if panel.command == "downloads")));

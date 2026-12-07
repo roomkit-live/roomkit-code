@@ -119,16 +119,18 @@ async fn gguf_search_download_retry_select_and_offline_resume() {
             let result = search(&app, "model", action, "coder").await;
             assert!(!found(&result).iter().any(|c| c.label == "example/voice"));
             assert_eq!(found(&result)[1].label, "example/vision");
-            assert_eq!(found(&result)[1].description, "50 downloads");
+            assert_eq!(found(&result)[1].description, "Answers questions about text and images · 50 downloads");
             let all = &offered(&picker).1.iter().find(|c| c.label == "Search all GGUF models").unwrap().value;
             let any = search(&app, "model", all, "coder").await;
             assert!(found(&any).iter().any(|c| c.label == "example/voice"));
             let repo = &found(&result)[0].value;
             let files = model(&app, repo).await;
             assert!(matches!(&files, CommandResult::Events(events)
-                if matches!(&events[..], [Event::Choices { title, .. }] if title == "Choose a GGUF file · example/coder")));
+                if matches!(&events[..], [Event::Choices { title, .. }] if title.starts_with("example/coder · Sizes include all parts"))));
             let choice = &offered(&files).1[0];
-            assert_eq!(choice.label, FIRST);
+            assert_eq!(choice.label, "Higher precision · Q6_K");
+            assert!(choice.description.contains("6 B"));
+            assert!(choice.value.ends_with(FIRST));
             let selected = &choice.value;
             let mut changes = app.profiles.local_models.downloads.changes.subscribe();
             let _ = model(&app, selected).await;

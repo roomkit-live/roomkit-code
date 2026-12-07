@@ -684,17 +684,17 @@ These files contain counters, not conversation content or resume arguments.
 Open **Settings → Models** in the desktop sidebar or enter **/models** in the terminal.
 You can browse and install models before configuring an agent.
 
-- **Browse Hugging Face** searches GGUF repositories. Choose a quantization to download.
-- **Browse Mirai** lists chat checkpoints for Uzu, with their size, installation status, tool support and reasoning capabilities. Open a checkpoint and choose **Download in background**.
+- **Browse Hugging Face** searches GGUF repositories. Open a repository to compare variants by total download size. **Balanced · Q4_K_M** is a common starting point. Compact versions use less memory and can lose accuracy. Higher-precision versions preserve more of the original weights. Leave room for your apps and conversation history.
+- **Browse Mirai** lists chat checkpoints for Uzu, with their download size, compression edition when known, and what each can do. Look for **Can use tools** to work on a project or **Can read screenshots** for image input. Within the same family, smaller editions save memory. Open a checkpoint and choose **Download in background**.
 - **Installed · Hugging Face** and **Installed · Mirai** show the models available to each runtime. Select a model to use it with a compatible agent, or confirm its removal from disk.
 - **Downloads** shows progress in bytes for both catalogues. On desktop, progress appears at the top of **Session**. Once all transfers finish, click **×** to dismiss the card. Their results remain available in **/downloads**. Close the panel to keep chatting, then open **/downloads** to check progress or cancel. Installing a model leaves your current selection in place.
 
 ## Local Uzu chat
 
 Uzu runs chat and coding agents locally on an Apple Silicon Mac with macOS 27
-or later, or on Linux with an experimental Vulkan build. In **/models → Browse Mirai**, choose a checkpoint marked **Tool calling**
+or later, or on Linux with an experimental Vulkan build. In **/models → Browse Mirai**, choose a checkpoint that **can use tools**
 to work with workspace files. Your agent’s tools and the conversation’s permission
-mode determine what it can do. Checkpoints marked **Text chat** can discuss code
+mode determine what it can do. Checkpoints for text chat can discuss code
 you paste into the conversation. Vision-capable checkpoints also accept images and tool screenshots.
 
 Uzu saves the last completed turn's KV cache in the project's private

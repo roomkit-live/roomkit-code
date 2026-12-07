@@ -125,21 +125,12 @@ fn active_entry(job: &Active) -> SidebarEntry {
             format!(
                 "{} {percent}% · {} / {}{stage}",
                 bar(percent),
-                size(done),
-                size(total)
+                crate::local_models::format_bytes(done),
+                crate::local_models::format_bytes(total)
             )
         },
     );
     SidebarEntry::new(&job.name).with_detail(detail)
-}
-
-fn size(bytes: u64) -> String {
-    match bytes {
-        0..1000 => format!("{bytes} B"),
-        1000..1_000_000 => format!("{:.1} kB", bytes as f64 / 1e3),
-        1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
-        _ => format!("{:.2} GB", bytes as f64 / 1e9),
-    }
 }
 
 fn bar(percent: u64) -> String {

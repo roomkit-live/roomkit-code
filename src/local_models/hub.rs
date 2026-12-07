@@ -89,10 +89,11 @@ pub(crate) struct Variant {
 }
 
 #[derive(Deserialize)]
-struct Entry {
-    id: String,
+pub(crate) struct SearchHit {
+    pub id: String,
     #[serde(default)]
-    downloads: u64,
+    pub downloads: u64,
+    pub pipeline_tag: Option<String>,
 }
 #[derive(Deserialize)]
 struct Repository {
@@ -196,11 +197,7 @@ impl Hub {
     }
 
     /// Repositories matching `query`, most downloaded first, with their downloads.
-    pub async fn search(
-        &self,
-        query: &str,
-        scope: SearchScope,
-    ) -> Result<Vec<(String, u64)>, String> {
+    pub async fn search(&self, query: &str, scope: SearchScope) -> Result<Vec<SearchHit>, String> {
         if query.len() > 128 || query.chars().any(char::is_control) {
             return Err("Model search is too long or contains a control character".into());
         }
@@ -222,12 +219,15 @@ impl Hub {
         Ok(entries
             .into_iter()
             .filter(|e| valid_repo(&e.id) && seen.insert(e.id.clone()))
-            .map(|e| (e.id, e.downloads))
             .take(30)
             .collect())
     }
 
-    async fn repositories(&self, query: &str, task: Option<&str>) -> Result<Vec<Entry>, String> {
+    async fn repositories(
+        &self,
+        query: &str,
+        task: Option<&str>,
+    ) -> Result<Vec<SearchHit>, String> {
         let mut url = self.url(&["api", "models"])?;
         url.query_pairs_mut().extend_pairs([
             ("filter", "gguf"),
@@ -238,7 +238,13 @@ impl Hub {
         if let Some(task) = task {
             url.query_pairs_mut().append_pair("pipeline_tag", task);
         }
-        self.metadata(url).await
+        let mut hits: Vec<SearchHit> = self.metadata(url).await?;
+        if let Some(task) = task {
+            for hit in &mut hits {
+                hit.pipeline_tag.get_or_insert_with(|| task.to_owned());
+            }
+        }
+        Ok(hits)
     }
 
     pub async fn variants(

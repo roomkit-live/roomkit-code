@@ -9,7 +9,7 @@ pub(crate) mod hub;
 mod label;
 pub(crate) mod mirai;
 mod observation;
-pub(crate) use label::display_name;
+pub(crate) use label::{display_name, gguf_identity};
 pub(crate) use runtime::{connection_binary, resolve};
 mod projector;
 mod provider;
@@ -177,4 +177,13 @@ impl LocalModels {
 #[cfg(test)]
 tokio::task_local! {
     pub(crate) static TEST_HUB: (url::Url, std::path::PathBuf);
+}
+
+pub(crate) fn format_bytes(bytes: u64) -> String {
+    match bytes {
+        0..1000 => format!("{bytes} B"),
+        1000..1_000_000 => format!("{:.1} kB", bytes as f64 / 1e3),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", bytes as f64 / 1e6),
+        _ => format!("{:.2} GB", bytes as f64 / 1e9),
+    }
 }

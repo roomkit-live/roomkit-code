@@ -15,8 +15,12 @@ pub(super) fn device() -> &'static Device {
 }
 
 impl Device {
-    fn memory(&self) -> Option<String> {
-        let gib = self.memory_bytes.filter(|&n| n > 0)? as f64 / (1u64 << 30) as f64;
+    pub(super) fn memory_bytes(&self) -> Option<u64> {
+        self.memory_bytes.filter(|&n| n > 0)
+    }
+
+    pub(super) fn memory(&self) -> Option<String> {
+        let gib = self.memory_bytes()? as f64 / (1u64 << 30) as f64;
         let kind = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             "unified memory"
         } else {

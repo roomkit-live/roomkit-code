@@ -28,13 +28,28 @@ fn file_stem(path: &str) -> Option<&str> {
 }
 
 fn label(stem: &str) -> String {
+    match split_quantization(stem) {
+        Some((name, code)) => format!("{name} · {code}"),
+        None => stem.to_owned(),
+    }
+}
+
+pub(crate) fn gguf_identity(file: &ModelFile) -> (&str, Option<&str>) {
+    let stem = file_stem(&file.name).unwrap_or(&file.name);
+    if quant(stem) {
+        return (repo_name(&file.repo), Some(stem));
+    }
+    split_quantization(stem).map_or((stem, None), |(name, code)| (name, Some(code)))
+}
+
+fn split_quantization(stem: &str) -> Option<(&str, &str)> {
     for (at, _) in stem.rmatch_indices(['-', '.', '_']) {
         let (name, suffix) = stem.split_at(at);
         if !name.is_empty() && quant(&suffix[1..]) {
-            return format!("{name} · {}", &suffix[1..]);
+            return Some((name, &suffix[1..]));
         }
     }
-    stem.to_owned()
+    None
 }
 
 fn repo_name(repo: &str) -> &str {

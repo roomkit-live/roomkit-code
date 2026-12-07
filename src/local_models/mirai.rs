@@ -30,6 +30,7 @@ impl Checkpoint {
 pub(crate) struct Entry {
     pub checkpoint: Checkpoint,
     pub bytes: u64,
+    pub quantization: Option<String>,
     pub installed: bool,
     pub aliases: Vec<String>,
     pub capabilities: crate::providers::uzu::Capabilities,
@@ -63,6 +64,7 @@ pub(crate) async fn models() -> Result<Vec<Entry>, String> {
                     revision: m.revision,
                 },
                 bytes: m.bytes,
+                quantization: m.quantization,
                 aliases: m.aliases,
                 capabilities: crate::providers::uzu::Capabilities::from_model(
                     m.capabilities,

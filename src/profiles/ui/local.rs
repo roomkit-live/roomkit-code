@@ -238,36 +238,61 @@ impl Destination {
         query: &str,
         scope: SearchScope,
     ) -> Result<Vec<Choice>, String> {
-        let open = |repo: &str, description: String| {
+        let open = |repo: &str, metric: String, task: Option<&str>| {
+            let purpose = match task {
+                Some("text-generation") => "Generates text",
+                Some("image-text-to-text") => "Answers questions about text and images",
+                Some("automatic-speech-recognition") => "Transcribes speech",
+                Some("text-to-speech") => "Reads text aloud",
+                Some("feature-extraction") => "Creates embeddings for search",
+                _ => "",
+            };
             let option = choice(
                 self.arg(scope.repo_action(), &format!("{repo} {query}")),
                 repo,
-                &description,
+                if purpose.is_empty() {
+                    metric.clone()
+                } else {
+                    format!("{purpose} · {metric}")
+                },
             );
             if matches!(self, Self::Library) {
                 let (owner, name) = repo.split_once('/').unwrap_or(("", repo));
+                let detail = if purpose.is_empty() {
+                    owner.into()
+                } else {
+                    format!("{purpose} · {owner}")
+                };
                 option.with_model_library(Entry::Item {
                     name: name.into(),
-                    detail: owner.into(),
-                    metric: description,
+                    detail,
+                    metric,
                     status: String::new(),
                 })
             } else {
                 option
             }
         };
+        let exact = crate::local_models::hub::valid_repo(query);
         let mut entries = Vec::new();
-        if crate::local_models::hub::valid_repo(query) {
-            entries.push(open(query, "Open this repository".into()));
+        if exact {
+            entries.push(open(query, "Open this repository".into(), None));
         }
         let found = match hub.search(query, scope).await {
             Ok(found) => found,
-            Err(_) if !entries.is_empty() => return Ok(entries),
+            Err(_) if exact => return Ok(entries),
             Err(error) => return Err(error),
         };
-        for (repo, downloads) in found {
-            if !repo.eq_ignore_ascii_case(query) {
-                entries.push(open(&repo, downloads_label(downloads)));
+        for hit in found {
+            let entry = open(
+                &hit.id,
+                downloads_label(hit.downloads),
+                hit.pipeline_tag.as_deref(),
+            );
+            if exact && hit.id.eq_ignore_ascii_case(query) {
+                entries[0] = entry;
+            } else {
+                entries.push(entry);
             }
         }
         Ok(entries)
@@ -285,10 +310,11 @@ impl Destination {
             .variants(repo, None)
             .await
             .map_err(|e| format!("Could not list GGUF files in {repo}. {e}"))?;
+        let variants = model_guide::gguf_choices(variants, hardware::device().memory_bytes());
         let mut entries = Vec::new();
-        for model in variants
+        for (model, name, detail) in variants
             .into_iter()
-            .filter(|v| v.first.id().len() <= 256)
+            .filter(|(v, _, _)| v.first.id().len() <= 256)
             .take(1000)
         {
             let installed = cache.installed(&model.first);
@@ -303,17 +329,16 @@ impl Destination {
                 _ => "use",
             };
             let file = &model.first;
-            let size = format!("{:.2} GB", model.size as f64 / 1e9);
+            let size = model_guide::download_size(model.size);
             let option = choice(
                 self.arg(action, &file.id()),
-                &file.name,
-                format!("{size} · {status}"),
+                &name,
+                format!("{size} · {status} · {detail}"),
             );
             entries.push(if matches!(self, Self::Library) {
                 option.with_model_library(Entry::Item {
-                    name: crate::local_models::display_name(&file.id())
-                        .unwrap_or_else(|| file.name.clone()),
-                    detail: file.name.clone(),
+                    name,
+                    detail,
                     metric: size,
                     status: if installed { "Installed" } else { "Download" }.into(),
                 })
@@ -324,7 +349,10 @@ impl Destination {
         let title = if entries.is_empty() {
             format!("No installable GGUF files in {repo}")
         } else {
-            format!("Choose a GGUF file · {repo}")
+            format!(
+                "{repo} · Sizes include all parts of each download. {}",
+                model_guide::memory_guide()
+            )
         };
         let back = choice(
             self.arg(scope.search_action(), query),

@@ -68,18 +68,18 @@ impl Capabilities {
 
     pub(crate) fn description(&self) -> String {
         let mut features = if self.has("requires_tools") {
-            "Requires tools"
+            "Needs an enabled tool to answer."
         } else if self.tools() {
-            "Tool calling"
+            "Can use tools to work on your project."
         } else {
-            "Text chat"
+            "Chat about text or code you paste."
         }
         .to_owned();
         if self.vision() {
-            features.push_str(" · vision");
+            features.push_str(" Can read screenshots.");
         }
         if self.has("reasoning") {
-            features.push_str(" · reasoning");
+            features.push_str(" Supports extended reasoning.");
         }
         features
     }
