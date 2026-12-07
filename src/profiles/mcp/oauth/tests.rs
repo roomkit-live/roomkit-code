@@ -130,6 +130,7 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
         id: "fixture".into(),
         label: "Dice".into(),
         timeout_seconds: 5,
+        reconnect_on_start: None,
         transport: Transport::Http {
             url: format!("{}/mcp", m.base),
             auth: HttpAuth::OAuth2 {
@@ -142,17 +143,31 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
             headers: Default::default(),
         },
     };
-    let browser = m.clone();
-    let first = sign_in(&server, dir.path(), |url| browser.browser(url))
+    assert!(
+        sign_in(&server, dir.path(), SignIn::SavedOnly, |_| async {
+            panic!("Startup opened a browser")
+        })
         .await
-        .unwrap();
+        .is_err()
+    );
+    let browser = m.clone();
+    let first = sign_in(&server, dir.path(), SignIn::Interactive, |url| {
+        browser.browser(url)
+    })
+    .await
+    .unwrap();
     assert_eq!(first.get_access_token().await.unwrap(), "access-1");
     drop(first);
     let path = grant_path(dir.path(), "fixture");
     assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
     let (provider, live) = Connector::new(&server, dir.path())
         .unwrap()
-        .authorize(dir.path(), dir.path(), CancellationToken::new())
+        .authorize(
+            dir.path(),
+            dir.path(),
+            CancellationToken::new(),
+            SignIn::SavedOnly,
+        )
         .await
         .unwrap();
     provider.connect().await.unwrap();
@@ -222,6 +237,7 @@ async fn basic_and_api_key_send_the_configured_header() {
         let server = Server {
             id: "fixture".into(),
             label: "Remote".into(),
+            reconnect_on_start: None,
             transport: Transport::Http {
                 url,
                 auth,

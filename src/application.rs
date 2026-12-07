@@ -205,6 +205,7 @@ async fn setup(
             profiles.executors.coordinator.as_ref(),
         );
     }
+    profiles.restore_mcp().await;
     let agent_id = profiles.initialize(kit, designated).await?;
     let channel = ConversationChannel::new(ChannelId::new(TERMINAL)?);
     kit.register_channel(channel.clone())?;

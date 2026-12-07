@@ -92,13 +92,13 @@ impl<'a> Action<'a> {
     pub(in crate::profiles) fn mutates(&self) -> bool {
         match self {
             Self::ConfirmDelete { .. }
+            | Self::Disconnect(_)
             | Self::ForgetLogin(_)
             | Self::Enable(_)
             | Self::Disable(_)
             | Self::Toggle { .. } => true,
-            // A connection is the runtime's, which takes the lease to save.
-            Self::Connect(_) | Self::Disconnect(_) => false,
             Self::List
+            | Self::Connect(_)
             | Self::Close
             | Self::Add
             | Self::AddHttp

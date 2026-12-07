@@ -2314,9 +2314,8 @@ workspace boundary.
    selections, including fully disabled servers, are preserved.
 4. Use **Choose tools for this agent** when you want to adjust the defaults.
    Tools appear as `mcp__<server>__<tool>` and cannot collide with built-in tools.
-   Automatic activation fills the remaining capacity, up to 64 MCP tools across
-   all servers for one agent. Larger catalogues produce a notice and use paginated
-   individual selection. Names unsupported by the model protocol are omitted.
+   On first connection the current agent gets all compatible tools discovered from that server.
+   Each server can publish up to 512 tools. Large catalogues use tool search and paginated selection.
 
 Connection and discovery remain interruptible with **Esc**. An unavailable
 server leaves its configuration saved for correction or retry with **Connect**;
@@ -2370,13 +2369,14 @@ tool it found but never called is searched again after the agent is rebuilt, as
 when a server connects. A search needs no approval; the tool it finds follows the
 same rules as any MCP tool.
 
-Selections persist, but connections do not start automatically on launch or
-resume. Reconnect explicitly with `/mcp connect <id>`. A reconnect uses the
-server's current catalogue while preserving an existing selection, including an
-explicitly empty one. If this agent has never selected tools for the server,
-Connect activates them within the same 64-tool limit. New tools do not expand an
-existing selection and removed tools are unavailable. Connections survive agent and
-conversation changes and are closed on application exit.
+RoomKit reconnects saved servers in parallel when the project opens and restores each agent’s
+tool selection before the first turn. **Disconnect** keeps a server off across restarts until
+you choose **Connect** again. An unavailable server shows its error in **MCP servers** and
+the remaining servers can still be used. OAuth reuses saved credentials. If consent is needed,
+choose **Connect** to sign in. For older configurations RoomKit restores servers with selected
+tools and the project memory server. A reconnect preserves manually disabled tools and ignores
+new tools until you select them. To expand an older selection, choose **Enable all current tools
+for this agent**. Closing the application releases its connections.
 
 This version includes stdio and Streamable HTTP tool discovery and calls.
 Legacy HTTP+SSE transport, prompts/resources browsing,

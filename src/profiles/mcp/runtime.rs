@@ -9,11 +9,11 @@ use tokio_util::sync::CancellationToken;
 pub(super) struct Connection {
     pub server: Option<McpToolProvider>,
     pub status: String,
-    oauth: Option<Arc<super::oauth::Live>>,
+    pub(super) oauth: Option<Arc<super::oauth::Live>>,
     consumers: tokio::sync::watch::Sender<()>,
 }
 impl Connection {
-    fn new(server: Option<McpToolProvider>, status: String) -> Self {
+    pub(super) fn new(server: Option<McpToolProvider>, status: String) -> Self {
         Self {
             server,
             status,
@@ -396,7 +396,7 @@ impl Profiles {
         self: &Arc<Self>,
         kit: &RoomKit<SqliteStore>,
         current: SessionConfig,
-        id: String,
+        server: super::Server,
         connector: Option<super::oauth::Connector>,
         replace_once_connected: bool,
     ) -> roomkit_tui_engine::CommandResult {
@@ -407,6 +407,7 @@ impl Profiles {
         CommandResult::Execute(CommandExecution::new(
             format!("mcp-{}", uuid::Uuid::new_v4()).as_str().into(),
             move |mut context| async move {
+                let id = &server.id;
                 let runtime = &profiles.mcp_service;
                 let _operation = runtime.operation.lock().await;
                 if runtime.stop.is_cancelled() {
@@ -430,7 +431,7 @@ impl Profiles {
                         tokio::select! {
                             () = context.cancelled() => return Ok(RunOutcome::Interrupted),
                             () = runtime.stop.cancelled() => return Ok(RunOutcome::Interrupted),
-                            result = connector.authorize(&directory, &profiles.workspace, runtime.stop.child_token()) => match result {
+                            result = connector.authorize(&directory, &profiles.workspace, runtime.stop.child_token(),super::oauth::SignIn::Interactive) => match result {
                                 Ok((server, oauth)) => (Some(server), oauth),
                                 Err(reason) => {
                                     profiles.diagnostics.record(
@@ -455,7 +456,7 @@ impl Profiles {
                     error,
                     outcome,
                 } = runtime
-                    .replace(&id, connector, oauth, replace_once_connected, stopped)
+                    .replace(id, connector, oauth, replace_once_connected, stopped)
                     .await;
                 profiles.diagnostics.record(
                     "mcp_connection",
@@ -464,7 +465,7 @@ impl Profiles {
                 );
                 let refreshed = if refresh && !runtime.stop.is_cancelled() {
                     profiles
-                        .refresh_mcp(&kit, &current, &id, activate && connected)
+                        .refresh_mcp(&kit, &current, &server, activate && connected)
                         .await
                 } else {
                     Ok(None)
@@ -502,9 +503,10 @@ impl Profiles {
         &self,
         kit: &RoomKit<SqliteStore>,
         current: &SessionConfig,
-        id: &str,
+        server: &super::Server,
         activate: bool,
     ) -> Result<Option<String>, String> {
+        let id = server.id.as_str();
         let mut state = self.state.lock().await;
         let shown = current.agent.as_str();
         let affected: Vec<_> = state
@@ -536,7 +538,16 @@ impl Profiles {
         }
         self.reinstall_others(kit, &mut state, shown, |other| other.mcp.contains_key(id))
             .await;
-        refreshed
+        let note = refreshed?;
+        if activate && server.reconnect_on_start != Some(true) {
+            state.store.reload_servers()?;
+            if state.store.servers().servers.get(id) == Some(server) {
+                let mut saved = server.clone();
+                saved.reconnect_on_start = Some(true);
+                state.store.save_server(saved)?;
+            }
+        }
+        Ok(note)
     }
 
     fn invalidate_mcp(&self, state: &mut State, id: &str) {
@@ -560,11 +571,9 @@ impl Profiles {
             return Ok(activate.then(||format!("MCP server {id} connected. Configure an agent with /agents, then choose its tools in /mcp.")));
         };
         let selects = activate && !profile.mcp.contains_key(id);
-        let note = if selects {
-            self.select_first_tools(&mut profile, id).await
-        } else {
-            None
-        };
+        if selects {
+            self.select_first_tools(&mut profile, id).await;
+        }
         let changed = selects && profile.mcp.contains_key(id);
         profile.validate()?;
         let provider = state
@@ -578,36 +587,20 @@ impl Profiles {
         }
         self.installed(kit, state, &profile.id, agent, tools)
             .await?;
-        Ok(note)
+        Ok(None)
     }
 
-    /// Selects for `profile` the tools of the server `id`, connected for
-    /// the first time, up to what an agent may hold; the note to show when
-    /// not all of them fit. Nothing is selected from a server that is not
-    /// connected.
-    async fn select_first_tools(&self, profile: &mut Agent, id: &str) -> Option<String> {
-        let connections = self.mcp_service.connections.lock().await;
-        let server = connections
-            .get(id)
-            .and_then(|c| c.server.as_ref())
-            .filter(|s| s.connected())?;
-        let tools = super::ui::available(&self.mcp_service, id, server);
-        let capacity = 64usize.saturating_sub(profile.mcp.values().map(Vec::len).sum());
-        let names = tools
-            .iter()
-            .take(capacity)
-            .map(|t| t.name.clone())
-            .collect::<Vec<_>>();
-        let note = (names.len() < tools.len()).then(|| {
-            format!(
-                "MCP server {id} connected: {} of {} tools enabled for {} (64 MCP tools maximum per agent). Adjust the selection in /mcp.",
-                names.len(),
-                tools.len(),
-                profile.id
-            )
-        });
-        profile.mcp.insert(id.into(), names);
-        note
+    /// Snapshot this server's tools when the agent first opts in. Reconnecting
+    /// uses that selection, even if the server has since added more tools.
+    async fn select_first_tools(&self, profile: &mut Agent, id: &str) {
+        let Some(server) = self.mcp_service.connection(id).await else {
+            return;
+        };
+        let names = super::ui::available(&self.mcp_service, id, &server)
+            .into_iter()
+            .map(|tool| tool.name)
+            .collect();
+        profile.mcp.insert(id.to_owned(), names);
     }
 }
 

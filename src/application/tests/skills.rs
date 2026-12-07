@@ -261,6 +261,10 @@ async fn reload_updates_instructions_and_missing_or_disabled_skills_leave_the_ca
     let prompt = system(mock.requests.lock().unwrap().last().unwrap());
     assert!(prompt.contains("VERSION-TWO") && !prompt.contains("VERSION-ONE"));
     command(&app, "disable project-review").await.unwrap();
+    app.close().await.unwrap();
+    drop(app);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    assert!(command(&app, "use project-review").await.is_err());
     turn_operation(&app, "disabled").await;
     assert!(!system(mock.requests.lock().unwrap().last().unwrap()).contains("VERSION-TWO"));
     command(&app, "enable project-review").await.unwrap();

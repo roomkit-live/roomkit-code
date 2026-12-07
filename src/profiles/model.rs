@@ -436,9 +436,9 @@ impl Agent {
             settings.validate()?;
         }
         if self.mcp.len() > 32
-            || self.mcp.values().map(Vec::len).sum::<usize>() > 64
             || self.mcp.iter().any(|(id, names)| {
                 !super::mcp::valid_id(id)
+                    || names.len() > 512
                     || names
                         .iter()
                         .collect::<std::collections::BTreeSet<_>>()
@@ -453,7 +453,7 @@ impl Agent {
                     })
             })
         {
-            return Err("Select at most 64 valid MCP tools across 32 servers; use individual tool selection for large catalogues".into());
+            return Err("Invalid MCP tool selection. Each of up to 32 servers can provide up to 512 distinct tools.".into());
         }
 
         if self.skills.len() > 128

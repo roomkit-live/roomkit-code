@@ -5,16 +5,19 @@ use roomkit_mcp::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, time::Duration};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::profiles) struct Server {
     pub id: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// An explicit connection choice for this project. Older files infer it from tool selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconnect_on_start: Option<bool>,
     pub transport: Transport,
     pub timeout_seconds: u64,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(in crate::profiles) enum Transport {
     Stdio {
@@ -30,7 +33,7 @@ pub(in crate::profiles) enum Transport {
         headers: BTreeMap<String, String>,
     },
 }
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case", deny_unknown_fields)]
 pub(in crate::profiles) enum HttpAuth {
     #[default]
@@ -453,6 +456,7 @@ mod tests {
         Server {
             id: "fixture".into(),
             label: String::new(),
+            reconnect_on_start: None,
             transport: Transport::Stdio {
                 program: "fixture-server".into(),
                 args: vec![],
@@ -573,6 +577,7 @@ mod tests {
             id: "fixture".into(),
             label: String::new(),
             timeout_seconds: 30,
+            reconnect_on_start: None,
             transport: Transport::Http {
                 url: "http://localhost/mcp".into(),
                 bearer_env: Some("ROOMKIT_MCP_MISSING_CREDENTIAL_FIXTURE".into()),

@@ -8,6 +8,7 @@ mod forms;
 mod oauth;
 pub(super) use oauth::forget as forget_login;
 mod runtime;
+mod startup;
 mod ui;
 
 use super::*;
@@ -115,7 +116,8 @@ impl Profiles {
             Action::Connect(id) | Action::Disconnect(id) => {
                 let server = server(&state, id)?;
                 let connect = matches!(action, Action::Connect(_));
-                self.reconnect(kit, current, &server, connect).await
+                self.reconnect(kit, &mut state, current, server, connect)
+                    .await
             }
             Action::Enable(id) => {
                 let server = server(&state, id)?;
@@ -166,7 +168,7 @@ impl Profiles {
             };
         let http = server.transport.is_http();
         let connector = Some(connector);
-        Ok(self.connection_execution(kit, current, server.id, connector, http))
+        Ok(self.connection_execution(kit, current, *server, connector, http))
     }
 
     /// `/mcp confirm-delete:<id>:<revision>`: deletes the server the
@@ -197,21 +199,25 @@ impl Profiles {
     async fn reconnect(
         self: &Arc<Self>,
         kit: &RoomKit<SqliteStore>,
+        state: &mut State,
         current: SessionConfig,
-        server: &config::Server,
+        mut server: config::Server,
         connect: bool,
     ) -> Result<CommandResult, String> {
-        let id = server.id.as_str();
         let command = if connect {
-            Some(oauth::Connector::new(server, &self.workspace)?)
+            Some(oauth::Connector::new(&server, &self.workspace)?)
         } else {
             None
         };
-        if connect && self.mcp_service.connection(id).await.is_some() {
+        if connect && self.mcp_service.connection(&server.id).await.is_some() {
             return Err("This MCP server is already connected".into());
         }
         let http = server.transport.is_http();
-        Ok(self.connection_execution(kit, current, id.to_string(), command, http))
+        if !connect && server.reconnect_on_start != Some(false) {
+            server.reconnect_on_start = Some(false);
+            state.store.save_server(server.clone())?;
+        }
+        Ok(self.connection_execution(kit, current, server, command, http))
     }
 
     /// `/mcp enable:<id>`, `disable:<id>` and `toggle:<id>:<tool>`: changes

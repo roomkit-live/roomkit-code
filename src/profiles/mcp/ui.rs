@@ -146,6 +146,7 @@ pub(super) async fn detail(
     let actions = server_actions(
         &shown,
         held,
+        connection.is_some_and(|c| c.status() != "Disconnected"),
         matches!(
             config.transport,
             Transport::Http {
@@ -223,7 +224,7 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, offset: usize) -> Com
     let mut spec = panel(
         format!("MCP tools · {}", shown.label),
         format!(
-            "{status} · {} available tools · {} selected for {}. Select an entry to toggle it. At most 64 MCP tools per agent.",
+            "{status} · {} available tools · {} selected for {}. Select an entry to toggle it.",
             tools.len(),
             names.len(),
             current.agent
@@ -319,7 +320,7 @@ fn server_body(
 
 /// The actions of a server's panel. `held`: the server stopped answering
 /// but its connection still holds a process or a session.
-fn server_actions(shown: &Shown<'_>, held: bool, oauth: bool) -> Vec<Choice> {
+fn server_actions(shown: &Shown<'_>, held: bool, attempted: bool, oauth: bool) -> Vec<Choice> {
     let id = shown.id;
     let live = shown.live.is_some();
     let mut actions = if live {
@@ -332,19 +333,19 @@ fn server_actions(shown: &Shown<'_>, held: bool, oauth: bool) -> Vec<Choice> {
             choice(
                 Action::Enable(id).to_string(),
                 "Enable all current tools for this agent",
-                "Snapshots the discovered names; maximum 64 across all servers",
+                "Enable every tool currently listed by this server",
             ),
             choice(
                 Action::Disconnect(id).to_string(),
                 "Disconnect",
-                "Close the connection and release its process or HTTP session",
+                "Close the connection and keep this server disconnected on project open",
             ),
         ]
     } else {
         vec![choice(
             Action::Connect(id).to_string(),
             "Connect",
-            "Connect and discover available tools · Esc cancels",
+            "Connect now and reconnect when this project opens",
         )]
     };
     actions.push(choice(
@@ -352,13 +353,17 @@ fn server_actions(shown: &Shown<'_>, held: bool, oauth: bool) -> Vec<Choice> {
         "Edit connection",
         "Save to reconnect; existing tool selections are preserved",
     ));
-    if held {
+    if !live && attempted {
         actions.insert(
             1,
             choice(
                 Action::Disconnect(id).to_string(),
-                "Release disconnected server",
-                "Release connection resources before editing or deleting",
+                if held {
+                    "Release disconnected server"
+                } else {
+                    "Keep disconnected"
+                },
+                "Stop reconnecting to this server when the project opens",
             ),
         );
     }

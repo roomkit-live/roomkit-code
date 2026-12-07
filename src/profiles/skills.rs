@@ -483,7 +483,7 @@ fn locations(catalogue: &Catalogue, current: &SessionConfig) -> CommandResult {
     for root in &catalogue.roots {
         body.push_str(&format!("  {}\n", root.display()));
     }
-    body.push_str("\nSkills start disabled. Inspect and enable them per agent.\nOnly metadata is advertised until the model calls activate_skill.\nReferences use read_skill_reference; scripts are not automatically executed.\nSkills never override Ask/Plan/Yolo permissions. Provider-specific skill sidecars are not supported.\nReload after changing files. Existing active instructions use the new version after reload/restart.\n\n");
+    body.push_str("\nEnable a skill once for this agent and project. RoomKit restores the selection when you reopen the project.\nOnly metadata is advertised until the model calls activate_skill.\nReferences use read_skill_reference; scripts are not automatically executed.\nSkills never override Ask/Plan/Yolo permissions. Provider-specific skill sidecars are not supported.\nReload after changing files. Existing active instructions use the new version after reload/restart.\n\n");
     body.push_str(&catalogue.notes.join("\n"));
     CommandResult::Events(vec![Event::Panel {
         conversation: current.room.as_str().into(),
@@ -496,7 +496,7 @@ fn locations(catalogue: &Catalogue, current: &SessionConfig) -> CommandResult {
         .with_sections(vec![
             PanelSection::new("Discovery order", format!("Install each skill as <directory>/<name>/SKILL.md. Later directories take precedence.\n\n{}",catalogue.roots.iter().enumerate().map(|(i,path)|format!("{}. {}",i+1,path.display())).collect::<Vec<_>>().join("\n"))),
             PanelSection::new("Discovery notes",if catalogue.notes.is_empty() {"No loading errors or overrides reported.".into()} else { catalogue.notes.join("\n") }),
-            PanelSection::new("Using skills","Reload after changing files. Inspect and enable a skill for this agent before using it. A skill can supply instructions and references. The agent’s permission mode still applies."),
+            PanelSection::new("Using skills","Enable a skill once for this agent and project. RoomKit remembers your choice across restarts. Reload after changing skill files. The agent’s permission mode still applies."),
         ])
         .with_actions(vec![ui::choice(Action::List.to_string(),"Back to skills","").with_setting("",Role::Back,"")])
         .with_dismiss(Action::Close.to_string()),

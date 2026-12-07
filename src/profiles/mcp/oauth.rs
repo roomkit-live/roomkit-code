@@ -20,6 +20,12 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SignIn {
+    Interactive,
+    SavedOnly,
+}
+
 pub(super) enum Connector {
     Ready(McpToolProvider),
     Browser(Box<Server>),
@@ -41,16 +47,17 @@ impl Connector {
             server.connection(workspace).map(Self::Ready)
         }
     }
-    pub async fn authorize(
+    pub(super) async fn authorize(
         self,
         directory: &Path,
         workspace: &Path,
         stop: CancellationToken,
+        mode: SignIn,
     ) -> Result<(McpToolProvider, Option<Arc<Live>>), String> {
         match self {
             Self::Ready(provider) => Ok((provider, None)),
             Self::Browser(server) => {
-                let manager = sign_in(&server, directory, open_browser).await?;
+                let manager = sign_in(&server, directory, mode, open_browser).await?;
                 let token = manager.get_access_token().await.map_err(user_error)?;
                 let headers = McpHeaders::default();
                 let provider =
@@ -265,6 +272,7 @@ async fn challenge(
 async fn sign_in<F, Fut>(
     server: &Server,
     directory: &Path,
+    mode: SignIn,
     open: F,
 ) -> Result<AuthorizationManager, String>
 where
@@ -320,6 +328,9 @@ where
             Err(AuthError::AuthorizationRequired) => {}
             Err(e) => return Err(user_error(e)),
         }
+    }
+    if mode == SignIn::SavedOnly {
+        return Err("Sign-in required · choose Connect in /mcp to authorize this server".into());
     }
     let listener = TcpListener::bind(("127.0.0.1", *callback_port))
         .await

@@ -37,6 +37,7 @@ pub(super) fn form(
     let draft = server.cloned().unwrap_or_else(|| Server {
         id: String::new(),
         label: String::new(),
+        reconnect_on_start: None,
         transport: Transport::empty(http),
         timeout_seconds: 30,
     });
@@ -395,6 +396,7 @@ mod tests {
         let mut draft = Server {
             id: "dice".into(),
             label: String::new(),
+            reconnect_on_start: None,
             transport: Transport::empty(false),
             timeout_seconds: 30,
         };

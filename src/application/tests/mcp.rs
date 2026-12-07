@@ -382,18 +382,7 @@ async fn saving_mcp_connects_and_enables_tools_with_permissions_and_durable_sele
     assert!(!alive(root.path(), "demo"));
     drop(app);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    assert!(!alive(root.path(), "demo"));
-    assert!(
-        !app.profiles
-            .tools("code")
-            .await
-            .iter()
-            .any(|t| t.name.starts_with("mcp__"))
-    );
-    assert_eq!(
-        execute(&app, root.path(), "connect demo").await.0,
-        RunOutcome::Completed
-    );
+    assert!(alive(root.path(), "demo"));
     assert!(
         app.profiles
             .tools("code")
@@ -413,6 +402,55 @@ async fn saving_mcp_connects_and_enables_tools_with_permissions_and_durable_sele
     assert!(!alive(root.path(), "demo"));
     let encoded = serde_json::to_string(&app.profiles.sidebar(&app.view).await.0).unwrap();
     assert!(encoded.contains("Disconnected") && encoded.contains("0 active tools"));
+    app.close().await.unwrap();
+    drop(app);
+    let reopened = Application::open(&settings, String::new()).await.unwrap();
+    assert!(
+        !alive(root.path(), "demo"),
+        "A manual disconnect survives the restart"
+    );
+    reopened.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn legacy_connections_restore_selected_tools_even_when_another_server_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    for id in ["legacy", "unavailable", "disabled"] {
+        assert_eq!(
+            configure(&app, root.path(), id, "normal", "5").await.0,
+            RunOutcome::Completed
+        );
+    }
+    invoke(&app, "toggle:legacy:danger").await.unwrap();
+    invoke(&app, "disable disabled").await.unwrap();
+    let file = app._storage.database.with_file_name("mcp.json");
+    app.close().await.unwrap();
+    drop(app);
+
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    for server in saved["servers"].as_object_mut().unwrap().values_mut() {
+        server.as_object_mut().unwrap().remove("reconnect_on_start");
+    }
+    saved["servers"]["unavailable"]["transport"]["program"] = json!("missing-fixture-executable");
+    std::fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
+
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    assert!(alive(root.path(), "legacy"));
+    assert!(!alive(root.path(), "disabled"));
+    let tools = app.profiles.tools("code").await;
+    assert!(tools.iter().any(|t| t.name == "mcp__legacy__read"));
+    assert!(!tools.iter().any(|t| t.name == "mcp__legacy__danger"));
+    assert!(
+        !tools
+            .iter()
+            .any(|t| t.name.starts_with("mcp__unavailable__"))
+    );
+    let detail = invoke(&app, "show:unavailable").await.unwrap();
+    assert!(format!("{detail:?}").contains("Program not found"));
     app.close().await.unwrap();
 }
 
@@ -751,30 +789,25 @@ async fn mcp_failed_startup_timeout_and_cancel_do_not_leak_or_leave_processes() 
 }
 
 #[tokio::test]
-async fn automatic_mcp_activation_is_bounded_and_does_not_affect_other_agents() {
+async fn a_large_catalogue_and_a_second_server_get_their_own_tool_selections() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let mock = Mock::start(vec![]).await;
     let settings = settings(root.path(), state.path(), &mock.base_url);
     let mut app = Application::open(&settings, String::new()).await.unwrap();
-    let (outcome, events) = configure(&app, root.path(), "catalogue", "large", "5").await;
+    let (outcome, _) = configure(&app, root.path(), "catalogue", "large", "5").await;
     assert_eq!(outcome, RunOutcome::Completed);
-    assert!(format!("{events:?}").contains("64 of 75"));
+    configure(&app, root.path(), "dice", "normal", "5").await;
+    let tools = app.profiles.tools("code").await;
     assert_eq!(
-        app.profiles
-            .tools("code")
-            .await
+        tools
             .iter()
-            .filter(|t| t.name.starts_with("mcp__"))
+            .filter(|t| t.name.starts_with("mcp__catalogue__"))
             .count(),
-        64
+        75
     );
-    assert!(
-        invoke(&app, "enable catalogue")
-            .await
-            .unwrap_err()
-            .contains("64")
-    );
+    assert!(tools.iter().any(|t| t.name == "mcp__dice__read"));
+    invoke(&app, "enable catalogue").await.unwrap();
     invoke(&app, "disable catalogue").await.unwrap();
     invoke(&app, "toggle:catalogue:tool-000").await.unwrap();
     let selected = app
@@ -782,7 +815,7 @@ async fn automatic_mcp_activation_is_bounded_and_does_not_affect_other_agents() 
         .tools("code")
         .await
         .into_iter()
-        .filter(|t| t.name.starts_with("mcp__"))
+        .filter(|t| t.name.starts_with("mcp__catalogue__"))
         .map(|t| t.name)
         .collect::<Vec<_>>();
     assert_eq!(selected, vec!["mcp__catalogue__tool-000"]);
@@ -1084,17 +1117,6 @@ async fn http_mcp_uses_saved_references_permissions_and_closes_the_session() {
     );
     drop(app);
     let app = Application::open(&settings, String::new()).await.unwrap();
-    assert!(
-        !app.profiles
-            .tools("code")
-            .await
-            .iter()
-            .any(|t| t.name.starts_with("mcp__"))
-    );
-    assert_eq!(
-        execute(&app, root.path(), "connect remote").await.0,
-        RunOutcome::Completed
-    );
     assert!(
         app.profiles
             .tools("code")
