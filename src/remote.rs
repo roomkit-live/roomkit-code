@@ -64,6 +64,22 @@ pub(crate) fn without_credentials(address: &str) -> Result<String> {
     Ok(url.into())
 }
 
+/// `url` only recognizes an IPv4 host for the web schemes: in a Redis URL,
+/// 127.0.0.1 comes out as a domain name.
+fn on_this_machine(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(host)) => {
+            host.eq_ignore_ascii_case("localhost")
+                || host
+                    .parse::<std::net::Ipv4Addr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        }
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
+}
+
 fn validate_address(address: &str) -> std::result::Result<(), String> {
     let url = url::Url::parse(address).map_err(|_| "Invalid executor Redis URL")?;
     if !matches!(url.scheme(), "redis" | "rediss") || url.host().is_none() {
@@ -71,11 +87,7 @@ fn validate_address(address: &str) -> std::result::Result<(), String> {
     }
     if url.scheme() == "redis"
         && (url.password().is_some() || !url.username().is_empty())
-        && !matches!(url.host(), Some(url::Host::Ipv4(ip)) if ip.is_loopback())
-        && !matches!(url.host(), Some(url::Host::Ipv6(ip)) if ip.is_loopback())
-        && !url
-            .host_str()
-            .is_some_and(|host| host.eq_ignore_ascii_case("localhost"))
+        && !on_this_machine(&url)
     {
         return Err("Use rediss:// for credentials sent to a remote Redis host".into());
     }
@@ -334,5 +346,29 @@ mod tests {
             without_credentials("redis://:other@pool.example")?
         );
         Ok(())
+    }
+
+    /// A password may travel unencrypted to this machine only, however its
+    /// address is written.
+    #[test]
+    fn plain_redis_takes_a_password_on_this_machine_only() {
+        for host in ["127.0.0.1", "127.8.0.1", "[::1]", "localhost", "LOCALHOST"] {
+            let address = format!("redis://:secret@{host}:6379");
+            assert_eq!(validate_address(&address), Ok(()), "{host}");
+        }
+        for host in [
+            "192.0.2.1",
+            "[2001:db8::1]",
+            "pool.example",
+            "127.0.0.1.example",
+        ] {
+            let address = format!("redis://:secret@{host}:6379");
+            assert!(validate_address(&address).is_err(), "{host}");
+            assert_eq!(
+                validate_address(&format!("redis://{host}:6379")),
+                Ok(()),
+                "{host}"
+            );
+        }
     }
 }

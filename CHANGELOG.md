@@ -4,6 +4,7 @@
 
 - Gemini Live voice profiles can show words in the composer as you speak. Enable **Live microphone captions** in **Voice settings** to use a separately billed Gemini Transcribe session. Each completed utterance appears once in the conversation.
 - Linux builds and releases include Uzu with its experimental Vulkan backend, for graphics cards with a Vulkan 1.3 driver. The `uzu-vulkan` build option is gone. Building on Linux requires Rust 1.98, libclang and Slang, which `make` downloads.
+- A saved executor pool whose Redis URL has a password and the address 127.0.0.1 no longer prevents RoomKit Code from starting.
 
 ## [0.8.0]
 
