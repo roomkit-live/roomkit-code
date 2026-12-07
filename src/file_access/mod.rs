@@ -141,7 +141,7 @@ impl FileAccess {
         let mut lease = None;
         let temporary_storage = self.temp_parent.join("roomkit-code");
         if let Some(id) = room {
-            let doc = self.settings()?;
+            let doc = self.scratch_settings(id)?;
             let current = doc.value.rooms.get(id);
             if !current.is_some_and(|r| r.project_only) {
                 extra.extend(
@@ -156,16 +156,9 @@ impl FileAccess {
                 );
                 if let Some(current) = current.filter(|r| r.scratch) {
                     let scratch = self.scratch(id, current.temporary_scratch);
-                    lease = Some(
-                        scratch
-                            .open(true)
-                            .and_then(FileLease::shared)
-                            .map_err(|e| {
-                                format!(
-                                    "Cannot use the conversation scratchpad: {e}. Check /access."
-                                )
-                            })?,
-                    );
+                    lease = Some(scratch.open_current().and_then(FileLease::shared).map_err(
+                        |e| format!("Cannot use the conversation scratchpad: {e}. Check /access."),
+                    )?);
                     extra.push((scratch.path(true), scratch.path(false)));
                 }
             }
@@ -180,7 +173,7 @@ impl FileAccess {
     }
 
     pub(crate) fn note(&self, room: &str) -> String {
-        let Ok(doc) = self.settings() else {
+        let Ok(doc) = self.scratch_settings(room) else {
             return "File access settings are unavailable. Check /access.".into();
         };
         let current = doc.value.rooms.get(room);

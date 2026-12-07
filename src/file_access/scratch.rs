@@ -1,5 +1,5 @@
-use super::FileAccess;
-use crate::storage::directory;
+use super::{FileAccess, Settings};
+use crate::storage::{FileLease, directory, document::Document};
 use rustix::fs::{AtFlags, Dir, FileType, Mode, statat, unlinkat};
 use std::{ffi::OsStr, fs::File, io, os::unix::fs::MetadataExt, path::PathBuf};
 
@@ -52,6 +52,39 @@ impl Scratchpad<'_> {
         )
     }
 
+    /// Retire an unused legacy directory only if the kernel confirms it is empty.
+    /// An active tool or any entry (including a dotfile) keeps it in place.
+    fn retire_if_empty(&self, replacement: &Scratchpad<'_>) -> io::Result<bool> {
+        let Some(parent) = existing(self.container(false))? else {
+            return Ok(true);
+        };
+        let Some(dir) = existing(directory::child(&parent, OsStr::new(&self.name), None))? else {
+            return Ok(true);
+        };
+        for entry in Dir::read_from(&dir)? {
+            if !matches!(entry?.file_name().to_bytes(), b"." | b"..") {
+                return Ok(false);
+            }
+        }
+        let _lease = match FileLease::exclusive(dir) {
+            Ok(lease) => lease,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        replacement.open_current()?;
+        match unlinkat(&parent, self.name.as_str(), AtFlags::REMOVEDIR) {
+            Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(true),
+            Err(rustix::io::Errno::NOTEMPTY | rustix::io::Errno::EXIST) => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Only temporary scratchpads are recreated (the system can purge /tmp).
+    /// A stale reader must never recreate a legacy path retired by another instance.
+    pub(super) fn open_current(&self) -> io::Result<File> {
+        self.open(self.temporary)
+    }
+
     pub(super) fn remove(&self) -> Result<(), String> {
         let remove = || -> io::Result<()> {
             let Some(parent) = existing(self.container(false))? else {
@@ -96,27 +129,62 @@ impl FileAccess {
     }
 
     pub(super) fn enable(&self, room: &str, enabled: bool) -> Result<(), String> {
-        let mut doc = self.settings()?;
+        self.configure_scratch(&mut self.settings()?, room, enabled)
+    }
+
+    fn configure_scratch(
+        &self,
+        doc: &mut Document<Settings>,
+        room: &str,
+        enabled: bool,
+    ) -> Result<(), String> {
         let mut next = doc.value.clone();
         let current = next.rooms.entry(room.into()).or_default();
+        let original = (current.scratch, current.temporary_scratch);
         if enabled {
-            let mut open = || -> io::Result<()> {
-                if !current.temporary_scratch && !current.scratch {
-                    // A disabled legacy scratchpad still owns the user's files.
-                    current.temporary_scratch =
-                        existing(self.scratch(room, false).open(false))?.is_none();
-                }
-                self.scratch(room, current.temporary_scratch).open(true)?;
-                Ok(())
-            };
-            open().map_err(|e| format!("Cannot open the conversation scratchpad: {e}"))?;
+            current.temporary_scratch = current.temporary_scratch
+                || self
+                    .scratch(room, false)
+                    .retire_if_empty(&self.scratch(room, true))
+                    .map_err(|e| format!("Cannot check the previous scratchpad: {e}"))?;
+            self.scratch(room, current.temporary_scratch)
+                .open_current()
+                .map_err(|e| format!("Cannot open the conversation scratchpad: {e}"))?;
         }
         current.scratch = enabled;
-        doc.save(next)
+        let desired = (current.scratch, current.temporary_scratch);
+        if desired != original
+            && let Err(error) = doc.save(next)
+        {
+            // Two first accesses can both select the same temporary directory.
+            doc.reload()?;
+            if !doc
+                .value
+                .rooms
+                .get(room)
+                .is_some_and(|r| (r.scratch, r.temporary_scratch) == desired)
+            {
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn scratch_settings(&self, room: &str) -> Result<Document<Settings>, String> {
+        let mut doc = self.settings()?;
+        if doc
+            .value
+            .rooms
+            .get(room)
+            .is_some_and(|r| r.scratch && !r.temporary_scratch && !r.project_only)
+        {
+            self.configure_scratch(&mut doc, room, true)?;
+        }
+        Ok(doc)
     }
 
     fn enabled_scratch(&self, room: &str) -> Result<Scratchpad<'_>, String> {
-        let doc = self.settings()?;
+        let doc = self.scratch_settings(room)?;
         let current = doc
             .value
             .rooms
@@ -129,7 +197,7 @@ impl FileAccess {
     pub(super) fn open_scratch(&self, room: &str) -> Result<(), String> {
         let scratch = self.enabled_scratch(room)?;
         scratch
-            .open(true)
+            .open_current()
             .map_err(|e| format!("Cannot open the scratchpad: {e}"))?;
         let path = scratch.path(false);
         let opener = if cfg!(target_os = "macos") {
@@ -163,7 +231,7 @@ impl FileAccess {
     pub(super) fn empty(&self, room: &str) -> Result<(), String> {
         let dir = self
             .enabled_scratch(room)?
-            .open(true)
+            .open_current()
             .map_err(|e| e.to_string())?;
         let _lease = dir
             .try_clone()

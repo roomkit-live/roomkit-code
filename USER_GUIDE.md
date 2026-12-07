@@ -1790,8 +1790,8 @@ absolute path for these additional directories.
 **Enable conversation scratchpad** gives this conversation a private working
 directory under `/tmp/roomkit-code`. You can resume with its files after restarting
 RoomKit. The operating system may clear temporary files, in which case RoomKit
-recreates the folder empty. Existing scratchpads stay in their original project
-storage and retain their files. Open it in
+recreates the folder empty. Empty scratchpads from older versions switch to the temporary location when
+activated or next used. Scratchpads that already contain files keep their original location. Open it in
 your file manager, disable access while keeping its contents, or choose
 **Empty scratchpad…** to clear it after confirmation. Deleting the conversation
 also deletes its scratchpad. Revoking access to a folder you added keeps its

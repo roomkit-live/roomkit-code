@@ -50,6 +50,10 @@ impl FileAccess {
     ) -> Result<CommandResult, String> {
         let room = current.room.as_str();
         let event = match request.command {
+            Command::Invoke { arguments, .. } if arguments.trim() == "dismiss" => {
+                lock(&self.forms).remove(room);
+                return Ok(CommandResult::Events(Vec::new()));
+            }
             Command::Invoke { arguments, .. } => self.invoke(room, arguments.trim())?,
             Command::SubmitForm { form, values, .. } => {
                 if !lock(&self.forms)
@@ -138,7 +142,7 @@ impl FileAccess {
     }
 
     fn overview(&self, room: &str, page: usize) -> Result<Event, String> {
-        let Settings { project, rooms } = self.settings()?.value;
+        let Settings { project, rooms } = self.scratch_settings(room)?.value;
         let current = rooms.get(room);
         let mut body = format!(
             "Project · read/write\n{}\n\nFile access applies to native file tools. Shell, processes and MCP servers use their own permissions.",
@@ -232,7 +236,8 @@ fn panel(room: &str, title: &str, body: impl Into<String>, actions: Vec<Choice>)
     Event::Panel {
         conversation: room.into(),
         panel: PanelSpec::new(uuid::Uuid::new_v4().to_string(), "access", title, body)
-            .with_actions(actions),
+            .with_actions(actions)
+            .with_dismiss("dismiss"),
     }
 }
 

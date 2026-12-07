@@ -46,8 +46,22 @@ async fn folder_form_can_be_corrected_and_the_sidebar_reflects_the_new_grant() {
         .await
         .unwrap();
     assert!(
-        matches!(result,CommandResult::Events(events) if matches!(&events[..],[Event::Panel { panel, .. }] if panel.body.contains("Conversation · read only")))
+        matches!(&result,CommandResult::Events(events) if matches!(&events[..],[Event::Panel { panel, .. }] if panel.body.contains("Conversation · read only")))
     );
+    let CommandResult::Events(events) = result else {
+        panic!("expected events")
+    };
+    let [Event::Panel { panel, .. }] = events.as_slice() else {
+        panic!("expected a panel")
+    };
+    assert!(!panel.dismiss.is_empty());
+    let closed = dispatch(Command::Invoke {
+        name: panel.command.clone(),
+        arguments: panel.dismiss.clone(),
+    })
+    .await
+    .unwrap();
+    assert!(matches!(closed, CommandResult::Events(ref events) if events.is_empty()));
     let (sidebar, _) = app.profiles.sidebar(&app.view).await;
     let section = sidebar
         .sections

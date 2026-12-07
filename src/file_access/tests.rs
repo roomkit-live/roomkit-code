@@ -207,7 +207,7 @@ fn temporary_scratch_is_private_even_with_a_grant_to_its_parent_and_recovers_aft
 }
 
 #[test]
-fn legacy_enabled_and_disabled_scratchpads_keep_their_files_and_location() {
+fn nonempty_legacy_scratchpads_keep_their_files_and_location() {
     let f = Fixture::new();
     let access = f.access();
     fs::write(f.state.join("file-access.json"), r#"{"project":{},"rooms":{"enabled":{"folders":{},"scratch":true},"disabled":{"folders":{},"scratch":false}}}"#).unwrap();
@@ -234,14 +234,62 @@ fn legacy_enabled_and_disabled_scratchpads_keep_their_files_and_location() {
 }
 
 #[test]
+fn activating_or_resuming_an_empty_legacy_scratchpad_uses_the_same_temporary_path_everywhere() {
+    let f = Fixture::new();
+    let access = f.access();
+    for room in ["disabled", "resumed"] {
+        let legacy = access.scratch(room, false);
+        legacy.open(true).unwrap();
+        let enabled = room == "resumed";
+        let mut settings = access.settings().unwrap();
+        let mut next = settings.value.clone();
+        next.rooms.entry(room.into()).or_default().scratch = enabled;
+        settings.save(next).unwrap();
+        let action = if enabled { "list" } else { "enable" };
+        let Event::Panel { panel, .. } = access.invoke(room, action).unwrap() else {
+            panic!("expected access settings")
+        };
+        let temp = access.scratch(room, true);
+        assert!(panel.body.contains(temp.path(false).to_str().unwrap()));
+        assert!(!legacy.path(false).exists());
+        assert!(temp.path(false).is_dir());
+        assert!(
+            f.access()
+                .note(room)
+                .contains(temp.path(false).to_str().unwrap())
+        );
+        let (scope, _) = access.scope(Some(room), true).unwrap();
+        assert_eq!(scope.roots, [(temp.path(true), temp.path(false))]);
+    }
+}
+
+#[test]
+fn an_active_tool_keeps_its_legacy_scratchpad_until_it_finishes() {
+    let f = Fixture::new();
+    let access = f.access();
+    let legacy = access.scratch("busy", false);
+    let lease = FileLease::shared(legacy.open(true).unwrap()).unwrap();
+    access.enable("busy", true).unwrap();
+    assert!(!access.settings().unwrap().value.rooms["busy"].temporary_scratch);
+    assert!(legacy.path(false).is_dir());
+    drop(lease);
+    access.invoke("busy", "list").unwrap();
+    assert!(access.settings().unwrap().value.rooms["busy"].temporary_scratch);
+    assert!(!legacy.path(false).exists());
+}
+
+#[test]
 fn unsafe_temporary_storage_is_refused_without_touching_its_contents() {
     use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
     let access = f.access();
     let base = &access.temp_display;
+    let legacy = access.scratch("one", false);
+    legacy.open(true).unwrap();
     symlink(&f.external, base).unwrap();
     assert!(access.enable("one", true).is_err());
     assert_eq!(fs::read_dir(&f.external).unwrap().count(), 0);
+    assert!(legacy.path(false).is_dir());
     fs::remove_file(base).unwrap();
     fs::create_dir(base).unwrap();
     fs::set_permissions(base, fs::Permissions::from_mode(0o777)).unwrap();
