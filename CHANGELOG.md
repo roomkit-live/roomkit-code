@@ -6,6 +6,7 @@
 - Rolling back to 0.8.1 after using Uzu requires installing its Mirai models again, because 0.8.1 cannot read the new model folders. Updating again then deletes the models 0.8.1 installed.
 - On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
 - Add an MCP server by pasting the JSON configuration from its setup guide. RoomKit fills in the name, command and variables, and asks only for the values the guide leaves as examples. Advanced settings show one field per environment variable or HTTP header. Values are saved privately for the project, with secrets masked, or read from `${HOST_VARIABLE}`. RoomKit Code 0.8.1 and earlier cannot read `mcp.json` once it holds a saved value.
+- Stdio servers configured in `/mcp` now connect when their SDK stops on requests from later MCP revisions, as the Python SDK 1.3 does. RoomKit starts them again with the earlier handshake and remembers it for the next start.
 
 ## [0.8.1]
 

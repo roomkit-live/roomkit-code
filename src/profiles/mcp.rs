@@ -4,6 +4,7 @@
 //! roomkit-mcp's; there is no application tool implementation here.
 mod action;
 mod config;
+mod connect;
 mod forms;
 mod oauth;
 pub(super) use oauth::forget as forget_login;

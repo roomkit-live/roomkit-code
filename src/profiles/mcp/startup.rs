@@ -85,8 +85,8 @@ async fn open(
     )
     .await
     .map_err(|_| "Timed out restoring MCP authorization · reconnect in /mcp")??;
-    provider
-        .connect_until(stop.cancelled())
+    let (provider, _) = server
+        .connect(provider, workspace, stop.cancelled())
         .await
         .map_err(|err| failure(&err).to_owned())?;
     let mut entry = Connection::new(Some(provider), "Connected".into());

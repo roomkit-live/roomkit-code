@@ -15,6 +15,10 @@ pub(in crate::profiles) struct Server {
     /// An explicit connection choice for this project. Older files infer it from tool selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reconnect_on_start: Option<bool>,
+    /// A stdio server that last connected by the handshake of the earlier MCP
+    /// revisions alone: the next connection starts with it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub legacy: bool,
     pub transport: Transport,
     pub timeout_seconds: u64,
 }
@@ -314,6 +318,7 @@ impl Server {
                     cwd: Some(workspace.to_path_buf()),
                     label,
                     connect_timeout,
+                    protocol: if self.legacy { "legacy" } else { "auto" }.into(),
                     ..FromCommandOptions::default()
                 };
                 McpToolProvider::from_command(program, options)
@@ -463,6 +468,7 @@ mod tests {
             id: "fixture".into(),
             label: String::new(),
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::Stdio {
                 program: "fixture-server".into(),
                 args: vec![],
@@ -595,6 +601,7 @@ mod tests {
             label: String::new(),
             timeout_seconds: 30,
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::Http {
                 url: "http://localhost/mcp".into(),
                 bearer_env: Some("ROOMKIT_MCP_MISSING_CREDENTIAL_FIXTURE".into()),

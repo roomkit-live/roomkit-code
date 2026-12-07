@@ -279,6 +279,7 @@ mod tests {
             id: String::new(),
             label: String::new(),
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::empty(false),
             timeout_seconds: 30,
         }

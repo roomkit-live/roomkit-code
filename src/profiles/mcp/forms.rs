@@ -42,6 +42,7 @@ pub(super) fn form(
         id: String::new(),
         label: String::new(),
         reconnect_on_start: None,
+        legacy: false,
         transport: Transport::empty(http),
         timeout_seconds: 30,
     });
@@ -447,6 +448,8 @@ pub(super) fn submit(
     draft.id = existing.unwrap_or_else(|| state.store.servers().unused_id(&draft.label));
     draft.validate()?;
     draft.check_credential_transport()?;
+    // Another command may know a later MCP revision.
+    draft.legacy = false;
     let connector = Connector::new(&draft, workspace)?;
     state.store.save_server(draft.clone())?;
     state.pending = None;
@@ -462,6 +465,7 @@ mod tests {
             id: "dice".into(),
             label: String::new(),
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::empty(false),
             timeout_seconds: 30,
         };
@@ -493,6 +497,7 @@ mod tests {
             id: String::new(),
             label: "Files".into(),
             reconnect_on_start: None,
+            legacy: false,
             transport,
             timeout_seconds: 30,
         };
@@ -515,6 +520,7 @@ mod tests {
             id: "remote".into(),
             label: "Remote".into(),
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::Http {
                 url: "https://old.example/mcp".into(),
                 bearer_env: None,
