@@ -1,5 +1,6 @@
 //! Native authorization-code flow for Streamable HTTP servers.
 use super::config::{HttpAuth, Server, Transport, credential};
+use super::variables::{self, Values};
 use crate::storage::{FileLease, document::Document};
 use oauth2::TokenResponse;
 use rmcp::transport::auth::{
@@ -272,10 +273,7 @@ fn user_error(error: AuthError) -> String {
     message.into()
 }
 
-async fn challenge(
-    url: &str,
-    headers: &std::collections::BTreeMap<String, String>,
-) -> Result<Option<String>, String> {
+async fn challenge(url: &str, headers: &Values) -> Result<Option<String>, String> {
     let client = crate::http_client::builder()
         .map_err(|_| "Cannot initialize TLS")?
         .redirect(reqwest::redirect::Policy::none())
@@ -285,7 +283,7 @@ async fn challenge(
     // Some servers advertise a nonstandard metadata location only in a 401 challenge.
     let mut request = client.post(url);
     for (header, source) in headers {
-        request = request.header(header, credential(source)?);
+        request = request.header(header, source.resolve()?);
     }
     let probe = request
         .header("Accept", "application/json, text/event-stream")
@@ -341,7 +339,7 @@ where
         .await
         .map_err(user_error)?;
     manager.set_metadata(resolution.metadata);
-    let binding = serde_json::to_string(&(url, auth, headers))
+    let binding = serde_json::to_string(&(url, auth, variables::identities(headers)))
         .map_err(|_| "Cannot identify the OAuth connection")?;
     let store = Store {
         path: grant_path(directory, &server.id),

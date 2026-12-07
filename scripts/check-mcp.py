@@ -161,6 +161,35 @@ with tempfile.TemporaryDirectory(prefix="roomkit-mcp-pty-") as directory:
         assert not json.loads(config_path.read_text())["servers"]
         assert "demo" not in json.loads(config_path.with_name("agents.json").read_text())["agents"]["code"].get("mcp", {})
         dismiss()
+        # A setup guide's JSON, pasted: only the value it leaves as an example
+        # is asked for, masked, and nothing starts before it is entered.
+        guide = json.dumps({"mcpServers": {"pasted": {
+            "command": "python3", "args": args,
+            "env": {"FIXTURE_REGION": "eu", "FIXTURE_SECRET": "<your secret>"},
+        }}}, indent=2)
+        pidfile.unlink()
+        command("/mcp add", b"save to connect and enable tools")
+        send(b"\t\x1b[200~" + guide.encode() + b"\x1b[201~")
+        review = send(b"\x13")
+        wait_for(b"fill in the missing values", review)
+        wait_for(b"FIXTURE_REGION: eu", review)
+        # Saving now moves to the missing value.
+        wait_for(b"FIXTURE_SECRET \xc2\xb7 to fill in is required", send(b"\x13"))
+        assert not pidfile.exists()
+        send("fixture-secret-token")
+        wait_for(b"\x1b]7501;state=done", send(b"\x13"))
+        assert json.loads(pidfile.with_suffix(".env").read_text()) == {
+            "FIXTURE_REGION": "eu", "FIXTURE_SECRET": "fixture-secret-token"}
+        assert config_path.stat().st_mode & 0o777 == 0o600
+        command("/mcp show pasted", b"FIXTURE_SECRET: Saved privately for this project")
+        dismiss()
+        command("/mcp disconnect pasted", b"\x1b]7501;state=done")
+        command("/mcp disable pasted", b"Selected for Code: none")
+        dismiss()
+        command("/mcp delete pasted", b"Delete configuration")
+        wait_for(b"configuration removed", send(b"\r"))
+        assert "fixture-secret-token" not in config_path.read_text()
+        dismiss()
         # Exercise the separate HTTP form with an environment reference, a
         # request SSE reply and explicit cleanup of a negotiated session.
         http_port, http_trace = base / "http.port", base / "http.trace"
@@ -212,4 +241,4 @@ with tempfile.TemporaryDirectory(prefix="roomkit-mcp-pty-") as directory:
         if http_fixture is not None:
             http_fixture.terminate()
             http_fixture.wait(timeout=5)
-print("MCP PTY: stdio and HTTP save-and-connect, live editing, automatic selection, overrides, approval and cleanup passed.")
+print("MCP PTY: stdio and HTTP save-and-connect, pasted configuration, live editing, automatic selection, overrides, approval and cleanup passed.")

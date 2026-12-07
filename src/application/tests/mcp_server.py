@@ -9,6 +9,9 @@ SCREENSHOT = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAA
 
 mode, pid_path, trace_path = sys.argv[1:]
 Path(pid_path).write_text(str(os.getpid()))
+received = {name: value for name, value in os.environ.items() if name.startswith("FIXTURE_")}
+if received:
+    Path(pid_path).with_suffix(".env").write_text(json.dumps(received))
 for line in sys.stdin:
     request = json.loads(line)
     method = request.get("method")

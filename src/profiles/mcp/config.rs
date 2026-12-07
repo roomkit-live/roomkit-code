@@ -1,4 +1,5 @@
-//! Private project configuration. Credentials are resolved only at connection time.
+//! Private project configuration. Host variables are resolved only at connection time.
+use super::variables::{self, Values};
 use roomkit_mcp::{
     FromCommandOptions, FromUrlOptions, McpEnvironment, McpHeaders, McpToolProvider,
 };
@@ -23,14 +24,14 @@ pub(in crate::profiles) enum Transport {
     Stdio {
         program: String,
         args: Vec<String>,
-        environment: BTreeMap<String, String>,
+        environment: Values,
     },
     Http {
         url: String,
         bearer_env: Option<String>,
         #[serde(default, skip_serializing_if = "HttpAuth::is_none")]
         auth: HttpAuth,
-        headers: BTreeMap<String, String>,
+        headers: Values,
     },
 }
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +114,19 @@ impl Transport {
     pub fn is_http(&self) -> bool {
         matches!(self, Self::Http { .. })
     }
+    /// The environment variables of a process, the headers of an endpoint.
+    pub(super) fn values(&self) -> &Values {
+        match self {
+            Self::Stdio { environment, .. } => environment,
+            Self::Http { headers, .. } => headers,
+        }
+    }
+    pub(super) fn values_mut(&mut self) -> &mut Values {
+        match self {
+            Self::Stdio { environment, .. } => environment,
+            Self::Http { headers, .. } => headers,
+        }
+    }
     pub fn empty(http: bool) -> Self {
         if http {
             Self::Http {
@@ -145,13 +159,12 @@ impl Transport {
                 {
                     return Err("Supply a program and at most 64 valid arguments; the JSON array must fit 8192 bytes".into());
                 }
+                variables::validate(environment)?;
                 if !fits_editor(environment)
                     || environment.len() > 32
-                    || environment
-                        .iter()
-                        .any(|(k, v)| !variable(k) || !variable(v))
+                    || !environment.keys().all(|name| variable(name))
                 {
-                    return Err("Environment must map at most 32 child variable names to host variable names".into());
+                    return Err("Use at most 32 environment variables, named with letters, digits and underscores, within 8192 bytes in total".into());
                 }
             }
             Self::Http {
@@ -177,14 +190,9 @@ impl Transport {
                         "Bearer token must reference a host environment variable name".into(),
                     );
                 }
-                if headers.len() > 32
-                    || !fits_editor(headers)
-                    || headers.values().any(|v| !variable(v))
-                {
-                    return Err(
-                        "Headers must map at most 32 HTTP header names to host variable names"
-                            .into(),
-                    );
+                variables::validate(headers)?;
+                if headers.len() > 32 || !fits_editor(headers) {
+                    return Err("Use at most 32 HTTP headers, within 8192 bytes in total".into());
                 }
                 let credential_header = match auth {
                     HttpAuth::ApiKey { header, .. } => Some(header.as_str()),
@@ -222,7 +230,7 @@ fn fits_editor(value: &impl Serialize) -> bool {
 pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 24 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
-fn variable(name: &str) -> bool {
+pub(super) fn variable(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
         && !name.starts_with(|c: char| c.is_ascii_digit())
@@ -274,8 +282,7 @@ impl Server {
     }
 
     /// The server as configured, its tools served under `mcp__<id>__<tool>`,
-    /// not connected yet; its credentials are read from the host's
-    /// environment now.
+    /// not connected yet; the host variables it references are read now.
     pub(super) fn connection(
         &self,
         workspace: &std::path::Path,
@@ -299,7 +306,7 @@ impl Server {
             } => {
                 let mut env = BTreeMap::new();
                 for (key, source) in environment {
-                    env.insert(key.into(), credential(source)?.into());
+                    env.insert(key.into(), source.resolve()?.into());
                 }
                 let options = FromCommandOptions {
                     args: args.iter().map(Into::into).collect(),
@@ -323,11 +330,9 @@ impl Server {
                 }
                 let mut sent = BTreeMap::new();
                 for (name, source) in headers {
-                    sent.insert(name.clone(), credential(source)?);
+                    sent.insert(name.clone(), source.resolve()?);
                     if endpoint(url, sent.clone()).is_none() {
-                        return Err(
-                            "An MCP header environment variable contains an invalid value".into(),
-                        );
+                        return Err(format!("The value of the HTTP header {name} is invalid"));
                     }
                 }
                 if let Some(source) = bearer_env {
@@ -450,6 +455,7 @@ impl Servers {
 #[cfg(test)]
 mod tests {
     #![expect(clippy::unwrap_used, reason = "fixture failures must fail the test")]
+    use super::super::variables::Source;
     use super::*;
 
     fn server() -> Server {
@@ -500,18 +506,29 @@ mod tests {
     }
 
     #[test]
-    fn environment_accepts_references_not_literal_secret_syntax() {
+    fn environment_tells_host_references_from_saved_values() {
         let mut value = server();
         let Transport::Stdio { environment, .. } = &mut value.transport else {
             unreachable!()
         };
-        environment.insert("API_KEY".into(), "MY_SERVICE_KEY".into());
+        environment.insert("API_KEY".into(), Source::Host("MY_SERVICE_KEY".into()));
         assert!(value.validate().is_ok());
-        let Transport::Stdio { environment, .. } = &mut value.transport else {
-            unreachable!()
-        };
-        environment.insert("API_KEY".into(), "fixture-secret-value".into());
-        assert!(value.validate().is_err());
+        for (source, valid) in [
+            (Source::Host("fixture-secret-value".into()), false),
+            (Source::Missing("<key>".into()), false),
+            (
+                Source::Saved {
+                    value: "fixture-secret-value".into(),
+                },
+                true,
+            ),
+        ] {
+            let Transport::Stdio { environment, .. } = &mut value.transport else {
+                unreachable!()
+            };
+            environment.insert("API_KEY".into(), source);
+            assert_eq!(value.validate().is_ok(), valid);
+        }
     }
 
     #[test]
@@ -547,7 +564,7 @@ mod tests {
         };
         assert!(transport.validate().is_ok());
         if let Transport::Http { headers, .. } = &mut transport {
-            headers.insert("Authorization".into(), "MY_TOKEN".into());
+            headers.insert("Authorization".into(), Source::Host("MY_TOKEN".into()));
         }
         assert!(transport.validate().is_err());
         if let Transport::Http {
@@ -567,7 +584,7 @@ mod tests {
         } = &mut transport
         {
             *bearer_env = None;
-            headers.insert("Mcp-Session-Id".into(), "MY_SESSION".into());
+            headers.insert("Mcp-Session-Id".into(), Source::Host("MY_SESSION".into()));
         }
         assert!(transport.validate().is_err());
     }
