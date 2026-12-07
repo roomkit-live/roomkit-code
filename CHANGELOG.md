@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
+
 ## [0.8.1]
 
 - Claude can continue after a failed tool call that returns an image or references a deferred tool. These results previously caused Anthropic to reject the next request with HTTP 400.
