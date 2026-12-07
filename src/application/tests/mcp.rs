@@ -566,6 +566,58 @@ async fn heavy_mcp_tools_wait_behind_find_tools_while_native_tools_stay_declared
     app.close().await.unwrap();
 }
 
+/// A provider can forward a name it did not receive a schema for. Only a
+/// configured tool reaches approval, and only an approved call reaches MCP.
+#[tokio::test]
+async fn exact_deferred_mcp_names_still_require_a_catalogue_match_and_approval() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![
+        ("mcp__heavy__nonexistent", json!({})),
+        ("mcp__heavy__read", json!({})),
+    ])
+    .await;
+    let settings = settings(root.path(), state.path(), &mock.base_url);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    configure(&app, root.path(), "heavy", "heavy", "5").await;
+    let (client, task) = attach(&app, root.path()).await;
+    command(
+        &client,
+        82,
+        "main",
+        Command::Submit {
+            agent: app.view.agent.as_str().into(),
+            text: "Read the record".into(),
+        },
+    );
+    let permission = approval(&client).await;
+    assert!(permission.title.contains("mcp__heavy__read"));
+    let trace = root.path().join("heavy.trace");
+    assert!(!trace.exists());
+    command(
+        &client,
+        83,
+        "main",
+        Command::Decide {
+            permission: permission.id,
+            decision: Decision::Allow,
+        },
+    );
+    assert_eq!(finish(&client, 82).await.0, RunOutcome::Completed);
+    assert_eq!(std::fs::read_to_string(trace).unwrap(), "read\n");
+    let requests = mock.requests.lock().unwrap().clone();
+    for request in &requests[..2] {
+        assert!(
+            !declared(request)
+                .iter()
+                .any(|name| name.starts_with("mcp__heavy__"))
+        );
+    }
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
 /// The agent's context capacity counts: a light server waits too when it passes
 /// the engine's share of a small window.
 #[tokio::test]

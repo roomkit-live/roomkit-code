@@ -88,7 +88,7 @@ pub(crate) fn stop_description(reason: &str) -> String {
         "timeout" => "it ran out of time".to_owned(),
         "budget_exceeded" => "it reached its token or cost budget".to_owned(),
         "truncated" => "it was cut at the output limit or the context window".to_owned(),
-        "empty_response" => "the model answered nothing after its tool calls".to_owned(),
+        "empty_response" => "the model returned no final answer".to_owned(),
         // A reason the kit names since, as it writes it: a word.
         reason if is_word(reason) => format!("it ended early ({reason})"),
         _ => "it ended early".to_owned(),
@@ -113,7 +113,7 @@ impl Ended<'_> {
             )
         });
         format!(
-            "Your previous turn in this conversation did not end with a final answer: {how}.{told} What its tool calls did stands, but the user read no conclusion from it."
+            "Your previous turn in this conversation did not end with a final answer: {how}.{told} Use any recorded tool results when continuing; the user read no conclusion from it."
         )
     }
 }
