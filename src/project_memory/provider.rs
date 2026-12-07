@@ -100,10 +100,7 @@ impl AiProvider for AgentProvider {
 
 #[cfg(all(
     test,
-    any(
-        all(target_os = "macos", target_arch = "aarch64"),
-        all(target_os = "linux", feature = "uzu-vulkan")
-    )
+    any(all(target_os = "macos", target_arch = "aarch64"), target_os = "linux")
 ))]
 mod tests {
     use super::*;

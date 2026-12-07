@@ -34,9 +34,9 @@ jobs:
           python-version: '3.12'
       - name: Install pinned Rust toolchain
         run: rustup show active-toolchain
-      - name: Install native audio build dependencies
+      - name: Install native audio and shader build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libclang-dev pkg-config
       - name: Install the Metal compiler for Apple Silicon
         if: runner.os == 'macOS'
         run: xcodebuild -downloadComponent MetalToolchain
@@ -88,7 +88,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev pkg-config at-spi2-core dbus-x11 libglib2.0-bin gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libxcursor1 mesa-vulkan-drivers python3-gi x11-utils xauth xdotool xvfb
+          sudo apt-get install -y libasound2-dev libclang-dev pkg-config at-spi2-core dbus-x11 libglib2.0-bin gir1.2-atspi-2.0 imagemagick libfontconfig1-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libxcursor1 mesa-vulkan-drivers python3-gi x11-utils xauth xdotool xvfb
       - name: Install the Metal compiler for Apple Silicon
         if: runner.os == 'macOS'
         run: xcodebuild -downloadComponent MetalToolchain

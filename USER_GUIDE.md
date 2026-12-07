@@ -26,9 +26,10 @@ In **/providers**, choose **Set up Uzu** for Mirai models or **Set up llama.cpp*
 ## Run
 
 Install Rust through rustup. This checkout selects its pinned toolchain.
-On Debian and Ubuntu, install `libasound2-dev` and `pkg-config` before building.
+On Debian and Ubuntu, install `libasound2-dev`, `libclang-dev` and `pkg-config` before building.
 
 ```sh
+export $(bash scripts/install-slang.sh) # Linux only: compiles the Vulkan shaders
 cargo build --locked
 export ROOMKIT_BASE_URL=http://localhost:8000/v1
 export ROOMKIT_MODEL=your-model
@@ -692,7 +693,7 @@ You can browse and install models before configuring an agent.
 ## Local Uzu chat
 
 Uzu runs chat and coding agents locally on an Apple Silicon Mac with macOS 27
-or later, or on Linux with an experimental Vulkan build. In **/models → Browse Mirai**, choose a checkpoint that **can use tools**
+or later, or on Linux with a Vulkan 1.3 driver, where it is experimental. In **/models → Browse Mirai**, choose a checkpoint that **can use tools**
 to work with workspace files. Your agent’s tools and the conversation’s permission
 mode determine what it can do. Checkpoints for text chat can discuss code
 you paste into the conversation. Vision-capable checkpoints also accept images and tool screenshots.
@@ -714,7 +715,7 @@ persist_kv_cache = false
 With persistence off, inference skips both reading and writing the saved cache.
 Existing checkpoints can be used again when persistence is enabled.
 
-Uzu is included in the standard terminal and desktop builds on Apple Silicon.
+Uzu is included in the terminal and desktop builds for Apple Silicon and Linux.
 The macOS desktop starts a local inference process on the first request. Each room
 keeps its own transcript, and interrupting a generation leaves other rooms running.
 When you continue the same conversation, Uzu can reuse the tokens it already
@@ -723,24 +724,19 @@ session. Changes to skills and MCP connections take effect on the next turn whil
 preserving the earlier conversation prefix. Switching rooms can require restoring
 a checkpoint. Editing earlier messages or compacting the conversation can require
 processing the revised context again.
-For a source build, install the Metal compiler for Xcode 27 or later with
-`xcodebuild -downloadComponent MetalToolchain`. From the checkout, start either interface.
+For a source build on a Mac, install the Metal compiler for Xcode 27 or later with
+`xcodebuild -downloadComponent MetalToolchain`. On Linux, install `libclang-dev` and
+run `export $(bash scripts/install-slang.sh)`. From the checkout, start either interface.
 
 ```sh
 cargo run --locked
 cargo run --locked --manifest-path desktop/Cargo.toml -- --gui
 ```
 
-On Linux, install a Vulkan 1.3 driver and libclang. Point `SLANG_DIR` at Slang
-2026.17 or later, or set `VULKAN_SDK` to a Vulkan SDK with Slang. Then run
-either edition with its Vulkan feature:
-
-```sh
-cargo run --locked --release --features uzu-vulkan
-cargo run --locked --release --manifest-path desktop/Cargo.toml --features uzu-vulkan -- --gui
-```
-
-Choose a dense model such as Qwen3.5-0.8B-M on Linux. Qwen4-35B-A3B-M needs mixture-of-experts kernels that Uzu 0.7.10 implements on Metal. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.10/README.md#development).
+On Linux, Uzu needs a graphics card with a Vulkan 1.3 driver. To check yours,
+install `vulkan-tools` and run `vulkaninfo --summary`: `apiVersion` must be 1.3 or
+later. Without a suitable card, Uzu uses Mesa's software driver when it is
+installed, which is slow. Choose a dense model such as Qwen3.5-0.8B-M. Qwen4-35B-A3B-M needs mixture-of-experts kernels that Uzu 0.7.10 implements on Metal. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.10/README.md#development).
 
 Open **/providers → Set up Uzu** and name the connection. Save, choose an installed Mirai model and create the agent.
 Use **/models → Browse Mirai** to install a missing checkpoint first. Uzu

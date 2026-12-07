@@ -138,26 +138,32 @@ fn provider_brand(provider: &Provider) -> Option<&'static str> {
     }
 }
 
+fn uzu_choice() -> Choice {
+    let (label, description) = match crate::providers::uzu::check_platform() {
+        Ok(()) if cfg!(target_os = "linux") => (
+            "Set up Uzu",
+            "Run Mirai models on this device · experimental on Linux, needs Vulkan 1.3",
+        ),
+        Ok(()) => ("Set up Uzu", "Run Mirai models on this device"),
+        Err(_) => (
+            "Uzu requirements",
+            "See why Uzu is unavailable with this build or operating system",
+        ),
+    };
+    choice(
+        Action::AddLocal(ProviderKind::Uzu).to_string(),
+        label,
+        description,
+    )
+    .with_provider_brand("uzu")
+}
+
 pub(in crate::profiles) fn provider_choices(
     store: &ProfileStore,
     current: &SessionConfig,
 ) -> CommandResult {
-    let uzu_supported = crate::providers::uzu::check_platform().is_ok();
     let mut entries = vec![
-        choice(
-            Action::AddLocal(ProviderKind::Uzu).to_string(),
-            if uzu_supported {
-                "Set up Uzu"
-            } else {
-                "Uzu requirements"
-            },
-            if uzu_supported {
-                "Run Mirai models on this device"
-            } else {
-                "See why Uzu is unavailable with this build or operating system"
-            },
-        )
-        .with_provider_brand("uzu"),
+        uzu_choice(),
         choice(
             Action::AddLocal(ProviderKind::LlamaCpp).to_string(),
             "Set up llama.cpp",

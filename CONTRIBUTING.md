@@ -1,6 +1,7 @@
 # Contributing
 
-Use the toolchain pinned in `rust-toolchain.toml`. The terminal requires Rust 1.98 on Apple Silicon and Rust 1.94 on Linux and Intel Macs.
+Use the toolchain pinned in `rust-toolchain.toml`. The terminal requires Rust 1.98, or Rust 1.94 on Intel Macs.
+On Linux, `make` installs the pinned Slang compiler for Uzu's Vulkan shaders. Before running `cargo` directly, run `export $(bash scripts/install-slang.sh)`.
 Apple Silicon builds require Xcode 27 or later with the Metal compiler. Install it with `xcodebuild -downloadComponent MetalToolchain`. Run `make check`, `make msrv` and `make audit` before delivery,
 and on Linux with Docker `make redis-check`: the executor pool and session group
 scenarios, which CI runs on Linux after `make check`. After changing the Docker
@@ -184,5 +185,5 @@ description from `src/build/Info.plist`.
 `make check` runs simulated calls and exercises the voice shortcut in the
 standard terminal. `make gui-check` exercises the native controls on Linux.
 These checks use local fixtures and work without a microphone
-or API key. Source builds on Debian and Ubuntu need `libasound2-dev` and
-`pkg-config`. Run `cargo run --locked` to try echo cancellation on a physical device.
+or API key. Source builds on Debian and Ubuntu need `libasound2-dev`,
+`libclang-dev` and `pkg-config`. Run `cargo run --locked` to try echo cancellation on a physical device.

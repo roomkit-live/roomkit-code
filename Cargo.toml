@@ -13,15 +13,13 @@ repository = "https://github.com/roomkit-live/roomkit-code"
 publish = false
 include = ["build.rs", "src/**", "Cargo.toml", "Cargo.lock", "README.md", "USER_GUIDE.md", "LICENSE"]
 
-[features]
-uzu-vulkan = ["roomkit-providers-uzu/vulkan"]
-
 [dependencies]
 shlex = "2.0.1"
 async-trait = "0.1"
 oauth2 = { version = "5.0", default-features = false }
 rmcp = { version = "=3.12.0", default-features = false, features = ["auth", "reqwest-tls-no-provider"] }
-roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "ccf637fcc85f1d0f055fc4590da2c5afa1e57f3b" }
+# Metal on Apple Silicon, Vulkan on Linux; the feature only acts on Linux.
+roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "ccf637fcc85f1d0f055fc4590da2c5afa1e57f3b", features = ["vulkan"] }
 roomkit-providers-client = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "ccf637fcc85f1d0f055fc4590da2c5afa1e57f3b" }
 cpal = { version = "0.17.3", default-features = false }
 roomkit-realtime = { version = "0.3.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "02338fd2c2fd0113be44c52ebc1d985e360087e1" }

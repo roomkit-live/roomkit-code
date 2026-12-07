@@ -209,6 +209,9 @@ pub(super) async fn panel() -> PanelSpec {
         details
     };
     let uzu = match crate::providers::uzu::check_platform() {
+        Ok(()) if cfg!(target_os = "linux") => {
+            "Uzu on Linux is experimental. It needs a Vulkan 1.3 driver and a dense model: mixture-of-experts models do not run on it yet.".into()
+        }
         Ok(()) => "Uzu is enabled in this build. Model support depends on the GPU backend.".into(),
         Err(reason) => reason,
     };

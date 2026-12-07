@@ -19,7 +19,7 @@
 # Every target runs as the non-root user 65532. docker-compose.yml runs them.
 
 FROM debian:trixie-slim AS release
-# Beyond glibc, a release binary links ALSA (voice) and, on aarch64, xkbcommon.
+# Beyond glibc and the GCC runtime, a release binary links ALSA (voice) and, on aarch64, xkbcommon.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl minisign \
         libasound2t64 libxkbcommon0 \

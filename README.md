@@ -38,7 +38,7 @@ You can also [build from source](#desktop-window) or download a
 
 | Platform | Architectures | Minimum system |
 | --- | --- | --- |
-| Linux | x86-64, ARM64 | glibc 2.35 and the ALSA runtime (`libasound.so.2`) |
+| Linux | x86-64, ARM64 | glibc 2.35, libstdc++ and the ALSA runtime (`libasound.so.2`) |
 | macOS | Intel, Apple Silicon | macOS 12 |
 
 Install `minisign`, then download the latest stable release's installer:
@@ -99,7 +99,7 @@ ROOMKIT_BASE_URL=http://localhost:8000/v1 ROOMKIT_MODEL=your-model \
 
 Open **Settings → Models** on desktop or **/models** in the terminal to browse the [local model library](USER_GUIDE.md#local-model-library), download in the background and manage installed models.
 
-For [local chat and coding with Uzu](USER_GUIDE.md#local-uzu-chat), use the standard terminal or desktop build on Apple Silicon with macOS 27 or later, or enable the experimental `uzu-vulkan` feature when building on Linux. The Mirai catalogue marks models that support tool calling. Provider access and charges
+For [local chat and coding with Uzu](USER_GUIDE.md#local-uzu-chat), use Apple Silicon with macOS 27 or later, or Linux with a Vulkan 1.3 driver, where Uzu is experimental. The Mirai catalogue marks models that support tool calling. Provider access and charges
 are governed by your provider account; RoomKit Code does not include inference.
 
 | Action | Terminal | Desktop |
@@ -239,10 +239,10 @@ Source builds and unrelated binaries are never overwritten by the updater.
 
 ## Build from source
 
-On Debian and Ubuntu, install `libasound2-dev` and `pkg-config` before building.
+On Debian and Ubuntu, install `libasound2-dev`, `libclang-dev` and `pkg-config` before building. `make` downloads [Slang](https://shader-slang.org), which compiles Uzu's Vulkan shaders, into `~/.cache/roomkit-code`. To run `cargo` directly on Linux, first run `export $(bash scripts/install-slang.sh)`.
 
 Install [Rust with rustup](https://rustup.rs/). The repository selects its pinned
-toolchain. The terminal build requires Rust 1.98 on Apple Silicon and Rust 1.94 on Linux and Intel Macs. On Apple Silicon, install Xcode 27 or later and its Metal compiler with `xcodebuild -downloadComponent MetalToolchain` before building.
+toolchain. The terminal build requires Rust 1.98, or Rust 1.94 on Intel Macs. On Apple Silicon, install Xcode 27 or later and its Metal compiler with `xcodebuild -downloadComponent MetalToolchain` before building.
 
 ```sh
 git clone https://github.com/roomkit-live/roomkit-code.git

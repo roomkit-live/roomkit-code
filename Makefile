@@ -7,6 +7,20 @@
 BIN_DIR ?= $(HOME)/.local/bin
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
 
+# Slang compiles Uzu's Vulkan shaders on Linux. Unless the environment names
+# one, every target that compiles first installs the pinned version.
+ifeq ($(shell uname -s),Linux)
+ifeq ($(SLANG_DIR)$(SLANG_LIB_DIR)$(VULKAN_SDK),)
+export SLANG_DIR := $(shell bash scripts/install-slang.sh --dir)
+gui-debug gui redis-check clippy test doc terminal-check msrv clipboard-check build debug: | slang
+endif
+export LD_LIBRARY_PATH := $(or $(SLANG_LIB_DIR),$(or $(SLANG_DIR),$(VULKAN_SDK))/lib)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
+endif
+
+.PHONY: slang
+slang:
+	@bash scripts/install-slang.sh > /dev/null
+
 # Distinct output directory: building either edition keeps the other binary usable.
 gui-debug:
 	cargo build --locked --manifest-path desktop/Cargo.toml --target-dir desktop/target
@@ -83,13 +97,13 @@ terminal-check:
 	python3 scripts/check-usage.py
 	python3 scripts/check-selection.py
 
-# The native Apple Silicon runtime requires Rust 1.98.
-MSRV = $(if $(filter Darwin-arm64,$(shell uname -s)-$(shell uname -m)),1.98.0,1.94.0)
+# Uzu requires Rust 1.98; builds for Intel Macs omit it.
+MSRV = $(if $(filter Darwin-x86_64,$(shell uname -s)-$(shell uname -m)),1.94.0,1.98.0)
 msrv:
 	rustup run --install $(MSRV) cargo test --locked --workspace
 
-# Audit each shipped target separately. A union graph would also activate
-# Uzu's optional Linux GPU dependencies in the standard builds.
+# Audit each shipped target separately. A union graph would also count
+# Uzu's Linux GPU dependencies in the macOS builds.
 AUDIT_TARGETS := aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
 audit:
 	@set -e; for target in $(AUDIT_TARGETS); do \

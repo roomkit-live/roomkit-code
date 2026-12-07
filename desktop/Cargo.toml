@@ -13,9 +13,6 @@ publish = false
 name = "roomkit-code"
 path = "src/main.rs"
 
-[features]
-uzu-vulkan = ["roomkit-code/uzu-vulkan"]
-
 [dependencies]
 roomkit-code = { path = "..", version = "0.8.0" }
 roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "39ff411066bc48c03ddaed67e79712b89701338c" }
@@ -23,6 +20,11 @@ roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomki
 # The Linux distribution supports both Wayland and X11 sessions.
 [target.'cfg(target_os = "linux")'.dependencies]
 rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "a047e5711b0e1c18f5b81edc9cc48850b5ff7caa", default-features = false, features = ["x11"] }
+
+# Installed versions refuse a release over 256 MiB, and symbol names alone
+# take 60 MB. The panic log records file and line, which stripping keeps.
+[profile.release]
+strip = "symbols"
 
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]

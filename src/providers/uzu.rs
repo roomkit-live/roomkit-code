@@ -36,10 +36,7 @@ impl From<Vec<String>> for Capabilities {
 }
 
 impl Capabilities {
-    #[cfg(any(
-        all(target_os = "macos", target_arch = "aarch64"),
-        all(target_os = "linux", feature = "uzu-vulkan")
-    ))]
+    #[cfg(any(all(target_os = "macos", target_arch = "aarch64"), target_os = "linux"))]
     pub(crate) fn from_model(tags: Vec<String>, context_window: Option<u64>) -> Self {
         Self {
             tags,
@@ -353,10 +350,7 @@ impl Models {
         &self,
         provider: &CodeProvider,
     ) -> Result<Capabilities, String> {
-        #[cfg(any(
-            all(target_os = "macos", target_arch = "aarch64"),
-            all(target_os = "linux", feature = "uzu-vulkan")
-        ))]
+        #[cfg(any(all(target_os = "macos", target_arch = "aarch64"), target_os = "linux"))]
         if let CodeProvider::Uzu(uzu) = provider {
             if let Some(caps) = self.known(uzu.native.model_name()) {
                 return Ok(caps);
@@ -524,10 +518,7 @@ mod tests {
         assert_eq!(super::Capabilities::default().effort_value("high"), None);
     }
 
-    #[cfg(any(
-        all(target_os = "macos", target_arch = "aarch64"),
-        all(target_os = "linux", feature = "uzu-vulkan")
-    ))]
+    #[cfg(any(all(target_os = "macos", target_arch = "aarch64"), target_os = "linux"))]
     #[test]
     fn agents_and_titles_reuse_the_live_model_without_a_download() -> crate::Result<()> {
         if super::check_platform().is_err() {
@@ -543,10 +534,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(any(
-        all(target_os = "macos", target_arch = "aarch64"),
-        all(target_os = "linux", feature = "uzu-vulkan")
-    ))]
+    #[cfg(any(all(target_os = "macos", target_arch = "aarch64"), target_os = "linux"))]
     #[tokio::test]
     async fn switching_waits_for_active_uzu_requests_and_releases_the_previous_runtime()
     -> crate::Result<()> {
