@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## [0.8.1]
 
-- Gemini Live voice profiles can show words in the composer as you speak. Enable **Live microphone captions** in **Voice settings** to use a separately billed Gemini Transcribe session. Each completed utterance appears once in the conversation.
-- Linux builds and releases include Uzu with its experimental Vulkan backend, for graphics cards with a Vulkan 1.3 driver. The `uzu-vulkan` build option is gone. Building on Linux requires Rust 1.98, libclang and Slang, which `make` downloads.
-- A saved executor pool whose Redis URL has a password and the address 127.0.0.1 no longer prevents RoomKit Code from starting.
+- Linux binaries now include Uzu’s experimental Vulkan backend. To run a local Uzu model, use a GPU and driver that support Vulkan 1.3. Linux source builds enable Vulkan by default and require Rust 1.98 or later, libclang and the Slang shader compiler. The Makefile installs the pinned Slang version.
+- Gemini Live can show words in the composer while you speak. Enable **Live microphone captions** in **Voice settings** before starting a call. This opt-in feature uses a separately billed Gemini Transcribe session. Each completed utterance appears once in the conversation.
+- Spoken messages stay visible until saved and can be recorded even when the selected coding model is unavailable.
+- Fixed startup with a saved executor pool that uses a Redis password on a loopback address such as `127.0.0.1`. Remote Redis connections with credentials require TLS.
+- Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
+Desktop and terminal binaries support Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu on Apple Silicon requires macOS 27+. If you enable live captions and plan to roll back to 0.8.0, turn the option off on each affected Gemini voice profile before rolling back so that 0.8.0 can read those profiles.
 
 ## [0.8.0]
 

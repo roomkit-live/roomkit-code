@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "roomkit-code-desktop"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -14,7 +14,7 @@ name = "roomkit-code"
 path = "src/main.rs"
 
 [dependencies]
-roomkit-code = { path = "..", version = "0.8.0" }
+roomkit-code = { path = "..", version = "0.8.1" }
 roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "39ff411066bc48c03ddaed67e79712b89701338c" }
 
 # The Linux distribution supports both Wayland and X11 sessions.
