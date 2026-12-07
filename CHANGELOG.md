@@ -8,22 +8,30 @@
 - On first launch, global and project agent files (`agents.json` and `projects/<hash>/agents.json`) migrate to schema 7. Full tool profiles gain `run_tests`. **Rolling the binary back does not roll back these files.** To return to 0.7.1, close all instances, preserve any newer state you want to keep, roll back the binary and restore the backed-up agent files and configuration before opening it. Restoring the entire old state also reverts subsequent conversations.
 - On Apple Silicon, embedded Uzu now requires **macOS 27 or later** (0.7.1 supported 26.4). Other providers remain available on earlier supported versions of macOS. Linux source builds can opt into the experimental Vulkan backend.
 
+The release includes desktop and terminal interfaces for Linux x86-64 and ARM64
+(glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). The macOS
+executables are ad-hoc signed.
+
 ### Getting started and desktop settings
 
-- Saved MCP connections reopen with the project and an explicit disconnect is remembered. First connection selects the complete server catalogue, including when the agent already uses other servers.
+- Saved MCP connections reopen with the project and an explicit disconnect is remembered. First connection selects the tools the server advertises for the account. The MCP settings show the granted OAuth scopes so you can see which permissions to request if a tool is missing.
 - The desktop MCP and skill catalogues have individual switches. Changing tool access or reloading skills keeps the current list open.
 - MCP servers have editable display names and stable tool IDs. Paste a local launch command, or open Advanced settings to edit individual arguments and environment references.
 - Remote MCP connections support browser-based OAuth 2.0 with PKCE, private project credentials and token renewal, alongside Bearer, Basic, API-key and public endpoints. Both desktop and terminal forms show the fields for the chosen method.
-
 - The welcome screen walks through connecting a provider, choosing a model and sending a first message. In the terminal, press Enter or type `/setup`. Completing a local download can open the first agent’s setup with that model selected.
 - Open **Settings** in the sidebar for agents, models, providers, voice, MCP servers, skills, executors and diagnostics. Choose **Fit to window**, **Icons only** or **Expand on hover** under **Sidebar layout**. Conversation history groups entries by date. Click the version in Details to open the updater.
 - Providers are grouped into hosted and local connections, with hardware information for local inference. The model library groups Hub GGUFs and Mirai checkpoints by source and shows their downloads. The agent editor offers model selection and direct editing, activation and deletion. Both directories use display names and generate internal IDs automatically.
 - Diagnostics groups conversation incidents, earlier runs and technical records. Local checks cover the workspace, history database, diagnostic directory and provider configuration. Conversation errors can be dismissed.
 
+### Project files and scratchpads
+
+- Use `/access` or **Details → File access** to grant native file tools read-only or read/write access to a folder for one conversation or the project. You can return a conversation to project-only access at any time. Shell commands, processes and MCP servers have their own permissions.
+- Enable a private scratchpad under `/tmp/roomkit-code` for a conversation’s working files. It can be reopened across sessions until the system clears temporary files. Deleting the conversation also deletes its scratchpad.
+
 ### Conversations, agents and voice
 
 - Embedded **Uzu 0.7.10** supports Qwen4, vision on compatible Mirai checkpoints and persistent conversation caches. The inference runtime and compaction use the selected model’s context capacity, including Qwen4’s 1,048,576-token window. Speech recorded during a coding turn is replayed after its answer, so the next turn can reuse the cached conversation. The agent form shows the default output budget. [Local Uzu chat](https://github.com/roomkit-live/roomkit-code/blob/v0.8.0/USER_GUIDE.md#local-uzu-chat)
-- Agent profiles can describe their specialty and when to delegate. An open conversation receives changes to its tools on the next turn. The transcript explains token and tool-round limits and shows the command and arguments for test runs.
+- Agent profiles can describe their specialty and when to delegate. An open conversation receives changes to skills and MCP tools on the next turn while preserving the earlier prompt prefix for Uzu. The transcript explains token and tool-round limits and shows the command and arguments for test runs.
 - Desktop replies render Markdown while streaming. Code blocks and commands have a copy button. Consecutive speech from one speaker is grouped, and dictation and replies use the same text size. The terminal groups voice fragments, formats nonverbal cues and filters accidental interruptions. The exit report separates voice duration and estimated costs from coding usage.
 - Uzu can call selected MCP tools by their exact names even when their schemas are loaded on demand. Ask mode still requests approval.
 - Open a delegated task to see its conversation, progress and executor placement, then return directly to its parent. The native desktop includes a revised macOS Dock icon and a fix for closing a Wayland window during a session.

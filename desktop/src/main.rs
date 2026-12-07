@@ -7,7 +7,9 @@ fn main() -> std::process::ExitCode {
         roomkit_gui::set_app_id("live.roomkit.Code");
         roomkit_gui::Workspace::new(history, remove)
             .with_folder_field("access", "path")
-            .with_removal_note("Any files in this conversation’s scratchpad will also be permanently deleted.")
+            .with_removal_note(
+                "Any files in this conversation’s scratchpad will also be permanently deleted.",
+            )
             .with_task_rooms()
             .with_choice_roles(profile_choice)
             .with_profile_editor(profile_editor)

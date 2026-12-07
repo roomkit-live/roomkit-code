@@ -4,6 +4,7 @@ version = 2
 # A yanked version was withdrawn by its authors: it fails the audit.
 yanked = "deny"
 ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "MCP browser sign-in requires oauth2 5, which includes chrono for device-code and introspection APIs. RoomKit uses the authorization-code flow. Revisit when oauth2 drops chrono." },
     { id = "RUSTSEC-2024-0436", reason = "Uzu uses the unmaintained paste macro through tokenizers and rav1e at build time" },
     # Inherited from the TUI: Syntect loads only its embedded syntax grammars.
     # Revisit when the upstream highlighter replaces bincode 1.3.3.
@@ -27,7 +28,13 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "IS
 # repositories, or name the third-party holder here.
 multiple-versions = "deny"
 wildcards = "deny"
+# Count oauth2's pinned rand separately while checking its permitted parent below.
+# Depth one covers rand itself.
+skip-tree = [
+    { crate = "rand@=0.8.8", depth = 1, reason = "oauth2 5 uses rand 0.8 for PKCE and CSRF tokens" },
+]
 skip = [
+    { crate = "rand_chacha@=0.9.0", reason = "Uzu uses rand_chacha 0.9; oauth2's rand still needs 0.3" },
     { crate = "prettyplease@=0.3.0", reason = "Uzu's Vulkan shader bindings use bindgen with prettyplease 0.2" },
     { crate = "shlex@=2.0.1", reason = "Uzu's Vulkan shader bindings use bindgen with shlex 1" },
     # Versions pulled in by the embedded Uzu backend.
@@ -107,6 +114,8 @@ skip = [
     { crate = "windows_x86_64_msvc@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
 ]
 deny = [
+    { crate = "rand@=0.8.8", wrappers = ["oauth2"] },
+    { crate = "rand_chacha@=0.3.1", wrappers = ["rand"] },
     { crate = "tiny-skia@=0.11.4", wrappers = ["sctk-adwaita"] },
     { crate = "tiny-skia-path@=0.11.4", wrappers = ["tiny-skia"] },
     { crate = "prettyplease@=0.2.37", wrappers = ["bindgen"] },
@@ -130,12 +139,12 @@ deny = [
     { crate = "rand_core@=0.9.5", wrappers = ["rand", "rand_chacha"] },
     { crate = "reqwest@=0.12.28", wrappers = ["openai-harmony"] },
     { crate = "sha1@=0.10.7", wrappers = ["openai-harmony"] },
-    { crate = "sha2@=0.10.9", wrappers = ["openai-harmony"] },
-    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "openai-harmony", "reqwest", "roomkit-providers-uzu", "tiktoken-rs", "usvg"] },
+    { crate = "sha2@=0.10.9", wrappers = ["oauth2", "openai-harmony"] },
+    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "oauth2", "openai-harmony", "reqwest", "roomkit-providers-uzu", "tiktoken-rs", "usvg"] },
     { crate = "fancy-regex@0.19", wrappers = ["json-transform", "tiktoken-rs", "uzu"] },
     { crate = "fancy-regex@0.16", wrappers = ["syntect"] },
     { crate = "foldhash@0.1", wrappers = ["hashbrown"] },
-    { crate = "getrandom@0.2", wrappers = ["ring", "jsonwebtoken"] },
+    { crate = "getrandom@0.2", wrappers = ["jsonwebtoken", "rand_core", "ring"] },
     { crate = "hashbrown@0.15", wrappers = ["petgraph"] },
     { crate = "jiff@1", wrappers = ["rmcp"] },
     { crate = "jiff-core@1", wrappers = ["jiff"] },
@@ -159,7 +168,7 @@ deny = [
     { crate = "roxmltree@=0.20.0", wrappers = ["usvg"] },
     { crate = "rustc-hash@=1.1.0", wrappers = ["naga", "naga-types", "openai-harmony", "wgpu-core"] },
     { crate = "rustix@=0.38.44", wrappers = ["calloop", "calloop-wayland-source", "smithay-client-toolkit", "winit"] },
-    { crate = "thiserror@=1.0.69", wrappers = ["calloop", "jni", "llm_json", "ndk", "smithay-client-toolkit"] },
+    { crate = "thiserror@=1.0.69", wrappers = ["calloop", "jni", "llm_json", "ndk", "oauth2", "smithay-client-toolkit"] },
     { crate = "thiserror-impl@=1.0.69", wrappers = ["thiserror"] },
     { crate = "windows-sys@=0.45.0", wrappers = ["jni"] },
     { crate = "windows-targets@=0.42.2", wrappers = ["windows-sys"] },

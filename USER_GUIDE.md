@@ -719,8 +719,10 @@ The macOS desktop starts a local inference process on the first request. Each ro
 keeps its own transcript, and interrupting a generation leaves other rooms running.
 When you continue the same conversation, Uzu can reuse the tokens it already
 processed, including with reasoning enabled. Each loaded model keeps one idle
-session. Switching rooms, editing earlier messages, changing tools or compacting
-the conversation can require processing the revised context again.
+session. Changes to skills and MCP connections take effect on the next turn while
+preserving the earlier conversation prefix. Switching rooms can require restoring
+a checkpoint. Editing earlier messages or compacting the conversation can require
+processing the revised context again.
 For a source build, install the Metal compiler for Xcode 27 or later with
 `xcodebuild -downloadComponent MetalToolchain`. From the checkout, start either interface.
 

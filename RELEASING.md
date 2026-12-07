@@ -24,7 +24,7 @@ replaced.
 
 ### Native runtime sources for 0.8.0
 
-Keep the Uzu 0.7.10 fork pinned while testing persistence of the KV cache across process restarts. The provider uses [sboily/uzu at b14d824](https://github.com/sboily/uzu/commit/b14d824c7fbe61a5dedc55322fbc9b3b80418482). Both application manifests replace the Vulkan shader binding's branch dependency with [slang-rs at 2e6d0c2](https://github.com/FloatyMonkey/slang-rs/commit/2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0), from the binding's upstream repository. Keep both revisions in the lockfiles and verify they are publicly fetchable before tagging. Revisit the Uzu pin when upstream supports the same checkpoint behavior.
+Keep the Uzu 0.7.10 fork pinned while testing persistence of the KV cache across process restarts. The provider uses [sboily/uzu at 1114a94](https://github.com/sboily/uzu/commit/1114a94387aefd9d2d6e6a6d26b59da698d9cae0). Both application manifests replace the Vulkan shader binding's branch dependency with [slang-rs at 2e6d0c2](https://github.com/FloatyMonkey/slang-rs/commit/2e6d0c23aa2eadf79ed5ecd8ac5b5bcd57bc30f0), from the binding's upstream repository. Keep both revisions in the lockfiles and verify they are publicly fetchable before tagging. Revisit the Uzu pin when upstream supports the same checkpoint behavior.
 
 ## Build the draft
 
