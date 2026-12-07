@@ -2334,7 +2334,7 @@ For a remote server choose **Add an HTTP server** (or `/mcp add-http`):
 - Choose **OAuth 2.0** to sign in through your default browser. RoomKit discovers the
   authorization service and requests a desktop client registration when the client ID is empty.
   For a pre-registered client, enter its ID, optional secret environment variable and registered
-  loopback port (`http://127.0.0.1:PORT/callback`). Leave scopes empty to use the service's advertised scopes.
+  loopback port (`http://127.0.0.1:PORT/callback`). Leave scopes empty to request the service’s initial access. Some services initially grant read access and omit writing tools from their catalogue. The connected server’s **OAuth permissions** section shows the granted scopes and other scope hints when available. To request more access, use **Edit connection**, enter the scopes you want to keep and add, then save and authorize in your browser. In **Choose tools for this agent**, enable the newly listed tools you want to use.
   The browser must be on the machine running RoomKit. Grant and refresh tokens are saved privately for this
   project. Disconnecting keeps the grant for your next connection. Choose **Forget sign-in** on the disconnected server to switch accounts.
 - Choose **Bearer token** to send a token from a host environment variable, or **Basic**

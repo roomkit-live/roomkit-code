@@ -6061,6 +6061,7 @@ dependencies = [
  "ignore",
  "jiff 0.2.46",
  "minisign-verify",
+ "oauth2",
  "png",
  "redis",
  "reqwest 0.13.5",

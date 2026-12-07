@@ -1,6 +1,7 @@
 //! Native authorization-code flow for Streamable HTTP servers.
 use super::config::{HttpAuth, Server, Transport, credential};
 use crate::storage::{FileLease, document::Document};
+use oauth2::TokenResponse;
 use rmcp::transport::auth::{
     AuthError, AuthorizationManager, AuthorizationRequest, AuthorizationSession,
     CredentialRefreshGuard, CredentialStore, OAuthClientConfig, StoredCredentials,
@@ -57,13 +58,14 @@ impl Connector {
         match self {
             Self::Ready(provider) => Ok((provider, None)),
             Self::Browser(server) => {
-                let manager = sign_in(&server, directory, mode, open_browser).await?;
+                let (manager, store) = sign_in(&server, directory, mode, open_browser).await?;
                 let token = manager.get_access_token().await.map_err(user_error)?;
                 let headers = McpHeaders::default();
                 let provider =
                     server.connection_with_token(workspace, Some((&token, headers.clone())))?;
                 let live = Arc::new(Live {
                     manager,
+                    store,
                     headers,
                     token: Arc::new(RwLock::new(token)),
                     stop,
@@ -82,11 +84,45 @@ pub(crate) struct GrantLease {
 /// HTTP headers are fixed at handshake. Rotate the transport between tool calls.
 pub(super) struct Live {
     manager: AuthorizationManager,
+    store: Store,
     headers: McpHeaders,
     token: Arc<RwLock<String>>,
     stop: CancellationToken,
 }
 impl Live {
+    /// Scopes for the token on this transport and other scope names discovered by OAuth.
+    /// Reading the panel never refreshes credentials or requests more permissions.
+    pub(super) async fn permissions(&self) -> (Option<Vec<String>>, Vec<String>) {
+        let token = self.token.read().await;
+        let granted = self
+            .store
+            .load()
+            .await
+            .ok()
+            .flatten()
+            .and_then(|credentials| {
+                let response = credentials.token_response?;
+                if response.access_token().secret() != &*token {
+                    return None;
+                }
+                response
+                    .scopes()
+                    .map(|scopes| {
+                        scopes
+                            .iter()
+                            .map(|scope| scope.as_str().to_owned())
+                            .collect()
+                    })
+                    .or_else(|| {
+                        (!credentials.granted_scopes.is_empty())
+                            .then_some(credentials.granted_scopes)
+                    })
+            });
+        let mut available = self.manager.select_scopes(None, &[]);
+        available.retain(|scope| !granted.as_ref().is_some_and(|g| g.contains(scope)));
+        (granted, available)
+    }
+
     pub fn cancel(&self) {
         self.stop.cancel();
     }
@@ -274,7 +310,7 @@ async fn sign_in<F, Fut>(
     directory: &Path,
     mode: SignIn,
     open: F,
-) -> Result<AuthorizationManager, String>
+) -> Result<(AuthorizationManager, Store), String>
 where
     F: FnOnce(String) -> Fut,
     Fut: Future<Output = Result<(), String>>,
@@ -307,10 +343,11 @@ where
     manager.set_metadata(resolution.metadata);
     let binding = serde_json::to_string(&(url, auth, headers))
         .map_err(|_| "Cannot identify the OAuth connection")?;
-    manager.set_credential_store(Store {
+    let store = Store {
         path: grant_path(directory, &server.id),
         binding,
-    });
+    };
+    manager.set_credential_store(store.clone());
     let secret = (!secret_env.is_empty())
         .then(|| credential(secret_env))
         .transpose()?;
@@ -324,7 +361,7 @@ where
                 .map_err(user_error)?;
         }
         match manager.get_access_token().await {
-            Ok(_) => return Ok(manager),
+            Ok(_) => return Ok((manager, store)),
             Err(AuthError::AuthorizationRequired) => {}
             Err(e) => return Err(user_error(e)),
         }
@@ -368,7 +405,7 @@ where
     tokio::time::timeout(Duration::from_secs(300), finish)
         .await
         .map_err(|_| "Browser sign-in timed out. Reconnect to try again.")??;
-    Ok(session.auth_manager)
+    Ok((session.auth_manager, store))
 }
 
 async fn open_browser(url: String) -> Result<(), String> {

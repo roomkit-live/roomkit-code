@@ -16,7 +16,7 @@ use std::{
     os::unix::fs::PermissionsExt,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -25,6 +25,7 @@ struct Mock {
     base: String,
     challenge: Arc<Mutex<String>>,
     exchanges: Arc<AtomicUsize>,
+    writing: Arc<AtomicBool>,
     calls: Arc<AtomicUsize>,
 }
 async fn resource(State(m): State<Mock>, headers: HeaderMap, Json(msg): Json<Value>) -> Response {
@@ -49,7 +50,11 @@ async fn resource(State(m): State<Mock>, headers: HeaderMap, Json(msg): Json<Val
         }
         "notifications/initialized" => return StatusCode::ACCEPTED.into_response(),
         "tools/list" => {
-            json!({"tools":[{"name":"read","description":"Read","inputSchema":{"type":"object"}}]})
+            let mut tools = vec![json!({"name":"read","inputSchema":{"type":"object"}})];
+            if m.writing.load(Ordering::SeqCst) {
+                tools.push(json!({"name":"send_message","inputSchema":{"type":"object"}}));
+            }
+            json!({"tools":tools})
         }
         "tools/call" => {
             m.calls.fetch_add(1, Ordering::SeqCst);
@@ -82,10 +87,11 @@ impl Mock {
             base: format!("http://{}", listener.local_addr().unwrap()),
             challenge: Default::default(),
             exchanges: Default::default(),
+            writing: Default::default(),
             calls: Default::default(),
         };
         let app=Router::new().route("/mcp",post(resource))
-        .route("/protected",get(|State(m):State<Mock>|async move{Json(json!({"resource":format!("{}/mcp",m.base),"authorization_servers":[m.base],"scopes_supported":["tools"]}))}))
+        .route("/protected",get(|State(m):State<Mock>|async move{Json(json!({"resource":format!("{}/mcp",m.base),"authorization_servers":[m.base],"scopes_supported":["tools","write"]}))}))
         .route("/.well-known/oauth-authorization-server",get(|State(m):State<Mock>|async move{Json(json!({"issuer":m.base,"authorization_endpoint":format!("{}/authorize",m.base),"token_endpoint":format!("{}/token",m.base),"registration_endpoint":format!("{}/register",m.base),"response_types_supported":["code"],"code_challenge_methods_supported":["S256"]}))}))
         .route("/register",post(|Json(req):Json<Value>|async move{assert_eq!(req["application_type"],"native");(StatusCode::CREATED,Json(json!({"client_id":"desktop","redirect_uris":req["redirect_uris"]}))) }))
         .route("/token",post(token)).with_state(m.clone());
@@ -96,13 +102,17 @@ impl Mock {
             }),
         )
     }
-    async fn browser(self, url: String) -> Result<(), String> {
+    async fn browser(self, url: String, expected_scopes: &str) -> Result<(), String> {
         let url = Url::parse(&url).unwrap();
         let params: BTreeMap<_, _> = url.query_pairs().into_owned().collect();
         assert_eq!(params["client_id"], "desktop");
         assert_eq!(params["resource"], format!("{}/mcp", self.base));
         assert_eq!(params["code_challenge_method"], "S256");
-        assert!(params["scope"].contains("tools"));
+        assert_eq!(params["scope"], expected_scopes);
+        self.writing.store(
+            params["scope"].split_whitespace().any(|s| s == "write"),
+            Ordering::SeqCst,
+        );
         *self.challenge.lock().unwrap() = params["code_challenge"].clone();
         // Browsers follow the redirect after the launcher has returned.
         tokio::spawn(async move {
@@ -122,11 +132,8 @@ impl Mock {
         Ok(())
     }
 }
-#[tokio::test]
-async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
-    let (m, worker) = Mock::start().await;
-    let dir = tempfile::tempdir().unwrap();
-    let server = Server {
+fn fixture_server(m: &Mock) -> Server {
+    Server {
         id: "fixture".into(),
         label: "Dice".into(),
         timeout_seconds: 5,
@@ -142,7 +149,14 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
             bearer_env: None,
             headers: Default::default(),
         },
-    };
+    }
+}
+
+#[tokio::test]
+async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
+    let (m, worker) = Mock::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let server = fixture_server(&m);
     assert!(
         sign_in(&server, dir.path(), SignIn::SavedOnly, |_| async {
             panic!("Startup opened a browser")
@@ -151,8 +165,8 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
         .is_err()
     );
     let browser = m.clone();
-    let first = sign_in(&server, dir.path(), SignIn::Interactive, |url| {
-        browser.browser(url)
+    let (first, _) = sign_in(&server, dir.path(), SignIn::Interactive, |url| {
+        browser.browser(url, "tools")
     })
     .await
     .unwrap();
@@ -172,7 +186,11 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
         .unwrap();
     provider.connect().await.unwrap();
     let handler = provider.as_tool_handler(Default::default()).unwrap();
-    let handler = live.unwrap().handler(provider.clone(), handler);
+    let live = live.unwrap();
+    let (granted, other) = live.permissions().await;
+    assert_eq!(granted.unwrap(), ["tools"]);
+    assert_eq!(other, ["write"]);
+    let handler = live.handler(provider.clone(), handler);
     let mut record = Document::<Option<Grant>>::load(path.clone()).unwrap();
     let mut data = record.value.take().unwrap();
     data.credentials.token_received_at = Some(0);
@@ -191,6 +209,60 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
             .value
             .is_none()
     );
+    worker.abort();
+}
+
+#[tokio::test]
+async fn changing_scopes_reauthorizes_and_lists_the_new_tool() {
+    let (m, worker) = Mock::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = fixture_server(&m);
+    for (configured, expected, tools) in [
+        ("", "tools", vec!["read"]),
+        ("tools write", "tools write", vec!["read", "send_message"]),
+    ] {
+        let Transport::Http {
+            auth: HttpAuth::OAuth2 { scopes, .. },
+            ..
+        } = &mut server.transport
+        else {
+            unreachable!()
+        };
+        *scopes = configured.to_owned();
+        let browser = m.clone();
+        sign_in(&server, dir.path(), SignIn::Interactive, |url| {
+            browser.browser(url, expected)
+        })
+        .await
+        .unwrap();
+        let (provider, live) = Connector::new(&server, dir.path())
+            .unwrap()
+            .authorize(
+                dir.path(),
+                dir.path(),
+                CancellationToken::new(),
+                SignIn::SavedOnly,
+            )
+            .await
+            .unwrap();
+        provider.connect().await.unwrap();
+        assert_eq!(
+            provider
+                .get_tools()
+                .unwrap()
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect::<Vec<_>>(),
+            tools
+        );
+        let (granted, _) = live.unwrap().permissions().await;
+        assert_eq!(
+            granted.unwrap(),
+            expected.split_whitespace().collect::<Vec<_>>()
+        );
+        provider.close().await;
+    }
+    assert_eq!(m.calls.load(Ordering::SeqCst), 0);
     worker.abort();
 }
 

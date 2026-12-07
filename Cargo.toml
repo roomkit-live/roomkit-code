@@ -19,6 +19,7 @@ uzu-vulkan = ["roomkit-providers-uzu/vulkan"]
 [dependencies]
 shlex = "2.0.1"
 async-trait = "0.1"
+oauth2 = { version = "5.0", default-features = false }
 rmcp = { version = "=3.12.0", default-features = false, features = ["auth", "reqwest-tls-no-provider"] }
 roomkit-providers-uzu = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "13b70b9ac69154ed6236984ccaa394bcd6e0aaf2" }
 roomkit-providers-client = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "13b70b9ac69154ed6236984ccaa394bcd6e0aaf2" }

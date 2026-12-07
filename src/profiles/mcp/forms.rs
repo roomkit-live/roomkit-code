@@ -104,7 +104,7 @@ fn authentication(auth: &HttpAuth, bearer: &Option<String>) -> Vec<FormField> {
         ).when_choice("auth", "oauth2"),
         field(
             "scopes", "Scopes (optional)", scopes,
-            "Separate scopes with spaces. Leave empty to use the scopes advertised by the service.",
+            "Separate scopes with spaces. Leave empty for initial access, which may be read-only. Changing scopes asks you to sign in again.",
         ).when_choice("auth", "oauth2"),
         field(
             "callback_port", "Callback port (optional)", port,

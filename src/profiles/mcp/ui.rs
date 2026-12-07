@@ -6,7 +6,9 @@ use super::{
     config::{Server, Transport},
 };
 use roomkit_mcp::McpToolProvider;
-use roomkit_tui::protocol::{Choice, Event, PanelSection, PanelSpec, SettingRole as Role};
+use roomkit_tui::protocol::{
+    Choice, Event, PanelDetail, PanelSection, PanelSpec, SettingRole as Role,
+};
 use roomkit_tui_engine::CommandResult;
 
 fn panel(title: String, body: String, actions: Vec<Choice>) -> PanelSpec {
@@ -115,8 +117,8 @@ pub(super) async fn detail(
     config: &Server,
     tools_page: Option<ToolsPage>,
 ) -> Result<CommandResult, String> {
-    let connections = runtime.connections.lock().await;
-    let connection = connections.get(&config.id);
+    let connection = runtime.connections.lock().await.get(&config.id).cloned();
+    let connection = connection.as_ref();
     let live = connection
         .and_then(|c| c.server.as_ref())
         .filter(|s| s.connected());
@@ -138,7 +140,14 @@ pub(super) async fn detail(
     let agent_name = agent
         .as_ref()
         .map_or(current.agent.as_str(), |a| a.label.as_str());
-    let body = server_body(agent_name, config, &shown)?;
+    let mut body = server_body(agent_name, config, &shown)?;
+    if let Some(oauth) = connection
+        .filter(|_| live.is_some())
+        .and_then(|c| c.oauth.as_ref())
+    {
+        let (granted, available) = oauth.permissions().await;
+        body.insert(1, oauth_permissions(granted.as_deref(), &available));
+    }
     // A server that stopped answering still holds what its connection opened.
     let held = live.is_none() && connection.is_some_and(|c| c.server.is_some());
     let actions = server_actions(
@@ -170,6 +179,32 @@ pub(super) async fn detail(
         .with_sections(body)
         .with_dismiss(Action::Close.to_string()),
     }]))
+}
+
+fn oauth_permissions(granted: Option<&[String]>, available: &[String]) -> PanelSection {
+    let names = |scopes: &[String]| {
+        let mut text = scopes.join(" ").replace(char::is_control, " ");
+        // Scope hints come from the server. Keep a long catalogue within the panel budget.
+        if text.len() > 2048 {
+            text.truncate(text.floor_char_boundary(2048));
+            text.push('…');
+        }
+        text
+    };
+    let granted = match granted {
+        None => "Not reported".into(),
+        Some([]) => "None".into(),
+        Some(scopes) => names(scopes),
+    };
+    let mut details = vec![PanelDetail::new("Granted scopes", granted)];
+    if !available.is_empty() {
+        details.push(PanelDetail::new(
+            "Other scopes reported by the service",
+            names(available),
+        ));
+    }
+    details.push(PanelDetail::new("Missing a tool?", "Use Edit connection to request the scopes it needs. After signing in, enable the tool in Choose tools for this agent."));
+    PanelSection::from_details("OAuth permissions", details)
 }
 
 /// The page of `shown`'s tools from `offset`, 30 at a time, each a toggle.
