@@ -111,7 +111,9 @@ def scenario(project, state, base_url, resume=False, color="never"):
             wait_for(b"Speaker or headphones", offset)
             offset = len(captured)
             os.write(master, b"\x1b")
-            wait_for("› Ask about this project…".encode(), offset)
+            # The composer is visible underneath the picker. Wait until its own
+            # key hints return before sending a slash command.
+            wait_for(b"Tab commands", offset)
             offset = len(captured)
             os.write(master, b"/tools\r")
             wait_for(b"Tools available to code", offset)
