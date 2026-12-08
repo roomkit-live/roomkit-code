@@ -5475,7 +5475,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d1552d8da099e8542a0cab85302739a1440afef3#d1552d8da099e8542a0cab85302739a1440afef3"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5495,15 +5495,19 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-engine"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d1552d8da099e8542a0cab85302739a1440afef3#d1552d8da099e8542a0cab85302739a1440afef3"
 dependencies = [
+ "base64 0.23.1",
+ "png",
  "roomkit",
  "roomkit-ai",
  "roomkit-core",
  "roomkit-tui-protocol",
  "roomkit-tui-transport",
+ "rustix",
  "serde_json",
  "sha2 0.11.1",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -5512,7 +5516,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d1552d8da099e8542a0cab85302739a1440afef3#d1552d8da099e8542a0cab85302739a1440afef3"
 dependencies = [
  "serde",
  "serde_json",
@@ -5521,7 +5525,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d1552d8da099e8542a0cab85302739a1440afef3#d1552d8da099e8542a0cab85302739a1440afef3"
 dependencies = [
  "roomkit-tui-protocol",
 ]
