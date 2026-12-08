@@ -4,16 +4,11 @@
 mod creation;
 pub(crate) use creation::*;
 
-use roomkit::model::{
-    Access, ChannelId, EventContent, EventType, Room, RoomContext, RoomId, RoomStatus,
-};
-use roomkit::store::{FindRoomIdsByChannelOptions, GetEventCountOptions};
-use roomkit::{
-    ConversationStore, CreateRoomOptions, EventFilter, GetRoomOptions, GetTimelineOptions,
-    ListBindingsOptions, RoomFilter, RoomKit,
-};
+use roomkit::model::{Access, ChannelId, EventContent, Room, RoomContext, RoomId, RoomStatus};
+use roomkit::{CreateRoomOptions, GetRoomOptions, ListBindingsOptions, RoomKit};
 use roomkit_providers_sqlite::SqliteStore;
 use roomkit_tui::protocol::{Choice, Event};
+use roomkit_tui_engine::conversations::{self, DraftTarget, HistoryOptions, last_activity};
 use roomkit_tui_engine::{CommandResult, SessionConfig};
 
 use super::{Sessions, names, title};
@@ -54,30 +49,27 @@ impl Sessions {
         if !arguments.is_empty() && !fresh {
             return Err("Use /new or /new fresh".into());
         }
-        let identity = serde_json::to_vec(&(current.room.as_str(), operation))
-            .map_err(|_| "Invalid operation identity".to_string())?;
-        let name = format!("session-{}", crate::digest::sha256_hex(identity));
-        let draft_key = format!("roomkit_code:new-draft:{name}");
-        if self.kept_draft(&current.room, &draft_key).await? {
-            return Ok(self.switched(current.clone(), current.room).await);
-        }
-        if !fresh
-            && empty(&self.kit, &current.room)
-                .await
-                .map_err(|_| "Could not inspect the current session".to_string())?
+        let name = match conversations::draft_target(
+            &self.kit,
+            &current.room,
+            operation,
+            fresh,
+            "roomkit_code:new-draft:",
+            Some(crate::voice::usage::KEY),
+        )
+        .await
+        .map_err(|_| "Could not resolve the new conversation".to_owned())?
         {
-            // Remember a no-op too: a delayed retry after the first
-            // message must not unexpectedly create another session.
-            self.keep_draft(&current.room, &draft_key).await?;
-            return Ok(self.switched(current.clone(), current.room).await);
-        }
+            DraftTarget::Current => return Ok(self.switched(current.clone(), current.room).await),
+            DraftTarget::Open(name) => name,
+        };
         let room = create(
             &self.kit,
             &self.services.sessions,
             &self.profiles,
             &self.channel,
             &current.agent,
-            Some(&name[..48]),
+            Some(name.as_str()),
             true,
         )
         .await
@@ -92,28 +84,6 @@ impl Sessions {
         self.policy.open(room.as_str(), kept);
         self.profiles.settle(&self.kit, &mut next).await;
         Ok(self.switched(next, room).await)
-    }
-
-    /// Whether an earlier `/new` from this session kept it as the draft.
-    async fn kept_draft(&self, room: &RoomId, key: &str) -> std::result::Result<bool, String> {
-        let kept = self
-            .kit
-            .store()
-            .get_private_state(room, key)
-            .await
-            .map_err(|_| "Could not inspect the previous command".to_string())?;
-        Ok(kept.is_some_and(|state| state.get("kept") == Some(&serde_json::Value::Bool(true))))
-    }
-
-    async fn keep_draft(&self, room: &RoomId, key: &str) -> std::result::Result<(), String> {
-        let kept = [("kept".into(), serde_json::Value::Bool(true))]
-            .into_iter()
-            .collect();
-        self.kit
-            .store()
-            .set_private_state(room, key, Some(kept))
-            .await
-            .map_err(|_| "Could not retain the current draft".to_string())
     }
 
     /// `/resume`: the sessions to choose from, or the chosen one.
@@ -182,14 +152,7 @@ impl Sessions {
             .ok_or_else(|| crate::storage::SESSION_BUSY.to_string())?;
         // Never create on resume. The adapter rechecks read access and
         // the selected agent before committing the replacement view.
-        let found = self
-            .kit
-            .get_room(
-                &room,
-                GetRoomOptions {
-                    organization_id: current.organization.clone(),
-                },
-            )
+        let found = conversations::for_resume(&self.kit, &room, current.organization.clone())
             .await
             .map_err(|error| match error {
                 roomkit::RoomKitError::RoomNotFound(_) => {
@@ -199,7 +162,7 @@ impl Sessions {
                 // session: saying so sent people looking for one that exists.
                 _ => UNREAD.to_string(),
             })?;
-        if found.status != RoomStatus::Active {
+        if found.is_none() {
             return Err("This session is not active".into());
         }
         // Read before the view moves.
@@ -236,85 +199,21 @@ impl Sessions {
 
     /// Readable active sessions, newest first. Only the desktop includes the displayed room.
     async fn choices(&self, current: &SessionConfig, catalogue: Catalogue) -> Result<Vec<Choice>> {
-        let mut rooms = active_rooms(&self.kit, &self.channel).await?;
-        rooms.retain(|room| {
-            (catalogue == Catalogue::Desktop || room.id != current.room)
-                && room.organization_id == current.organization
-        });
-        rooms.sort_by(|a, b| {
-            last_used(b)
-                .cmp(&last_used(a))
-                .then_with(|| a.id.cmp(&b.id))
-        });
-        let mut choices = Vec::new();
-        let mut need_current = catalogue == Catalogue::Desktop;
-        for room in rooms {
-            if choices.len() >= LISTED {
-                if !need_current {
-                    break;
-                }
-                // The open conversation can be older than the catalogue limit.
-                if room.id != current.room {
-                    continue;
-                }
-            }
-            need_current &= room.id != current.room;
-            match self.choice(room, current, catalogue).await {
-                Ok(Some(choice)) => choices.push(choice),
-                Ok(None) => {}
-                Err(error)
-                    if matches!(
-                        error.downcast_ref::<roomkit::RoomKitError>(),
-                        Some(roomkit::RoomKitError::RoomNotFound(_))
-                    ) => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Ok(choices)
-    }
-
-    /// A session as `/resume` lists it, labelled by its name or else the
-    /// viewer's first message; none when the view cannot read it or it is
-    /// empty, except for the displayed desktop draft.
-    async fn choice(
-        &self,
-        room: Room,
-        current: &SessionConfig,
-        catalogue: Catalogue,
-    ) -> Result<Option<Choice>> {
-        let bindings = self
-            .kit
-            .list_bindings(
-                &room.id,
-                ListBindingsOptions {
-                    organization_id: current.organization.clone(),
-                },
-            )
-            .await?;
-        if !bindings.iter().any(|binding| {
-            binding.channel_id == self.channel
-                && matches!(binding.access, Access::ReadOnly | Access::ReadWrite)
-        }) {
-            return Ok(None);
-        }
-        if room.id != current.room && empty(&self.kit, &room.id).await? {
-            return Ok(None);
-        }
-        let rows = self
-            .kit
-            .get_timeline(
-                &room.id,
-                GetTimelineOptions {
-                    limit: 32,
-                    organization_id: current.organization.clone(),
-                    ..Default::default()
-                },
-            )
-            .await?;
-        let mut context = RoomContext::new(room);
-        context.bindings = bindings;
-        context.recent_events = rows;
-        self.listed(&context, current, catalogue).await.map(Some)
+        let options = HistoryOptions {
+            include_current: catalogue == Catalogue::Desktop,
+            limit: LISTED,
+            preview_events: 32,
+            activity_key: Some(crate::voice::usage::KEY),
+        };
+        conversations::history(
+            &self.kit,
+            &self.channel,
+            current,
+            options,
+            top_level,
+            |context| async move { self.listed(&context, current, catalogue).await },
+        )
+        .await
     }
 
     /// A readable session's entry. A named one keeps its first message in
@@ -345,7 +244,7 @@ impl Sessions {
         if room.id != current.room && self.services.sessions.busy(&id)? {
             detail.push("Open in another instance".into());
         }
-        let activity = last_used(room).as_unix_millis();
+        let activity = last_activity(room).as_unix_millis();
         if catalogue == Catalogue::Resume {
             detail.push(format!("{} UTC", utc_minute(activity)));
             detail.push(format!("{} events", room.event_count));
@@ -357,31 +256,20 @@ impl Sessions {
 
     /// The start of the viewer's first visible message, on one line.
     fn label(&self, context: &RoomContext, current: &SessionConfig) -> Option<String> {
-        roomkit::visible_events(context, &self.channel)
-            .iter()
-            .find_map(|event| {
-                if event
-                    .source
-                    .participant_id
-                    .as_ref()
-                    .is_some_and(|id| id.as_str() == current.sender)
-                    && let EventContent::Text(text) = &event.content
-                {
-                    let text = text.body.split_whitespace().collect::<Vec<_>>().join(" ");
-                    return Some(text.chars().take(100).collect::<String>());
-                }
-                None
-            })
+        context.recent_events.iter().find_map(|event| {
+            if event
+                .source
+                .participant_id
+                .as_ref()
+                .is_some_and(|id| id.as_str() == current.sender)
+                && let EventContent::Text(text) = &event.content
+            {
+                let text = text.body.split_whitespace().collect::<Vec<_>>().join(" ");
+                return Some(text.chars().take(100).collect::<String>());
+            }
+            None
+        })
     }
-}
-
-/// When `room` was last used: its latest message, or its latest change
-/// when that came after, as a rename does. A message moves the room's
-/// activity and leaves its own date where it was.
-fn last_used(room: &Room) -> roomkit::model::Timestamp {
-    room.timers
-        .last_activity_at
-        .map_or(room.updated_at, |active| active.max(room.updated_at))
 }
 
 /// `YYYY-MM-DD HH:MM` in UTC for a Unix time in milliseconds, computed

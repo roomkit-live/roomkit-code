@@ -324,7 +324,6 @@ async fn engine(
     profiles: &std::sync::Arc<Profiles>,
     store: SqliteStore,
 ) -> Result<(std::sync::Arc<Services>, RoomKit<SqliteStore>)> {
-    let services = Services::new(settings, storage, profiles)?;
     {
         let _initializing = storage.initialization_lease().await?;
         // The store opens its file, creating or migrating its schema, at
@@ -342,7 +341,9 @@ async fn engine(
     } else if let Some(group) = &settings.remote_worker {
         options.turn_backend = Some(crate::remote::handle(group)?);
     }
-    Ok((services, RoomKit::new(options)))
+    let kit = RoomKit::new(options);
+    let services = Services::new(settings, storage, profiles, &kit)?;
+    Ok((services, kit))
 }
 
 /// Records that the start failed at `stage`, with its error's

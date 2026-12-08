@@ -7,53 +7,21 @@ pub(super) const DRAFT_MARKER: &str = "roomkit_code_draft";
 // Bindings are infrastructure, not conversation history. Even blocked messages
 // prevent reuse: an attempted conversation must never become another draft.
 pub(crate) async fn empty(kit: &RoomKit<SqliteStore>, room: &RoomId) -> Result<bool> {
-    let count = kit
-        .store()
-        .get_event_count(
-            room,
-            GetEventCountOptions {
-                event_filter: Some(EventFilter {
-                    exclude_types: Some(vec![
-                        EventType::ChannelAttached,
-                        EventType::ChannelDetached,
-                    ]),
-                    include_blocked: true,
-                    ..Default::default()
-                }),
-            },
-        )
-        .await?;
-    Ok(count == 0
-        && kit
-            .store()
-            .get_private_state(room, crate::voice::usage::KEY)
-            .await?
-            .is_none())
+    Ok(conversations::is_empty(kit, room, Some(crate::voice::usage::KEY)).await?)
 }
 
-/// The active rooms binding `channel`, oldest first.
+/// The project's top-level active conversations bound to the selected channel.
 pub(crate) async fn active_rooms(
     kit: &RoomKit<SqliteStore>,
     channel: &ChannelId,
 ) -> Result<Vec<Room>> {
-    let store = kit.store();
-    let options = FindRoomIdsByChannelOptions {
-        room_filter: Some(RoomFilter {
-            statuses: Some(vec![RoomStatus::Active]),
-            ..Default::default()
-        }),
-        // Include every binding with a LIMIT that SQLite can represent.
-        limit: usize::try_from(i64::MAX).unwrap_or(usize::MAX),
-        group: None,
-    };
-    let mut rooms = Vec::new();
-    for id in store.find_room_ids_by_channel(channel, options).await? {
-        // A delegated task's room belongs to its conversation: the terminal
-        // is bound to it, but it is no session of its own.
-        let room = store.get_room(&id).await?;
-        rooms.extend(room.filter(|room| !room.metadata.contains_key("parent_room_id")));
-    }
+    let mut rooms = conversations::active_rooms(kit, channel).await?;
+    rooms.retain(top_level);
     Ok(rooms)
+}
+
+pub(super) fn top_level(room: &Room) -> bool {
+    !room.metadata.contains_key("parent_room_id")
 }
 
 /// Claim an existing top-level Code conversation without creating or repairing a room.

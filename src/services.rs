@@ -23,6 +23,7 @@ impl Services {
         settings: &Settings,
         storage: &Storage,
         profiles: &Profiles,
+        kit: &roomkit::RoomKit<roomkit_providers_sqlite::SqliteStore>,
     ) -> Result<Arc<Self>, String> {
         let state = storage.database.parent().ok_or("Missing state directory")?;
         let diagnostics = &profiles.diagnostics;
@@ -30,6 +31,7 @@ impl Services {
         Ok(Arc::new(Self {
             sessions: storage.sessions.clone(),
             titles: Arc::new(crate::sessions::titles::Titles::new(
+                kit.clone(),
                 settings.auto_title,
                 settings.workspace.clone(),
                 sidebar_changes.clone(),

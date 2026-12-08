@@ -14,7 +14,6 @@ pub(super) fn for_app(app: &Application) -> Arc<dyn SessionLifecycle> {
         compactions: app.profiles.resources.compactions.clone(),
         titles: TitleJobs::new(
             app.services.titles.clone(),
-            app.kit.clone(),
             app.profiles.clone(),
             app.services.sessions.clone(),
         ),

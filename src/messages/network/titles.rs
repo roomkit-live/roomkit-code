@@ -98,7 +98,7 @@ impl Network {
         Some(
             reply
                 .title
-                .and_then(|title| crate::sessions::names::parse(&title).ok())
+                .and_then(|title| roomkit_tui_engine::conversations::parse_title(&title).ok())
                 .unwrap_or_else(|| room.to_string()),
         )
     }
