@@ -50,6 +50,7 @@ impl Desktop {
         observer: SessionObserver,
     ) -> io::Result<()> {
         let tools = crate::tool_views::desktop(workspace);
+        let client = client.with_image_reader(app.profiles.images.clone());
         match self {
             Self::Workspace(view) => {
                 let removal = history_removal(app, workspace, observer.clone());
