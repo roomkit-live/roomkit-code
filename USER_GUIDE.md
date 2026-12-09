@@ -2338,12 +2338,15 @@ Connections are independent of model providers. Each local stdio server runs
 with your user permissions in this project's workspace; it is not restricted by the built-in filesystem tools'
 workspace boundary.
 
-1. Choose **Add a stdio server**, give it a name and paste its launch command.
-   For example, `python3 "/path with spaces/server.py"` passes the path as one argument.
+1. Choose **Add a stdio server** and paste the launch command or the JSON configuration from
+   the server's setup guide. For example, `python3 "/path with spaces/server.py"` passes the path as one argument.
    RoomKit runs the executable directly. The generated tool namespace stays stable when you rename the server.
 2. **Advanced settings** lets you edit the executable and individual arguments, set a timeout
-   or map environment variables, for example `{"API_KEY":"MY_SERVICE_KEY"}`.
-   Export referenced variables before launching RoomKit. Keep secrets out of command arguments.
+   and give the server its environment variables, one field each. Enter a value to save it
+   privately for this project, or `${MY_SERVICE_KEY}` to read that variable of the environment
+   RoomKit starts with. Enter `-` to remove a variable, and use **Add environment variables**
+   for new ones, one `NAME=value` per line. Values that may be secret are masked. Leave a masked
+   field empty to keep its value. Keep secrets out of command arguments.
 3. **Save** connects the server, discovers its tools and enables them for the
    current agent. Editing a connected server reconnects it automatically; opening
    or cancelling its form keeps the existing connection running. Existing tool
@@ -2354,6 +2357,35 @@ workspace boundary.
    Tools appear as `mcp__<server>__<tool>` and cannot collide with built-in tools.
    On first connection the current agent gets all compatible tools discovered from that server.
    Each server can publish up to 512 tools. Large catalogues use tool search and paginated selection.
+
+A JSON configuration can be the server alone or the block other MCP clients use:
+
+```json
+{
+  "mcpServers": {
+    "music": {
+      "command": "uvx",
+      "args": ["music-mcp"],
+      "env": {
+        "MUSIC_CLIENT_ID": "<your client id>",
+        "MUSIC_CLIENT_SECRET": "${MY_MUSIC_SECRET}",
+        "MUSIC_REDIRECT_URI": "http://127.0.0.1:8080/callback"
+      }
+    }
+  }
+}
+```
+
+RoomKit fills in the name, command and variables. A complete configuration connects when you save it.
+When it leaves examples such as `<your client id>` or `YOUR_API_KEY`, saving opens the advanced
+settings with those fields to fill in, and nothing starts before you save again. An example among
+the arguments, such as `/path/to/folder`, is pointed out there. Replace it, or save again to keep it.
+
+A `url` with its `headers` configures an HTTP server, from either form. Paste one server at a time.
+`cwd`, `envFile` and the older SSE transport are refused, and approval settings written for other
+clients are ignored. Pasting into **Edit connection** keeps the values you entered, unless the
+configuration gives others, and opens the advanced settings so that you can check them before the
+server receives them.
 
 Connection and discovery remain interruptible with **Esc**. An unavailable
 server leaves its configuration saved for correction or retry with **Connect**;
@@ -2373,7 +2405,7 @@ For a remote server choose **Add an HTTP server** (or `/mcp add-http`):
 - Choose **Bearer token** to send a token from a host environment variable, or **Basic**
   for a username and a password read from a host environment variable.
 - Choose **No authentication** for a public endpoint. Choose **API key** to specify the HTTP header and the name of its environment variable.
-  **Advanced settings** also accepts additional header references and a connection timeout.
+  **Advanced settings** also accepts additional headers, saved or read from `${HOST_VARIABLE}`, and a connection timeout.
 - **Save and connect** discovers and enables tools for the current agent. Before subsequent tool calls,
   RoomKit checks the OAuth grant and reconnects the transport if the access token has rotated.
   A failed tool call is never automatically replayed.
@@ -2390,9 +2422,9 @@ owned stdio process group, including subprocesses on Linux and macOS. For HTTP,
 it closes local streams and attempts to delete the negotiated session; it does
 not stop the remote service.
 
-The server panel shows connection state, process ID, selected tools and the
-configured command or endpoint; use **Refresh status** after an unexpected server exit.
-Configuration lives in the project's private state directory, in `mcp.json`;
+The server panel shows connection state, process ID, selected tools, the
+configured command or endpoint and where each variable comes from, never its value; use **Refresh status** after an unexpected server exit.
+Configuration, with the values you saved, lives in the project's private state directory, in `mcp.json`;
 selections live in `agents.json`. It is not loaded from a repository-provided MCP
 file. Select a different agent with **/agents** to configure its own subset.
 Disabling tools leaves the shared connection open. Before deleting a server,

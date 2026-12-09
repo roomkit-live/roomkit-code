@@ -35,6 +35,7 @@ type Retiring = (tokio::sync::watch::Sender<()>, tokio::task::JoinHandle<()>);
 
 struct Change {
     connected: bool,
+    legacy: bool,
     refresh: bool,
     retiring: Option<Retiring>,
     status: String,
@@ -98,12 +99,14 @@ impl Service {
 
     async fn replace(
         &self,
-        id: &str,
+        server: &super::Server,
+        workspace: &std::path::Path,
         connector: Option<McpToolProvider>,
         oauth: Option<Arc<super::oauth::Live>>,
         replace_once_connected: bool,
         stopped: impl Future<Output = ()> + Send,
     ) -> Change {
+        let id = server.id.as_str();
         let (mut previous, kept) = {
             let mut connections = self.connections.lock().await;
             let kept = replace_once_connected
@@ -128,12 +131,16 @@ impl Service {
             }
         }
         let attempt = match connector {
-            Some(connector) => Attempt::connect(id, connector, previous.take(), stopped).await,
+            Some(connector) => {
+                let opening = server.connect(connector, workspace, stopped);
+                Attempt::connect(id, opening, previous.take()).await
+            }
             None => Attempt::disconnected(),
         };
         let Attempt {
             mut connection,
             connected,
+            legacy,
             status,
             error,
             outcome,
@@ -151,6 +158,7 @@ impl Service {
             .and_then(|old| self.retire(old));
         Change {
             connected,
+            legacy,
             refresh: !kept || connected,
             retiring,
             status,
@@ -306,7 +314,7 @@ pub(super) fn failure(error: &McpError) -> &'static str {
             "Connection timed out · check the program, arguments and required environment"
         }
         McpError::Handshake { .. } => {
-            "MCP handshake failed · the program must serve MCP over stdin/stdout"
+            "The program stopped or did not answer as an MCP server · run its command in a terminal to see why"
         }
         McpError::Listing { .. } => "MCP tool discovery failed",
         _ => "Invalid MCP configuration",
@@ -320,6 +328,8 @@ struct Attempt {
     connection: Connection,
     /// The new connection answered: a kept previous one is no success.
     connected: bool,
+    /// The handshake of the earlier MCP revisions alone opened it.
+    legacy: bool,
     /// What the diagnostics record of the attempt.
     status: String,
     error: Option<String>,
@@ -331,26 +341,27 @@ impl Attempt {
         Self {
             connection: Connection::new(None, "Disconnected".into()),
             connected: false,
+            legacy: false,
             status: "Disconnected".into(),
             error: None,
             outcome: roomkit_tui::protocol::RunOutcome::Completed,
         }
     }
 
-    /// Connects `connector` for server `id` until `stopped`. `previous`,
+    /// Waits for `opening`, the new connection of server `id`. `previous`,
     /// a connection kept open meanwhile, is closed once the new one
     /// answers, and stays the server's when it does not.
     async fn connect(
         id: &str,
-        connector: McpToolProvider,
+        opening: impl Future<Output = Result<(McpToolProvider, bool), McpError>>,
         previous: Option<Connection>,
-        stopped: impl Future<Output = ()> + Send,
     ) -> Self {
         use roomkit_tui::protocol::RunOutcome;
-        match connector.connect_until(stopped).await {
-            Ok(()) => Self {
-                connection: Connection::new(Some(connector), "Connected".into()),
+        match opening.await {
+            Ok((provider, legacy)) => Self {
+                connection: Connection::new(Some(provider), "Connected".into()),
                 connected: true,
+                legacy,
                 status: "Connected".into(),
                 error: None,
                 outcome: RunOutcome::Completed,
@@ -372,6 +383,7 @@ impl Attempt {
                 Self {
                     connection: kept.unwrap_or_else(|| Connection::new(None, message.clone())),
                     connected: false,
+                    legacy: false,
                     status,
                     error: (!cancelled)
                         .then(|| format!("{id}: {message}. Configuration is saved; {next}.")),
@@ -450,13 +462,21 @@ impl Profiles {
                 };
                 let Change {
                     connected,
+                    legacy,
                     refresh,
                     retiring,
                     status,
                     error,
                     outcome,
                 } = runtime
-                    .replace(id, connector, oauth, replace_once_connected, stopped)
+                    .replace(
+                        &server,
+                        &profiles.workspace,
+                        connector,
+                        oauth,
+                        replace_once_connected,
+                        stopped,
+                    )
                     .await;
                 profiles.diagnostics.record(
                     "mcp_connection",
@@ -464,9 +484,12 @@ impl Profiles {
                     None,
                 );
                 let refreshed = if refresh && !runtime.stop.is_cancelled() {
-                    profiles
-                        .refresh_mcp(&kit, &current, &server, activate && connected)
-                        .await
+                    let settled = (activate && connected).then(|| super::Server {
+                        reconnect_on_start: Some(true),
+                        legacy,
+                        ..server.clone()
+                    });
+                    profiles.refresh_mcp(&kit, &current, &server, settled).await
                 } else {
                     Ok(None)
                 };
@@ -496,17 +519,19 @@ impl Profiles {
     }
 
     /// Gives the agents that use the server `id` its connection as it now
-    /// stands: the one `current` shows first, selecting the server's tools
-    /// for it when `activate`, then the others, which hold the previous
-    /// connection whatever became of the shown one.
+    /// stands: the one `current` shows first, then the others, which hold the
+    /// previous connection whatever became of the shown one. A server just
+    /// connected has its tools selected for the first, and is saved as
+    /// `settled`, for the next start.
     async fn refresh_mcp(
         &self,
         kit: &RoomKit<SqliteStore>,
         current: &SessionConfig,
         server: &super::Server,
-        activate: bool,
+        settled: Option<super::Server>,
     ) -> Result<Option<String>, String> {
         let id = server.id.as_str();
+        let activate = settled.is_some();
         let mut state = self.state.lock().await;
         let shown = current.agent.as_str();
         let affected: Vec<_> = state
@@ -539,12 +564,10 @@ impl Profiles {
         self.reinstall_others(kit, &mut state, shown, |other| other.mcp.contains_key(id))
             .await;
         let note = refreshed?;
-        if activate && server.reconnect_on_start != Some(true) {
+        if let Some(settled) = settled.filter(|settled| settled != server) {
             state.store.reload_servers()?;
             if state.store.servers().servers.get(id) == Some(server) {
-                let mut saved = server.clone();
-                saved.reconnect_on_start = Some(true);
-                state.store.save_server(saved)?;
+                state.store.save_server(settled)?;
             }
         }
         Ok(note)

@@ -1,3 +1,6 @@
+mod older;
+mod paste;
+
 use super::*;
 use roomkit_tui::{
     Client,
@@ -85,7 +88,6 @@ async fn stdio_form(
         ("label", id),
         ("program", "python3"),
         ("args", &args),
-        ("environment", "{}"),
         ("timeout", timeout),
     ]
     .into_iter()
@@ -1027,7 +1029,6 @@ async fn submit_http(
         ("auth", "bearer"),
         ("url", url),
         ("bearer_env", "PATH"),
-        ("headers", "{}"),
         // As typed, with the space a paste leaves.
         ("timeout", "5 "),
     ]
@@ -1247,7 +1248,7 @@ async fn invalid_mcp_edits_keep_the_saved_configuration_and_live_connection() {
     };
     values.insert(
         "environment",
-        json!({"API_KEY":"ROOMKIT_MCP_AUTOCONNECT_MISSING_KEY"}).to_string(),
+        "API_KEY=${ROOMKIT_MCP_AUTOCONNECT_MISSING_KEY}",
     );
     let error = app
         .profiles

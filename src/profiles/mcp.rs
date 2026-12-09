@@ -4,12 +4,15 @@
 //! roomkit-mcp's; there is no application tool implementation here.
 mod action;
 mod config;
+mod connect;
 mod forms;
 mod oauth;
 pub(super) use oauth::forget as forget_login;
+mod paste;
 mod runtime;
 mod startup;
 mod ui;
+mod variables;
 
 use super::*;
 use action::{Action, ToolsPage};

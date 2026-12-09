@@ -5,6 +5,8 @@
 - Embedded Uzu is updated to 0.7.12. Mirai models now live in `~/.cache/mirai/models`, in a folder named after each repository. **The first time Uzu starts, it deletes models stored by 0.8.1 and earlier in `~/.cache/mirai/models/mirai`.** Install them again in **/models → Browse Mirai**. Qwen4-35B-A3B-M is downloaded at its new revision. A conversation cache saved by 0.8.1 can be read again from the start on its next turn. On Linux, Uzu 0.7.12 adds experimental Vulkan support for mixture-of-experts models such as Qwen4-35B-A3B-M. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
 - Rolling back to 0.8.1 after using Uzu requires installing its Mirai models again, because 0.8.1 cannot read the new model folders. Updating again then deletes the models 0.8.1 installed.
 - On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
+- Add an MCP server by pasting the JSON configuration from its setup guide. RoomKit fills in the name, command and variables, and asks only for the values the guide leaves as examples. Advanced settings show one field per environment variable or HTTP header. Values are saved privately for the project, with secrets masked, or read from `${HOST_VARIABLE}`. RoomKit Code 0.8.1 and earlier cannot read `mcp.json` once it holds a saved value.
+- Stdio servers configured in `/mcp` now connect when their SDK stops on requests from later MCP revisions, as the Python SDK 1.3 does. RoomKit starts them again with the earlier handshake and remembers it for the next start.
 
 ## [0.8.1]
 

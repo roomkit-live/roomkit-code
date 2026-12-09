@@ -9,9 +9,23 @@ SCREENSHOT = {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAA
 
 mode, pid_path, trace_path = sys.argv[1:]
 Path(pid_path).write_text(str(os.getpid()))
+received = {name: value for name, value in os.environ.items() if name.startswith("FIXTURE_")}
+if received:
+    Path(pid_path).with_suffix(".env").write_text(json.dumps(received))
+discovered = False
 for line in sys.stdin:
     request = json.loads(line)
     method = request.get("method")
+    if mode == "old":
+        # As the Python SDK 1.3, it stops on a method it does not know. Once
+        # updated, it stops on a handshake that no discovery precedes.
+        updated = Path(pid_path).with_suffix(".updated").exists()
+        if method == "server/discover":
+            with open(trace_path, "a") as trace:
+                trace.write("discover\n")
+            discovered = True
+        if method == ("initialize" if updated else "server/discover") and discovered != updated:
+            sys.exit(1)
     if method == "notifications/cancelled":
         with open(trace_path, "a") as trace:
             trace.write("cancelled\n")

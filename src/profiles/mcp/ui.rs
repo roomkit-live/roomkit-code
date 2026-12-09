@@ -4,6 +4,7 @@ use super::{
     Service,
     action::{Action, ToolsPage},
     config::{Server, Transport},
+    variables,
 };
 use roomkit_mcp::McpToolProvider;
 use roomkit_tui::protocol::{
@@ -34,13 +35,13 @@ pub(super) async fn list(
         choice(
             Action::Add.to_string(),
             "Add a stdio server",
-            "Connect a local process in this workspace",
+            "Paste a launch command or a JSON configuration",
         )
         .with_setting("", Role::Toolbar, ""),
         choice(
             Action::AddHttp.to_string(),
             "Add an HTTP server",
-            "Connect a Streamable HTTP endpoint",
+            "Paste a Streamable HTTP address or a JSON configuration",
         )
         .with_setting("", Role::Toolbar, ""),
     ];
@@ -140,7 +141,7 @@ pub(super) async fn detail(
     let agent_name = agent
         .as_ref()
         .map_or(current.agent.as_str(), |a| a.label.as_str());
-    let mut body = server_body(agent_name, config, &shown)?;
+    let mut body = server_body(agent_name, config, &shown);
     if let Some(oauth) = connection
         .filter(|_| live.is_some())
         .and_then(|c| c.oauth.as_ref())
@@ -282,29 +283,28 @@ fn tools_panel(current: &SessionConfig, shown: &Shown<'_>, page: ToolsPage) -> C
     }
 }
 
-/// The text of `config`'s panel: its connection, its tools and those the
-/// current agent selected.
-fn server_body(
-    agent_name: &str,
-    config: &Server,
-    shown: &Shown<'_>,
-) -> Result<Vec<PanelSection>, String> {
-    let (status, names, tools) = (shown.status, shown.names, &shown.tools);
-    let process = shown
-        .live
-        .and_then(|s| s.process_id())
-        .map_or_else(|| "none".into(), |pid| pid.to_string());
-    let connection_details = match &config.transport {
+/// How `transport` reaches its server, and where its variables or headers
+/// come from. `process` is the running server's, if it has one.
+fn transport_details(
+    transport: &Transport,
+    process: Option<u32>,
+) -> (String, Option<PanelSection>) {
+    match transport {
         Transport::Stdio {
             program,
             args,
             environment,
-        } => format!(
-            "Transport: stdio\nProcess: {process}\nCommand: {}\nEnvironment references (child → host): {}\nWorking directory: project workspace",
-            super::forms::command_line(program, args)
-                .unwrap_or_else(|| format!("{program} {args:?}")),
-            serde_json::to_string(environment).map_err(|_| "Invalid environment")?
-        ),
+        } => {
+            let process = process.map_or_else(|| "none".into(), |pid| pid.to_string());
+            let command = super::forms::command_line(program, args)
+                .unwrap_or_else(|| format!("{program} {args:?}"));
+            (
+                format!(
+                    "Transport: stdio\nProcess: {process}\nCommand: {command}\nWorking directory: project workspace"
+                ),
+                variables::section("Environment variables", environment),
+            )
+        }
         Transport::Http {
             url,
             bearer_env,
@@ -317,45 +317,47 @@ fn server_body(
                 HttpAuth::Basic { username, .. } => format!("Basic · {username}"),
                 HttpAuth::ApiKey { header, .. } => format!("API key · {header}"),
                 HttpAuth::None if bearer_env.is_some() => "Bearer token".into(),
+                HttpAuth::None if variables::authorizes(headers) => "Authorization header".into(),
                 HttpAuth::None => "None".into(),
             };
-            let mut details =
-                format!("Transport: Streamable HTTP\nEndpoint: {url}\nAuthentication: {method}");
-            if !headers.is_empty() {
-                details.push_str(&format!(
-                    "\nAdditional headers: {}",
-                    headers
-                        .keys()
-                        .map(String::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ));
-            }
-            details
+            (
+                format!("Transport: Streamable HTTP\nEndpoint: {url}\nAuthentication: {method}"),
+                variables::section("Additional headers", headers),
+            )
         }
-    };
-    Ok(vec![
-        PanelSection::new(
-            "Connection",
-            format!(
-                "Status: {status}\n{connection_details}\nConnection timeout: {} seconds",
-                config.timeout_seconds
-            ),
+    }
+}
+
+/// The text of `config`'s panel: its connection, its tools and those the
+/// current agent selected.
+fn server_body(agent_name: &str, config: &Server, shown: &Shown<'_>) -> Vec<PanelSection> {
+    let (status, names, tools) = (shown.status, shown.names, &shown.tools);
+    let process = shown.live.and_then(|s| s.process_id());
+    let (connection_details, values) = transport_details(&config.transport, process);
+    let connection = PanelSection::new(
+        "Connection",
+        format!(
+            "Status: {status}\n{connection_details}\nConnection timeout: {} seconds",
+            config.timeout_seconds
         ),
-        PanelSection::new(
-            "Tool access",
-            format!(
-                "Available tools: {}\nSelected for {}: {}\n\nAsk requests approval for each call. Plan blocks MCP calls. Yolo runs selected tools.",
-                tools.len(),
-                agent_name,
-                if names.is_empty() {
-                    "none".into()
-                } else {
-                    names.join(", ")
-                }
-            ),
+    );
+    let access = PanelSection::new(
+        "Tool access",
+        format!(
+            "Available tools: {}\nSelected for {}: {}\n\nAsk requests approval for each call. Plan blocks MCP calls. Yolo runs selected tools.",
+            tools.len(),
+            agent_name,
+            if names.is_empty() {
+                "none".into()
+            } else {
+                names.join(", ")
+            }
         ),
-    ])
+    );
+    std::iter::once(connection)
+        .chain(values)
+        .chain([access])
+        .collect()
 }
 
 /// The actions of a server's panel. `held`: the server stopped answering

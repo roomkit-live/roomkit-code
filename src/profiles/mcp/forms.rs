@@ -4,9 +4,13 @@ use super::oauth::Connector;
 use super::{
     action::Action,
     config::{HttpAuth, Server, Transport},
+    paste, variables,
 };
 use roomkit_tui::protocol::{Choice, Event, FieldKind, FormField, FormSpec, FormValues};
 use roomkit_tui_engine::CommandResult;
+
+/// The most fields a form holds.
+const FORM_FIELDS: usize = 32;
 
 pub(super) fn command_line(program: &str, args: &[String]) -> Option<String> {
     if program.is_empty() {
@@ -18,7 +22,7 @@ pub(super) fn command_line(program: &str, args: &[String]) -> Option<String> {
 }
 
 fn field(name: &str, label: &str, value: impl Into<String>, help: &str) -> FormField {
-    let kind = if matches!(name, "command" | "args" | "headers" | "environment") {
+    let kind = if matches!(name, "command" | "args") {
         FieldKind::Multiline
     } else {
         FieldKind::Text
@@ -38,6 +42,7 @@ pub(super) fn form(
         id: String::new(),
         label: String::new(),
         reconnect_on_start: None,
+        legacy: false,
         transport: Transport::empty(http),
         timeout_seconds: 30,
     });
@@ -48,6 +53,7 @@ pub(super) fn form(
         server.map(|s| s.id.clone()),
         draft,
         advanced,
+        false,
     )
 }
 
@@ -133,6 +139,12 @@ fn authentication(auth: &HttpAuth, bearer: &Option<String>) -> Vec<FormField> {
     ]
 }
 
+/// The fields left for variables after `fields`, before the one that adds
+/// others, the timeout and what to do on submit.
+fn room_for_variables(fields: &[FormField]) -> usize {
+    FORM_FIELDS.saturating_sub(fields.len() + 3)
+}
+
 fn editor_fields(draft: &Server, advanced: bool) -> Result<Vec<FormField>, String> {
     let mut fields = vec![field(
         "label",
@@ -160,15 +172,18 @@ fn editor_fields(draft: &Server, advanced: bool) -> Result<Vec<FormField>, Strin
                     serde_json::to_string(args).map_err(|_| "Invalid arguments")?,
                     "One JSON string per argument.",
                 ));
-                let environment =
-                    serde_json::to_string(environment).map_err(|_| "Invalid environment")?;
-                fields.push(field("environment", "Environment variables", environment,
-                    r#"Map a child variable to a host variable, for example {"API_KEY":"MY_SERVICE_KEY"}."#,));
+                let room = room_for_variables(&fields);
+                fields.extend(variables::fields(
+                    "environment",
+                    "environment variables",
+                    environment,
+                    room,
+                ));
             } else {
                 let line = command_line(program, args)
                     .ok_or("Use advanced settings for these arguments")?;
-                fields.push(field("command", "Launch command", line,
-                    "Paste the command from the server’s setup guide. Quotes group arguments. RoomKit runs the program directly.",));
+                fields.push(field("command", "Launch command or JSON configuration", line,
+                    "Paste it from the setup guide. A command runs without a shell; quotes group arguments.",));
             }
         }
         Transport::Http {
@@ -179,18 +194,14 @@ fn editor_fields(draft: &Server, advanced: bool) -> Result<Vec<FormField>, Strin
         } => {
             fields.push(field(
                 "url",
-                "Endpoint URL",
+                "Endpoint URL or JSON configuration",
                 url,
-                "The server’s Streamable HTTP URL.",
+                "Paste the Streamable HTTP URL or the configuration from the setup guide.",
             ));
             fields.extend(authentication(auth, bearer_env));
             if advanced {
-                fields.push(field(
-                    "headers",
-                    "Custom headers",
-                    serde_json::to_string(headers).map_err(|_| "Invalid headers")?,
-                    "Map header names to host environment variable names.",
-                ));
+                let room = room_for_variables(&fields);
+                fields.extend(variables::fields("headers", "headers", headers, room));
             }
         }
     }
@@ -229,7 +240,23 @@ fn editor_fields(draft: &Server, advanced: bool) -> Result<Vec<FormField>, Strin
             .with_value("save"),
         );
     }
+    if let Some(example) = paste::examples(&draft.transport).next() {
+        point_out(example, &mut fields);
+    }
     Ok(fields)
+}
+
+/// Tells in the field that holds it that `example` is still to replace.
+fn point_out(example: &str, fields: &mut [FormField]) {
+    let example: String = example.chars().take(120).collect();
+    let holder = |field: &&mut FormField| matches!(field.name.as_str(), "args" | "url");
+    if let Some(field) = fields.iter_mut().find(holder) {
+        field.label.push_str(" · example to replace");
+        field.help = format!(
+            "Replace {example}, or save again to keep it. {}",
+            field.help
+        );
+    }
 }
 
 fn editor(
@@ -238,9 +265,11 @@ fn editor(
     existing: Option<String>,
     draft: Server,
     advanced: bool,
+    kept: bool,
 ) -> Result<CommandResult, String> {
     let http = draft.transport.is_http();
     let fields = editor_fields(&draft, advanced)?;
+    let incomplete = variables::any_missing(draft.transport.values());
     let token = uuid::Uuid::new_v4().to_string();
     state.pending = Some(PendingUi::McpForm {
         room: current.room.to_string(),
@@ -249,20 +278,28 @@ fn editor(
         draft: Box::new(draft),
         advanced,
     });
-    let title = if http {
-        "MCP HTTP server · save to connect and enable tools"
+    let transport = if http { "HTTP" } else { "stdio" };
+    let purpose = if incomplete {
+        "fill in the missing values, then save to connect"
+    } else if kept {
+        "check the values kept, then save to connect"
     } else {
-        "MCP stdio server · save to connect and enable tools"
+        "save to connect and enable tools"
     };
+    let title = format!("MCP {transport} server · {purpose}");
+    let mut form =
+        FormSpec::new(token, "mcp", title, fields).with_dismiss(Action::Close.to_string());
+    // A terminal lists every field and its value only without a description.
+    if !advanced {
+        form = form.with_description(if http {
+            "Connect a remote MCP server and choose its tools."
+        } else {
+            "Saving starts this program in your workspace and connects its tools to this agent."
+        });
+    }
     Ok(CommandResult::Events(vec![Event::Form {
         conversation: current.room.as_str().into(),
-        form: FormSpec::new(token, "mcp", title, fields)
-            .with_dismiss(Action::Close.to_string())
-            .with_description(if http {
-                "Connect a remote MCP server and choose its tools."
-            } else {
-                "Saving starts this program in your workspace and connects its tools to this agent."
-            }),
+        form,
     }]))
 }
 
@@ -271,22 +308,82 @@ pub(super) enum Submission {
     Connect(Box<Server>, Connector),
 }
 
-fn update_draft(draft: &mut Server, values: &FormValues, advanced: bool) -> Result<(), String> {
+/// The authentication a form chose, and the host variable of its bearer token.
+fn chosen_authentication(values: &FormValues) -> Result<(HttpAuth, Option<String>), String> {
+    let value = |name: &str| values.get(name).unwrap_or("").trim();
+    let auth = match value("auth") {
+        "oauth2" => HttpAuth::OAuth2 {
+            client_id: value("client_id").into(),
+            secret_env: value("secret_env").into(),
+            scopes: value("scopes").into(),
+            callback_port: match value("callback_port") {
+                "" => 0,
+                port => port
+                    .parse()
+                    .map_err(|_| "Enter a callback port between 1 and 65535")?,
+            },
+        },
+        "api_key" => HttpAuth::ApiKey {
+            header: value("key_header").into(),
+            variable: value("key_variable").into(),
+        },
+        "basic" => HttpAuth::Basic {
+            username: value("username").into(),
+            password_env: value("password_env").into(),
+        },
+        "bearer" => return Ok((HttpAuth::None, Some(value("bearer_env").into()))),
+        "none" => HttpAuth::None,
+        _ => return Err("Select an HTTP authentication method".into()),
+    };
+    Ok((auth, None))
+}
+
+/// Replaces `draft` with the configuration `pasted` in its form. The
+/// authentication chosen beside it applies unless the paste carries its own.
+/// Whether values the draft had stay with it.
+fn update_from_paste(
+    draft: &mut Server,
+    pasted: paste::Pasted,
+    values: &FormValues,
+) -> Result<bool, String> {
+    let authorizes = pasted.authorizes();
+    let kept = pasted.apply(draft);
+    if let Transport::Http {
+        bearer_env, auth, ..
+    } = &mut draft.transport
+        && values.get("auth").is_some()
+        && !authorizes
+    {
+        (*auth, *bearer_env) = chosen_authentication(values)?;
+    }
+    Ok(kept)
+}
+
+/// Applies a submitted form to `draft`. Whether a configuration pasted in it
+/// kept values the draft had.
+fn update_draft(draft: &mut Server, values: &FormValues, advanced: bool) -> Result<bool, String> {
     let value = |name: &str| values.get(name).unwrap_or("");
     draft.label = value("label").trim().to_owned();
+    if let Some(t) = values.get("timeout") {
+        draft.timeout_seconds = t.trim().parse().map_err(|_| "Invalid connection timeout")?;
+    }
+    let (source, key) = if draft.transport.is_http() {
+        ("url", "headers")
+    } else {
+        ("command", "environment")
+    };
+    if advanced {
+        variables::update(key, draft.transport.values_mut(), values)?;
+    }
+    if let Some(pasted) = paste::parse(value(source)) {
+        return update_from_paste(draft, pasted?, values);
+    }
     match &mut draft.transport {
-        Transport::Stdio {
-            program,
-            args,
-            environment,
-        } => {
+        Transport::Stdio { program, args, .. } => {
             if advanced {
                 *program = value("program").to_owned();
                 *args = serde_json::from_str(value("args"))
                     .map_err(|_| "Arguments must be a JSON array of strings")?;
-                *environment = serde_json::from_str(value("environment")).map_err(
-                    |_| "Environment references must be a JSON object of variable names",
-                )?;
             } else {
                 let words = shlex::split(value("command"))
                     .ok_or("The launch command has an unfinished quote or escape")?;
@@ -299,47 +396,13 @@ fn update_draft(draft: &mut Server, values: &FormValues, advanced: bool) -> Resu
             url,
             bearer_env,
             auth,
-            headers,
+            ..
         } => {
             *url = value("url").trim().into();
-            *bearer_env = None;
-            *auth = match value("auth") {
-                "oauth2" => HttpAuth::OAuth2 {
-                    client_id: value("client_id").trim().into(),
-                    secret_env: value("secret_env").trim().into(),
-                    scopes: value("scopes").trim().into(),
-                    callback_port: match value("callback_port").trim() {
-                        "" => 0,
-                        port => port
-                            .parse()
-                            .map_err(|_| "Enter a callback port between 1 and 65535")?,
-                    },
-                },
-                "api_key" => HttpAuth::ApiKey {
-                    header: value("key_header").trim().into(),
-                    variable: value("key_variable").trim().into(),
-                },
-                "basic" => HttpAuth::Basic {
-                    username: value("username").trim().into(),
-                    password_env: value("password_env").trim().into(),
-                },
-                "bearer" => {
-                    *bearer_env = Some(value("bearer_env").trim().into());
-                    HttpAuth::None
-                }
-                "none" => HttpAuth::None,
-                _ => return Err("Select an HTTP authentication method".into()),
-            };
-            if advanced {
-                *headers = serde_json::from_str(value("headers"))
-                    .map_err(|_| "Header references must be a JSON object of variable names")?;
-            }
+            (*auth, *bearer_env) = chosen_authentication(values)?;
         }
     }
-    if let Some(t) = values.get("timeout") {
-        draft.timeout_seconds = t.trim().parse().map_err(|_| "Invalid connection timeout")?;
-    }
-    Ok(())
+    Ok(false)
 }
 
 pub(super) fn submit(
@@ -363,18 +426,21 @@ pub(super) fn submit(
         return Err("This MCP form is stale".into());
     }
     let existing = id.clone();
+    let before = &draft.transport;
     let mut draft = (**draft).clone();
     let value = |name: &str| values.get(name).unwrap_or("");
-    update_draft(&mut draft, values, *advanced)?;
-    {
-        match value("next") {
-            "advanced" | "simple" => {
-                return editor(state, current, existing, draft, value("next") == "advanced")
-                    .map(Submission::Edit);
-            }
-            "save" | "" => {}
-            _ => return Err("Unknown MCP form action".into()),
-        }
+    let kept = update_draft(&mut draft, values, *advanced)?;
+    // The advanced form has a field for what a setup guide leaves to fill in,
+    // and for each value a paste kept, before the server receives it.
+    let review = kept || (!*advanced && paste::needs_review(&draft.transport, before));
+    let page = match value("next") {
+        "advanced" => Some(true),
+        "simple" => Some(false),
+        "save" | "" => review.then_some(true),
+        _ => return Err("Unknown MCP form action".into()),
+    };
+    if let Some(advanced) = page {
+        return editor(state, current, existing, draft, advanced, kept).map(Submission::Edit);
     }
     if draft.label.is_empty() {
         return Err("Enter a name for this MCP server".into());
@@ -382,6 +448,8 @@ pub(super) fn submit(
     draft.id = existing.unwrap_or_else(|| state.store.servers().unused_id(&draft.label));
     draft.validate()?;
     draft.check_credential_transport()?;
+    // Another command may know a later MCP revision.
+    draft.legacy = false;
     let connector = Connector::new(&draft, workspace)?;
     state.store.save_server(draft.clone())?;
     state.pending = None;
@@ -397,6 +465,7 @@ mod tests {
             id: "dice".into(),
             label: String::new(),
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::empty(false),
             timeout_seconds: 30,
         };
@@ -414,6 +483,82 @@ mod tests {
         );
         values.insert("command", "tool 'unfinished");
         assert!(update_draft(&mut draft, &values, false).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn an_example_to_replace_is_told_in_its_field() -> Result<(), String> {
+        let transport = Transport::Stdio {
+            program: "npx".into(),
+            args: vec!["files-mcp".into(), "/path/to/folder".into()],
+            environment: Default::default(),
+        };
+        let draft = Server {
+            id: String::new(),
+            label: "Files".into(),
+            reconnect_on_start: None,
+            legacy: false,
+            transport,
+            timeout_seconds: 30,
+        };
+        let fields = editor_fields(&draft, true)?;
+        let args = fields.iter().find(|f| f.name == "args");
+        let args = args.ok_or("Missing arguments")?;
+        assert!(args.label.ends_with("example to replace"));
+        assert!(args.help.starts_with("Replace /path/to/folder"));
+        Ok(())
+    }
+
+    /// Review finding: pasting an address over a server emptied its headers,
+    /// and with them the credential saved there.
+    #[test]
+    fn a_paste_keeps_the_values_it_does_not_mention() -> Result<(), String> {
+        let saved = |value: &str| variables::Source::Saved {
+            value: value.into(),
+        };
+        let mut draft = Server {
+            id: "remote".into(),
+            label: "Remote".into(),
+            reconnect_on_start: None,
+            legacy: false,
+            transport: Transport::Http {
+                url: "https://old.example/mcp".into(),
+                bearer_env: None,
+                auth: HttpAuth::None,
+                headers: [
+                    ("Authorization".into(), saved("Bearer fixture")),
+                    ("X-Region".into(), saved("eu")),
+                ]
+                .into(),
+            },
+            timeout_seconds: 30,
+        };
+        let mut paste = |url: &str, edits: &[(&str, &str)], advanced| {
+            let mut values: FormValues = edits.iter().copied().collect();
+            values.insert("auth", "none");
+            values.insert("url", url);
+            if !update_draft(&mut draft, &values, advanced)? {
+                return Err("The values kept must be checked".into());
+            }
+            draft.transport.validate()?;
+            let Transport::Http { headers, .. } = &draft.transport else {
+                return Err("Expected HTTP".into());
+            };
+            Ok::<_, String>(headers.clone())
+        };
+        let kept = paste(r#"{"url":"https://new.example/mcp"}"#, &[], false)?;
+        assert_eq!(kept.len(), 2);
+        // What the same form edits beside the paste applies too.
+        let edits = [("headers-1", "us"), ("headers", "X-Team=a")];
+        let edited = paste(r#"{"url":"https://new.example/mcp"}"#, &edits, true)?;
+        assert!(edited["X-Region"] == saved("us") && edited["X-Team"] == saved("a"));
+        // Header names have no case, and a new credential replaces the old one.
+        let replaced = paste(
+            r#"{"url":"https://new.example/mcp","headers":{"x-region":"ca","authorization":"Bearer ${PATH}"}}"#,
+            &[],
+            false,
+        )?;
+        assert!(replaced["x-region"] == saved("ca") && replaced.len() == 2);
         Ok(())
     }
 }

@@ -138,6 +138,7 @@ fn fixture_server(m: &Mock) -> Server {
         label: "Dice".into(),
         timeout_seconds: 5,
         reconnect_on_start: None,
+        legacy: false,
         transport: Transport::Http {
             url: format!("{}/mcp", m.base),
             auth: HttpAuth::OAuth2 {
@@ -310,6 +311,7 @@ async fn basic_and_api_key_send_the_configured_header() {
             id: "fixture".into(),
             label: "Remote".into(),
             reconnect_on_start: None,
+            legacy: false,
             transport: Transport::Http {
                 url,
                 auth,
