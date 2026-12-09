@@ -1,14 +1,24 @@
 # Changelog
 
-## Unreleased
+## [0.9.0]
 
 - Embedded Uzu is updated to 0.7.12. Mirai models now live in `~/.cache/mirai/models`, in a folder named after each repository. **The first time Uzu starts, it deletes models stored by 0.8.1 and earlier in `~/.cache/mirai/models/mirai`.** Install them again in **/models → Browse Mirai**. Qwen4-35B-A3B-M is downloaded at its new revision. A conversation cache saved by 0.8.1 can be read again from the start on its next turn. On Linux, Uzu 0.7.12 adds experimental Vulkan support for mixture-of-experts models such as Qwen4-35B-A3B-M. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
 - Rolling back to 0.8.1 after using Uzu requires installing its Mirai models again, because 0.8.1 cannot read the new model folders. Updating again then deletes the models 0.8.1 installed.
-- On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
 - Add an MCP server by pasting the JSON configuration from its setup guide. RoomKit fills in the name, command and variables, and asks only for the values the guide leaves as examples. Advanced settings show one field per environment variable or HTTP header. Values are saved privately for the project, with secrets masked, or read from `${HOST_VARIABLE}`. RoomKit Code 0.8.1 and earlier cannot read `mcp.json` once it holds a saved value.
 - Stdio servers configured in `/mcp` now connect when their SDK stops on requests from later MCP revisions, as the Python SDK 1.3 does. RoomKit starts them again with the earlier handshake and remembers it for the next start.
+- An MCP tool call is no longer stopped after 30 seconds. It has the same limit as other tool calls: 130 seconds, or an hour in an [unattended run](USER_GUIDE.md#unattended-runs). When a server of MCP 2026-07-28 answers a tool call with a task, RoomKit follows the task to its result, where the call failed with `Unexpected response type`. If the call ends first, the server is asked to cancel the task.
+- On Anthropic's API, recent Claude models such as Claude Opus 5.5 and Fable 5.2 no longer stop a turn with HTTP 400 when the instructions, tools or earlier messages changed after Claude reasoned. RoomKit asks the API to drop that reasoning, and the turn goes on.
+- When a tool found with `find_tools` fails or is denied, Claude still sees its description and can call it again correctly. It used to guess the arguments without it. A failure with no message now tells Claude that the call failed.
+- In a conversation where Claude found tools with `find_tools`, later turns no longer start with a search of their own, which Claude could mention in its answer. This also holds after a restart.
 - When a local Uzu model does not fit in the GPU memory, the error says so and suggests lowering the agent's context capacity, closing other applications that use the GPU, or choosing a smaller model. It read "Engine execution failed" before. On a 12 GB card, Qwen3.5-9B-M with its speculator needs about 11 GB while it loads at a 262,144-token capacity, and about 9 GB at 131,072.
+- In the desktop app, images in a conversation appear as thumbnails that keep their proportions. Open one to view it larger and save the full PNG.
+- In the desktop app, deleting the open conversation from the conversation history keeps the history on screen. It used to switch to a new, empty conversation.
+- In the desktop app on macOS, clicking to move the cursor completes an accent typed with a dead key, or any other text being composed.
 - In the desktop settings, a long label such as `SPOTIFY_CLIENT_SECRET` no longer runs into its value: the label column widens, or the section stacks its labels above their values.
+- On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
+- During a voice call, echo cancellation stays in step when the computer briefly falls behind the audio devices. The assistant could hear its own voice for about a second.
+
+Desktop and terminal binaries support Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu requires macOS 27+ on Apple Silicon, or a Vulkan 1.3 driver on Linux, where it is experimental. Before rolling back to 0.8.1, read the Uzu and MCP items above: 0.8.1 cannot read the new Mirai model folders, nor an `mcp.json` that holds a saved value.
 
 ## [0.8.1]
 
