@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 roomkit-code = { path = "..", version = "0.8.1" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "494493b8c03d287d56720e0baadccf1d577d48c2" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "b83bc7fe02961e0245133a89e402a111dbb75d7d" }
 
 # The Linux distribution supports both Wayland and X11 sessions.
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Embedded Uzu is updated to 0.7.12. Mirai models now live in `~/.cache/mirai/models`, in a folder named after each repository. **The first time Uzu starts, it deletes models stored by 0.8.1 and earlier in `~/.cache/mirai/models/mirai`.** Install them again in **/models → Browse Mirai**. Qwen4-35B-A3B-M is downloaded at its new revision. A conversation cache saved by 0.8.1 can be read again from the start on its next turn. On Linux, Uzu 0.7.12 adds experimental Vulkan support for mixture-of-experts models such as Qwen4-35B-A3B-M. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
+- Rolling back to 0.8.1 after using Uzu requires installing its Mirai models again, because 0.8.1 cannot read the new model folders. Updating again then deletes the models 0.8.1 installed.
 - On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
 
 ## [0.8.1]

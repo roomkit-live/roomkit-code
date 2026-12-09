@@ -736,12 +736,16 @@ cargo run --locked --manifest-path desktop/Cargo.toml -- --gui
 On Linux, Uzu needs a graphics card with a Vulkan 1.3 driver. To check yours,
 install `vulkan-tools` and run `vulkaninfo --summary`: `apiVersion` must be 1.3 or
 later. Without a suitable card, Uzu uses Mesa's software driver when it is
-installed, which is slow. Choose a dense model such as Qwen3.5-0.8B-M. Qwen4-35B-A3B-M needs mixture-of-experts kernels that Uzu 0.7.10 implements on Metal. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.10/README.md#development).
+installed, which is slow. Start with a dense model such as Qwen3.5-0.8B-M. Uzu 0.7.12 adds the Vulkan mixture-of-experts kernels that Qwen4-35B-A3B-M needs, but this support is new. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.12/README.md#development).
 
 Open **/providers → Set up Uzu** and name the connection. Save, choose an installed Mirai model and create the agent.
 Use **/models → Browse Mirai** to install a missing checkpoint first. Uzu
-reuses the matching revision in `~/.cache/mirai`. If Mirai publishes a new
-revision, the model library shows whether that revision is installed.
+keeps each model in `~/.cache/mirai/models`, in a folder named after its
+repository, such as `trymirai--Qwen4-35B-A3B-M`, and reuses the installed
+revision. If Mirai publishes a new revision, the model library shows whether
+that revision is installed. Models stored by RoomKit Code 0.8.1 and earlier, in
+`~/.cache/mirai/models/mirai`, are deleted the first time Uzu starts and must
+be installed again.
 
 Profiles created during the text-chat preview keep their existing tool permissions.
 To enable file reads for one of these agents, open **/agents**, choose the agent and select **Edit agent**. Add `read` in **Tools** and save. New agents on tool-capable models start with
