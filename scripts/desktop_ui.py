@@ -50,9 +50,62 @@ def verify_window_icon(window):
     assert '"live.roomkit.Code"' in property("WM_CLASS")
 
 
+def settled_extents(node, timeout=8, still=0.6):
+    """The node's screen bounds once they have not moved for `still` seconds.
+
+    While a sheet closes, the content below it keeps an intermediate layout
+    for a moment, then moves when the window header returns: a click on the
+    intermediate position lands on whatever is there afterwards.
+    """
+    def bounds():
+        box = node.get_extents(Atspi.CoordType.SCREEN)
+        return box.x, box.y, box.width, box.height
+
+    previous = bounds()
+    since = time.monotonic()
+    while time.monotonic() - since < timeout:
+        time.sleep(0.1)
+        current = bounds()
+        if current != previous:
+            previous, since = current, time.monotonic()
+        elif time.monotonic() - since >= still:
+            return current
+    raise AssertionError(f"{node.get_name()!r} kept moving for {timeout}s")
+
+
+def focused(node):
+    return node.get_state_set().contains(Atspi.StateType.FOCUSED)
+
+
 def click(node):
-    bounds = node.get_extents(Atspi.CoordType.SCREEN)
-    xdo("mousemove", str(bounds.x + bounds.width // 2), str(bounds.y + bounds.height // 2), "click", "1")
+    # A button can remove itself from the tree: ask before clicking it.
+    entry = node.get_role() == Atspi.Role.ENTRY
+    for _ in range(2):
+        x, y, width, height = settled_extents(node)
+        xdo("mousemove", str(x + width // 2), str(y + height // 2), "click", "1")
+        if not entry:
+            return
+        # Typing follows: the click must have given the field the keyboard.
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            if focused(node):
+                return
+            time.sleep(0.1)
+    raise AssertionError(f"Clicking {node.get_name()!r} did not focus it")
+
+
+def clear_entry(find, name, process):
+    """Empty the focused text field `name` and confirm it.
+
+    Accessibility keeps the last text of a field emptied with ctrl+a and
+    BackSpace, so the check types a marker and expects it alone. The field is
+    looked up on each read: the view can replace it with a new node.
+    """
+    wait_for(lambda: focused(find(name, Atspi.Role.ENTRY)), f"{name} focused before clearing", process)
+    xdo("key", "ctrl+a", "BackSpace")
+    xdo("type", "x")
+    wait_for(lambda: Atspi.Text.get_text(find(name, Atspi.Role.ENTRY), 0, -1) == "x", f"{name} cleared", process)
+    xdo("key", "BackSpace")
 
 
 def select_setting(find, name):

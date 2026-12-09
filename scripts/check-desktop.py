@@ -24,7 +24,9 @@ from desktop_profiles import (
     seed_connections,
 )
 from desktop_recipients import verify_recipients
-from desktop_ui import Atspi, check_locked_setting, click, control, descendants, verify_window_icon, wait_for, xdo
+from desktop_ui import (
+    Atspi, check_locked_setting, clear_entry, click, control, descendants, verify_window_icon, wait_for, xdo,
+)
 from fixture_model import Model, call
 from pty_checks import model_fixture_env, screen_text, wait_for_exit
 
@@ -265,7 +267,7 @@ def desktop(binary, args, env, project, model):
             editor = find("Message", Atspi.Role.ENTRY)
             assert Atspi.Text.get_text(editor, 0, -1) == "Voice draft"
             click(editor)
-            xdo("key", "ctrl+a", "BackSpace")
+            clear_entry(find, "Message", process)
             inspect_completions(find, process)
             click(find("Message", Atspi.Role.ENTRY))
             xdo("type", "Write the note.")
@@ -289,7 +291,8 @@ def desktop(binary, args, env, project, model):
                 xdo("type", "Follow up")
                 find("Enter sends to the running turn at its next step.", Atspi.Role.LABEL)
                 find("Send now", Atspi.Role.PUSH_BUTTON)
-                xdo("key", "ctrl+a", "BackSpace")
+                # Before the reply is released: its permission prompt takes the focus.
+                clear_entry(find, "Message", process)
             finally:
                 release.set()
             connection_file = project.parent / "state" / "connections.json"
