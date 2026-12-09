@@ -94,18 +94,22 @@ def click(node):
     raise AssertionError(f"Clicking {node.get_name()!r} did not focus it")
 
 
-def clear_entry(find, name, process):
+def clear_entry(find, name, process, emptied=None):
     """Empty the focused text field `name` and confirm it.
 
     Accessibility keeps the last text of a field emptied with ctrl+a and
     BackSpace, so the check types a marker and expects it alone. The field is
-    looked up on each read: the view can replace it with a new node.
+    looked up on each read: the view can replace it with a new node. Where
+    the window shows something only while the field holds text, `emptied`
+    confirms that the last BackSpace has been handled too.
     """
     wait_for(lambda: focused(find(name, Atspi.Role.ENTRY)), f"{name} focused before clearing", process)
     xdo("key", "ctrl+a", "BackSpace")
     xdo("type", "x")
     wait_for(lambda: Atspi.Text.get_text(find(name, Atspi.Role.ENTRY), 0, -1) == "x", f"{name} cleared", process)
     xdo("key", "BackSpace")
+    if emptied:
+        wait_for(emptied, f"{name} empty", process)
 
 
 def select_setting(find, name):

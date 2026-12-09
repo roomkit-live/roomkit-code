@@ -289,10 +289,14 @@ def desktop(binary, args, env, project, model):
                          "elapsed working time", process)
                 click(find("Message", Atspi.Role.ENTRY))
                 xdo("type", "Follow up")
-                find("Enter sends to the running turn at its next step.", Atspi.Role.LABEL)
+                steer_hint = "Enter sends to the running turn at its next step."
+                find(steer_hint, Atspi.Role.LABEL)
                 find("Send now", Atspi.Role.PUSH_BUTTON)
-                # Before the reply is released: its permission prompt takes the focus.
-                clear_entry(find, "Message", process)
+                # Before the reply is released: its permission prompt takes the focus,
+                # and a BackSpace it receives leaves the marker in the next draft.
+                # The hint shows only while the draft holds text.
+                clear_entry(find, "Message", process,
+                            emptied=lambda: control(steer_hint, Atspi.Role.LABEL) is None)
             finally:
                 release.set()
             connection_file = project.parent / "state" / "connections.json"
