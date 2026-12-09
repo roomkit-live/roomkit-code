@@ -737,6 +737,7 @@ On Linux, Uzu needs a graphics card with a Vulkan 1.3 driver. To check yours,
 install `vulkan-tools` and run `vulkaninfo --summary`: `apiVersion` must be 1.3 or
 later. Without a suitable card, Uzu uses Mesa's software driver when it is
 installed, which is slow. Start with a dense model such as Qwen3.5-0.8B-M. Uzu 0.7.12 adds the Vulkan mixture-of-experts kernels that Qwen4-35B-A3B-M needs, but this support is new. Hardware and model support depend on [Uzu's experimental Vulkan implementation](https://github.com/trymirai/uzu/blob/0.7.12/README.md#development).
+The model must fit in the card's memory while it loads, and a larger context capacity needs more: on a 12 GB card, Qwen3.5-9B-M needs about 11 GB at 262,144 tokens and about 9 GB at 131,072. When it does not fit, the error says so; lower the agent's context capacity.
 
 Open **/providers → Set up Uzu** and name the connection. Save, choose an installed Mirai model and create the agent.
 Use **/models → Browse Mirai** to install a missing checkpoint first. Uzu

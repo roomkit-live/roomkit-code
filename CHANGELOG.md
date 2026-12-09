@@ -7,6 +7,8 @@
 - On macOS, starting a voice call no longer changes the sample rate of the microphone for the whole system. It could silence the microphone of another application already listening.
 - Add an MCP server by pasting the JSON configuration from its setup guide. RoomKit fills in the name, command and variables, and asks only for the values the guide leaves as examples. Advanced settings show one field per environment variable or HTTP header. Values are saved privately for the project, with secrets masked, or read from `${HOST_VARIABLE}`. RoomKit Code 0.8.1 and earlier cannot read `mcp.json` once it holds a saved value.
 - Stdio servers configured in `/mcp` now connect when their SDK stops on requests from later MCP revisions, as the Python SDK 1.3 does. RoomKit starts them again with the earlier handshake and remembers it for the next start.
+- When a local Uzu model does not fit in the GPU memory, the error says so and suggests lowering the agent's context capacity, closing other applications that use the GPU, or choosing a smaller model. It read "Engine execution failed" before. On a 12 GB card, Qwen3.5-9B-M with its speculator needs about 11 GB while it loads at a 262,144-token capacity, and about 9 GB at 131,072.
+- In the desktop settings, a long label such as `SPOTIFY_CLIENT_SECRET` no longer runs into its value: the label column widens, or the section stacks its labels above their values.
 
 ## [0.8.1]
 
