@@ -40,19 +40,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "accesskit_atspi_common"
-version = "0.21.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
-dependencies = [
- "accesskit",
- "accesskit_consumer",
- "atspi-common",
- "phf",
- "serde",
- "zvariant",
-]
-
-[[package]]
 name = "accesskit_consumer"
 version = "0.39.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -60,49 +47,6 @@ checksum = "f3da8f27636015191b2264ee1df681503170a632cafd832fdc1edfdd4e3a2fd3"
 dependencies = [
  "accesskit",
  "hashbrown 0.17.2",
-]
-
-[[package]]
-name = "accesskit_macos"
-version = "0.27.2"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
-dependencies = [
- "accesskit",
- "accesskit_consumer",
- "hashbrown 0.17.2",
- "objc2 0.5.3",
- "objc2-app-kit 0.2.2",
- "objc2-foundation 0.2.2",
-]
-
-[[package]]
-name = "accesskit_unix"
-version = "0.24.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
-dependencies = [
- "accesskit",
- "accesskit_atspi_common",
- "async-channel",
- "async-executor",
- "async-task",
- "atspi",
- "futures-lite",
- "futures-util",
- "serde",
- "zbus",
-]
-
-[[package]]
-name = "accesskit_windows"
-version = "0.35.2"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
-dependencies = [
- "accesskit",
- "accesskit_consumer",
- "hashbrown 0.17.2",
- "static_assertions",
- "windows",
- "windows-core",
 ]
 
 [[package]]
@@ -197,6 +141,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc-no-stdlib"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e76a019e91224d279006ff972f1e984179a6e9feb050adba6ce8274aef23195"
+dependencies = [
+ "alloc-no-stdlib",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -223,6 +182,12 @@ dependencies = [
  "libc",
  "pkg-config",
 ]
+
+[[package]]
+name = "ambient-authority"
+version = "0.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b"
 
 [[package]]
 name = "android-activity"
@@ -1003,6 +968,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
 
 [[package]]
+name = "brotli-decompressor"
+version = "5.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a32acac15fe1967bc3986b2a6347dffc965602354ea6f450ad07e8bfd253583"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+]
+
+[[package]]
 name = "bs58"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1096,6 +1071,36 @@ dependencies = [
  "rustix 0.38.44",
  "wayland-backend",
  "wayland-client",
+]
+
+[[package]]
+name = "cap-primitives"
+version = "4.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18"
+dependencies = [
+ "ambient-authority",
+ "fs-set-times",
+ "io-extras",
+ "io-lifetimes 3.0.2",
+ "ipnet",
+ "maybe-owned",
+ "rustix 1.1.6",
+ "rustix-linux-procfs",
+ "windows-sys 0.61.2",
+ "winx",
+]
+
+[[package]]
+name = "cap-std"
+version = "4.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8"
+dependencies = [
+ "cap-primitives",
+ "io-extras",
+ "io-lifetimes 3.0.2",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -1665,6 +1670,15 @@ name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+
+[[package]]
+name = "cvt"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2ae9bf77fbf2d39ef573205d554d87e86c12f1994e9ea335b0651b9b278bcf1"
+dependencies = [
+ "cfg-if",
+]
 
 [[package]]
 name = "darling"
@@ -2372,6 +2386,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs-set-times"
+version = "0.20.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
+dependencies = [
+ "io-lifetimes 2.0.4",
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "fs2"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2379,6 +2404,20 @@ checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
 dependencies = [
  "libc",
  "winapi",
+]
+
+[[package]]
+name = "fs_at"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14af6c9694ea25db25baa2a1788703b9e7c6648dcaeeebeb98f7561b5384c036"
+dependencies = [
+ "aligned",
+ "cfg-if",
+ "cvt",
+ "libc",
+ "nix 0.29.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3197,6 +3236,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "io-extras"
+version = "0.19.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
+dependencies = [
+ "io-lifetimes 3.0.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "io-lifetimes"
+version = "2.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983"
+
+[[package]]
+name = "io-lifetimes"
+version = "3.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b28156deaa5fb6c0f06c23351eefb194a4bc8e3a0e934c3cb13ff8496aa30481"
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3825,6 +3886,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "maybe-owned"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
+
+[[package]]
 name = "maybe-rayon"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4043,7 +4110,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -4151,6 +4218,18 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nix"
+version = "0.29.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71e2746dc3a24dd78b3cfcb7be93368c6de9963d30f43a6a73998a9cf4b17b46"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
 
 [[package]]
 name = "nix"
@@ -4442,21 +4521,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "objc2-av-foundation"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "478ae33fcac9df0a18db8302387c666b8ef08a3e2d62b510ca4fc278a384b6c0"
-dependencies = [
- "bitflags 2.13.2",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-media",
- "objc2-core-video",
- "objc2-foundation 0.3.2",
-]
-
-[[package]]
 name = "objc2-avf-audio"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4574,21 +4638,6 @@ dependencies = [
  "objc2 0.5.3",
  "objc2-contacts",
  "objc2-foundation 0.2.2",
-]
-
-[[package]]
-name = "objc2-core-media"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05ec576860167a15dd9fce7fbee7512beb4e31f532159d3482d1f9c6caedf31d"
-dependencies = [
- "bitflags 2.13.2",
- "dispatch2",
- "objc2 0.6.5",
- "objc2-core-audio",
- "objc2-core-audio-types",
- "objc2-core-foundation",
- "objc2-core-video",
 ]
 
 [[package]]
@@ -4907,9 +4956,9 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
 name = "owned_ttf_parser"
-version = "0.25.1"
+version = "0.25.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+checksum = "9940e65afd456f5d960fb31337ddc19f3ab0d29683527145bde9b68d6a1cf17f"
 dependencies = [
  "ttf-parser",
 ]
@@ -4982,7 +5031,7 @@ checksum = "9c4482d912d7671a7cd2089794f90ef3bb5f5f8c738230fb0fcd50fa020f0ed3"
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "fontique",
  "harfrust",
@@ -5287,7 +5336,7 @@ dependencies = [
 [[package]]
 name = "procwatch"
 version = "0.1.0"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "libc",
 ]
@@ -6012,7 +6061,7 @@ dependencies = [
 [[package]]
 name = "roomkit"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=affe9700f579ba903021feb453cd854941fd92c4#affe9700f579ba903021feb453cd854941fd92c4"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
 dependencies = [
  "bytes",
  "futures-core",
@@ -6035,7 +6084,7 @@ dependencies = [
 [[package]]
 name = "roomkit-ai"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=affe9700f579ba903021feb453cd854941fd92c4#affe9700f579ba903021feb453cd854941fd92c4"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
 dependencies = [
  "base64 0.23.1",
  "fancy-regex 0.20.2",
@@ -6080,7 +6129,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "agent-client-protocol",
  "async-stream",
@@ -6148,7 +6197,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code-desktop"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "roomkit-code",
  "roomkit-gui",
@@ -6158,7 +6207,7 @@ dependencies = [
 [[package]]
 name = "roomkit-core"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=affe9700f579ba903021feb453cd854941fd92c4#affe9700f579ba903021feb453cd854941fd92c4"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
 dependencies = [
  "jiff 0.2.46",
  "serde",
@@ -6172,14 +6221,16 @@ dependencies = [
 [[package]]
 name = "roomkit-gui"
 version = "0.1.0"
-source = "git+https://github.com/roomkit-live/roomkit-gui?rev=7d7a94751a53efb09233a3a0a5ddabb30d2aef8b#7d7a94751a53efb09233a3a0a5ddabb30d2aef8b"
+source = "git+https://github.com/roomkit-live/roomkit-gui?rev=14513459384efe9c750bd8e9bd025b636c1dcfdc#14513459384efe9c750bd8e9bd025b636c1dcfdc"
 dependencies = [
  "base64 0.23.1",
+ "cap-std",
  "image",
  "jiff 0.2.46",
  "roomkit-tui",
  "rune",
  "rune-kit",
+ "rustix 1.1.6",
  "tempfile",
 ]
 
@@ -6197,7 +6248,7 @@ dependencies = [
 [[package]]
 name = "roomkit-mcp"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=affe9700f579ba903021feb453cd854941fd92c4#affe9700f579ba903021feb453cd854941fd92c4"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -6226,7 +6277,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-anthropic"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "reqwest 0.13.5",
  "roomkit",
@@ -6241,7 +6292,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-client"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "bytes",
  "futures-core",
@@ -6267,7 +6318,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-gemini"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -6289,7 +6340,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-http"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "openssl-probe",
  "rustls",
@@ -6302,7 +6353,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-llamacpp"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "flate2",
  "futures-util",
@@ -6325,7 +6376,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-local-audio"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "bytes",
  "cpal 0.17.3",
@@ -6340,7 +6391,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-openai"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -6362,7 +6413,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-python-forms"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -6373,7 +6424,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-redis"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "redis",
  "roomkit",
@@ -6385,7 +6436,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-sqlite"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "roomkit",
  "roomkit-core",
@@ -6400,7 +6451,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-system-one"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "roomkit-ai",
  "serde",
@@ -6410,7 +6461,7 @@ dependencies = [
 [[package]]
 name = "roomkit-providers-uzu"
 version = "0.1.0-alpha.1"
-source = "git+https://github.com/roomkit-live/roomkit-providers?rev=6d9ab3707bf62cf7b888173b7a80bdaac171f1a8#6d9ab3707bf62cf7b888173b7a80bdaac171f1a8"
+source = "git+https://github.com/roomkit-live/roomkit-providers?rev=b69c31e87c84745bf86c988aae5e9967ce72b5a0#b69c31e87c84745bf86c988aae5e9967ce72b5a0"
 dependencies = [
  "base64 0.22.1",
  "objc2 0.6.5",
@@ -6429,7 +6480,7 @@ dependencies = [
 [[package]]
 name = "roomkit-realtime"
 version = "0.3.0"
-source = "git+https://github.com/roomkit-live/roomkit-rs?rev=affe9700f579ba903021feb453cd854941fd92c4#affe9700f579ba903021feb453cd854941fd92c4"
+source = "git+https://github.com/roomkit-live/roomkit-rs?rev=2a58f6009bebea143b45ccd1486875e5cee7b1ef#2a58f6009bebea143b45ccd1486875e5cee7b1ef"
 dependencies = [
  "bytes",
  "futures-core",
@@ -6446,8 +6497,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-agents"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "roomkit-tools-core",
  "schemars 1.2.3",
@@ -6458,8 +6509,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-code"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "roomkit-tools-core",
  "schemars 1.2.3",
@@ -6476,8 +6527,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-coding-agent"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "roomkit",
  "roomkit-ai",
@@ -6494,8 +6545,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-computer-use"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -6511,8 +6562,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-core"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -6522,8 +6573,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-docs"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "roomkit-tools-core",
  "schemars 1.2.3",
@@ -6536,25 +6587,29 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-fs"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
+ "fs_at",
+ "futures-util",
  "globset",
  "ignore",
  "regex",
  "roomkit-tools-core",
+ "rustix 1.1.6",
  "schemars 1.2.3",
  "serde",
  "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-util",
+ "trash",
 ]
 
 [[package]]
 name = "roomkit-tools-http"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "reqwest 0.13.5",
  "roomkit-tools-core",
@@ -6566,8 +6621,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-image"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -6581,8 +6636,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-memory"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "roomkit-tools-core",
  "schemars 1.2.3",
@@ -6596,8 +6651,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-plans"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "roomkit-tools-core",
  "schemars 1.2.3",
@@ -6608,8 +6663,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-process"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "futures-core",
  "roomkit-tools-core",
@@ -6623,8 +6678,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-roomkit"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "futures-core",
  "roomkit",
@@ -6649,8 +6704,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-search"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "reqwest 0.13.5",
  "roomkit-tools-core",
@@ -6665,8 +6720,8 @@ dependencies = [
 
 [[package]]
 name = "roomkit-tools-web"
-version = "0.2.0"
-source = "git+https://github.com/roomkit-live/roomkit-tools?rev=f69525c5eacad9d832c8a0779f6f130bb7079df2#f69525c5eacad9d832c8a0779f6f130bb7079df2"
+version = "0.4.0"
+source = "git+https://github.com/roomkit-live/roomkit-tools?rev=16c23c258a672bdfcada9d3fc2938a6492ca9e22#16c23c258a672bdfcada9d3fc2938a6492ca9e22"
 dependencies = [
  "htmlmark",
  "reqwest 0.13.5",
@@ -6681,7 +6736,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=a088a2d59aecd1b7f967ad8eeb3e86276ac92adc#a088a2d59aecd1b7f967ad8eeb3e86276ac92adc"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36#9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -6701,7 +6756,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-engine"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=a088a2d59aecd1b7f967ad8eeb3e86276ac92adc#a088a2d59aecd1b7f967ad8eeb3e86276ac92adc"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36#9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36"
 dependencies = [
  "base64 0.23.1",
  "png",
@@ -6722,7 +6777,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=a088a2d59aecd1b7f967ad8eeb3e86276ac92adc#a088a2d59aecd1b7f967ad8eeb3e86276ac92adc"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36#9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36"
 dependencies = [
  "serde",
  "serde_json",
@@ -6731,7 +6786,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=a088a2d59aecd1b7f967ad8eeb3e86276ac92adc#a088a2d59aecd1b7f967ad8eeb3e86276ac92adc"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36#9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36"
 dependencies = [
  "roomkit-tui-protocol",
 ]
@@ -6757,14 +6812,10 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "accesskit",
  "accesskit_android",
- "accesskit_macos",
- "accesskit_unix",
- "accesskit_windows",
- "arboard",
  "async-channel",
  "async-executor",
  "async-io",
@@ -6792,6 +6843,9 @@ dependencies = [
  "procwatch",
  "raw-window-handle",
  "rfd",
+ "rune-accesskit-macos",
+ "rune-accesskit-unix",
+ "rune-accesskit-windows",
  "rune-core",
  "rune-edit",
  "rune-gpu",
@@ -6799,10 +6853,14 @@ dependencies = [
  "rune-media",
  "rune-motion",
  "rune-paint",
+ "rune-present",
+ "rune-preview",
+ "rune-render",
  "rune-spell",
  "rune-staging",
  "rune-taffy",
  "rune-text",
+ "rune-transfer",
  "rustc-demangle",
  "rustc-hash 2.1.3",
  "serde",
@@ -6823,7 +6881,6 @@ dependencies = [
  "windows-registry",
  "windows-sys 0.61.2",
  "winit",
- "wl-clipboard-rs",
  "x11rb",
  "xkbcommon-dl",
  "zbus",
@@ -6831,9 +6888,65 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-accesskit-atspi-common"
+version = "0.21.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "atspi-common",
+ "phf",
+ "serde",
+ "zvariant",
+]
+
+[[package]]
+name = "rune-accesskit-macos"
+version = "0.27.2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "hashbrown 0.17.2",
+ "objc2 0.5.3",
+ "objc2-app-kit 0.2.2",
+ "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "rune-accesskit-unix"
+version = "0.24.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "accesskit",
+ "async-channel",
+ "async-executor",
+ "async-task",
+ "atspi",
+ "futures-lite",
+ "futures-util",
+ "rune-accesskit-atspi-common",
+ "serde",
+ "zbus",
+]
+
+[[package]]
+name = "rune-accesskit-windows"
+version = "0.35.2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "accesskit",
+ "accesskit_consumer",
+ "hashbrown 0.17.2",
+ "static_assertions",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "rune-core"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "js-sys",
  "libc",
@@ -6852,7 +6965,7 @@ dependencies = [
 [[package]]
 name = "rune-edit"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "js-sys",
  "parley",
@@ -6866,7 +6979,7 @@ dependencies = [
 [[package]]
 name = "rune-gpu"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "blake3",
  "bytemuck",
@@ -6879,9 +6992,9 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "parking_lot",
  "pollster",
+ "procwatch",
  "raw-window-metal",
  "rune-core",
- "rune-motion",
  "rune-staging",
  "wayland-client",
  "wayland-protocols",
@@ -6894,7 +7007,7 @@ dependencies = [
 [[package]]
 name = "rune-headless"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "rune",
 ]
@@ -6902,16 +7015,21 @@ dependencies = [
 [[package]]
 name = "rune-highlights"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
+ "js-sys",
+ "rustc-hash 2.1.3",
  "unicode-ident",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
  "wasmparser",
+ "web-sys",
 ]
 
 [[package]]
 name = "rune-image"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "blake3",
  "image",
@@ -6921,6 +7039,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "png",
+ "procwatch",
  "resvg",
  "rune-core",
  "wasm-bindgen",
@@ -6931,12 +7050,20 @@ dependencies = [
 [[package]]
 name = "rune-justify"
 version = "0.1.0"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 
 [[package]]
 name = "rune-kit"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "rune-kit-core",
+]
+
+[[package]]
+name = "rune-kit-core"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "icu_normalizer",
  "procwatch",
@@ -6951,7 +7078,7 @@ dependencies = [
 [[package]]
 name = "rune-media"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "ash",
  "blake3",
@@ -6959,10 +7086,8 @@ dependencies = [
  "bytemuck",
  "libc",
  "objc2 0.6.5",
- "objc2-av-foundation",
  "objc2-core-foundation",
  "objc2-core-graphics",
- "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-io-surface",
@@ -6981,12 +7106,12 @@ dependencies = [
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 
 [[package]]
 name = "rune-paint"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "bytemuck",
  "half",
@@ -6995,13 +7120,65 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-present"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "bytemuck",
+ "procwatch",
+ "rune-core",
+ "rune-motion",
+ "rune-paint",
+ "rustc-hash 2.1.3",
+]
+
+[[package]]
+name = "rune-preview"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "blake3",
+ "libc",
+ "serde_json",
+]
+
+[[package]]
+name = "rune-render"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "blake3",
+ "bytemuck",
+ "libc",
+ "objc2 0.6.5",
+ "pollster",
+ "procwatch",
+ "rune-core",
+ "rune-gpu",
+ "rune-image",
+ "rune-media",
+ "rune-motion",
+ "rune-paint",
+ "rune-present",
+ "rune-staging",
+ "rune-text",
+ "rustc-hash 2.1.3",
+ "web-sys",
+ "wgpu",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "rune-spell"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
+ "block2 0.6.2",
  "js-sys",
+ "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "procwatch",
  "rune-core",
  "rustc-hash 2.1.3",
  "spellbook",
@@ -7016,7 +7193,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "wgpu",
  "windows",
@@ -7025,7 +7202,7 @@ dependencies = [
 [[package]]
 name = "rune-taffy"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "stacker",
  "taffy",
@@ -7034,12 +7211,14 @@ dependencies = [
 [[package]]
 name = "rune-text"
 version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
+ "brotli-decompressor",
  "bytemuck",
  "fontique",
  "icu_properties",
  "icu_segmenter",
+ "js-sys",
  "libc",
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -7056,6 +7235,7 @@ dependencies = [
  "skrifa",
  "unicode-segmentation",
  "wasm-bindgen",
+ "web-sys",
  "windows",
  "windows-core",
  "windows-sys 0.61.2",
@@ -7066,11 +7246,44 @@ dependencies = [
 [[package]]
 name = "rune-tiny-skia-path"
 version = "0.11.4"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "arrayref",
  "bytemuck",
  "strict-num",
+]
+
+[[package]]
+name = "rune-transfer"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
+dependencies = [
+ "arboard",
+ "block2 0.6.2",
+ "image",
+ "js-sys",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "png",
+ "rune-core",
+ "rune-edit",
+ "rune-image",
+ "rustc-hash 2.1.3",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "windows",
+ "windows-core",
+ "windows-sys 0.61.2",
+ "wl-clipboard-rs",
+ "x11rb",
+ "zeroize",
 ]
 
 [[package]]
@@ -7139,6 +7352,16 @@ dependencies = [
  "libc",
  "linux-raw-sys 0.12.1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "rustix-linux-procfs"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fc84bf7e9aa16c4f2c758f27412dc9841341e16aa682d9c7ac308fe3ee12056"
+dependencies = [
+ "once_cell",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -7331,7 +7554,7 @@ dependencies = [
 [[package]]
 name = "sctk-adwaita"
 version = "0.10.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "ab_glyph",
  "log",
@@ -8738,6 +8961,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "trash"
+version = "5.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7363f9516b65bd2e855f4e6c3338b1a98efc2773c25349c958908897e1170ded"
+dependencies = [
+ "jiff 1.0.3",
+ "libc",
+ "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "once_cell",
+ "percent-encoding",
+ "scopeguard",
+ "urlencoding",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "tree-sitter"
 version = "0.27.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8940,6 +9182,12 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
+
+[[package]]
+name = "urlencoding"
+version = "2.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "usvg"
@@ -9550,7 +9798,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -9940,7 +10188,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/anomalyco/rune?rev=7dcd352858a84d93346fc734a16d71c33c8e5bb2#7dcd352858a84d93346fc734a16d71c33c8e5bb2"
+source = "git+https://github.com/anomalyco/rune?rev=ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0#ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0"
 dependencies = [
  "ahash",
  "android-activity",
@@ -9995,6 +10243,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winx"
+version = "0.36.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
+dependencies = [
+ "bitflags 2.13.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

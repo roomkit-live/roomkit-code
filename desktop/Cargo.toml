@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "roomkit-code-desktop"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -14,12 +14,12 @@ name = "roomkit-code"
 path = "src/main.rs"
 
 [dependencies]
-roomkit-code = { path = "..", version = "0.9.0" }
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "7d7a94751a53efb09233a3a0a5ddabb30d2aef8b" }
+roomkit-code = { path = "..", version = "0.10.0" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "14513459384efe9c750bd8e9bd025b636c1dcfdc" }
 
 # The Linux distribution supports both Wayland and X11 sessions.
 [target.'cfg(target_os = "linux")'.dependencies]
-rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2", default-features = false, features = ["x11"] }
+rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0", default-features = false, features = ["x11"] }
 
 # Installed versions refuse a release over 256 MiB, and symbol names alone
 # take 60 MB. The panic log records file and line, which stripping keeps.
@@ -29,15 +29,11 @@ strip = "symbols"
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]
 jsonschema = { git = "https://github.com/roomkit-live/jsonschema", rev = "3db9f4c52fb258a2e3d8b998e5857a784dbea58e" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "7dcd352858a84d93346fc734a16d71c33c8e5bb2" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0" }
 
 # Use the same immutable Slang bindings as roomkit-providers' Vulkan build.
 [patch."https://github.com/trymirai/slang-rs.git"]
