@@ -229,6 +229,17 @@ The AI reminder stays centered and voice controls stay on the right. Click the w
 you or your voice agent speak and stays still when listening or when the system
 requests reduced motion. The chevron to its left opens voice settings.
 
+Select **Files** above the left sidebar to browse the project, including hidden
+files. Switch back to **Menu** with Cmd+Shift+E on macOS or Ctrl+Shift+E on Linux.
+Click a file to preview text, code, PNG or JPEG in a read-only tab. Previews stay
+local. Opening a tab does not attach the file to a message or grant the agent
+access. The tree shows the same project across conversations. Extra folders
+granted through `/access` do not appear there. When Code observes a change,
+the tree refreshes and open tabs for the affected paths show **Changed on disk**.
+Use **Reload file** to read the latest contents. For changes made outside Code,
+use **Refresh file tree** or **Reload file** manually. To see the files an agent
+changed or read in this conversation, use [`/files`](#changed-files).
+
 Paste an image into the composer to attach it. Open **Commands** to select a slash
 command and edit its arguments. Click a tool call to expand it, **Details** for the
 project sidebar, or **Interrupt** to stop the current run. Permission prompts show the exact proposed arguments.
@@ -1443,7 +1454,8 @@ New agents start with these workspace tools.
 | Maintain plans | `plan_create`, `plan_read`, `plan_list`, `plan_update`, `plan_delete` |
 | Read this guide | `docs_search`, `docs_read`, `docs_list` |
 
-Choose each participant’s tools in **/agents**.
+Choose each participant’s tools in **/agents**. See [File access and conversation
+scratchpad](#file-access-and-conversation-scratchpad) for file approvals and optional tools.
 
 In the terminal, an agent is told when a job it started in the background
 ends (a process, or `server &` in `shell`), in a turn of its own or the one it
@@ -1537,7 +1549,8 @@ conversation is told that the application restarted and that the processes and
 archives of before cannot be reached; an agent without those tools is told
 nothing.
 
-**Ask is the default.** Each `write`, `edit`, applied `patch`, `shell`, `run_tests`,
+**Ask is the default.** Each `write`, `edit`, applied `patch`, `move`,
+`copy`, `make_directory`, `trash`, `shell`, `run_tests`,
 `process_start`, `process_write`, `web_search` and `web_fetch` call waits for an
 explicit decision. The panel shows exact arguments and the kind of action;
 use PgUp/PgDn for longer details, **Ctrl+Y** to allow once or **Ctrl+N** to refuse.
@@ -1675,6 +1688,12 @@ whether the driver answered and keeps the window titles private.
 
 ## Compact tool discovery (experimental)
 
+When a provider declares a tool limit and the selected catalogue exceeds it,
+Code automatically uses tool discovery. This also applies without
+`--compact-tools`. It counts built-in tools, including `read_stored_result`,
+alongside the profile and MCP tools. A custom endpoint can have a different
+limit from its provider's own service.
+
 For an experimental smaller first request, launch `roomkit-code --compact-tools`.
 The model receives a short inventory pairing purposes with the exact names of
 the tools selected for its profile. Common file operations, shell, memory,
@@ -1733,14 +1752,6 @@ Limits are 64 retained plans per conversation/agent, 64 steps per plan and 64 Ki
 per plan (5 MiB per scope file). Reaching a limit fails explicitly; nothing is
 silently evicted. Finishing a plan does not delete it. Removing the followed plan
 clears selection rather than choosing a different plan automatically.
-
-`write`, `edit` and `patch` share a mutation lock. The agent is instructed to
-read before modifying and pass content revisions to write/edit. Patch previews
-do not modify files; applying requires `dry_run: false` and exact source text.
-`write` creates missing parent directories. `patch` uses structured JSON
-add/update/delete/move operations, rather than a unified-diff string; it requires
-existing parent directories. Multi-file patches can partially apply; their result lists committed effects.
-These checks coordinate the selected tools, not external editors.
 
 Tool cards show paths, line numbers, entry/match counts and a short preview;
 F2 or clicking their disclosure reveals more detail. The product decodes the
@@ -1808,17 +1819,53 @@ also deletes its scratchpad. Revoking access to a folder you added keeps its
 files. **Restrict this conversation to the project** pauses every additional
 grant, including project-wide grants and the scratchpad, until you restore them.
 
-These controls apply to read, list, glob, grep, diff, code_outline, write, edit
-and patch independently of Ask, Plan and Yolo. Shell commands, test runners,
-processes and MCP servers have their own execution permissions.
+These controls apply to read, list, glob, grep, diff, code_outline, write, edit,
+patch, copy, move, make_directory and trash independently of Ask, Plan and Yolo.
+Shell commands, test runners, processes and MCP servers have their own
+execution permissions.
+
+When approval is required for a local `edit`, `write` or applied `patch`, Code
+first calculates a diff without changing any files. The card reserves room
+for the exact arguments. A long preview may be shortened or omitted.
+After approval, edits and replacements check the original revision. Creating
+a file still requires a free path. Patches recheck the source text. If a file
+changed in the meantime, inspect it again before approving a new proposal.
+Remote worker requests show the arguments without a local diff.
+
+All native file changes share a mutation lock. External editors run independently.
+Agents are instructed to read files first and pass the content revision to
+`write` and `edit`. A write creates missing parent directories. A patch needs
+existing parents and takes structured JSON operations (add, update, delete or
+move). It runs as a preview unless the agent sets `dry_run: false`. A multi-file
+patch can partially apply. Check its list of committed effects.
+
+Choose each participant’s tools in **/agents**. The **File changes** group
+also offers four optional tools. Existing profiles keep their selections.
+
+| Optional tool | What it does |
+| --- | --- |
+| `copy` | Copy a file or directory to a new path. A read-only source grant is sufficient. |
+| `move` | Move or rename a file or directory. Both paths require write access. |
+| `make_directory` | Create a directory and its missing parents. An existing directory stays unchanged. |
+| `trash` | Send a file or an entire directory to the system trash. If the trash is unavailable the call fails. |
+
+Both `copy` and `move` need the complete destination path, including the new
+name. They refuse an existing destination. Disable these four tools in any
+profile that uses them before opening that profile with an older version.
 
 ## Changed files
 
 The sidebar's **Files** section lists the files this conversation's agents
 created, modified or deleted, newest first, followed by how many files they only
 read. Click it or use **/files** for the list, which counts what a very long one
-leaves out. `write`, `edit` and
-`patch` report their own changes. For a `shell` command, the application compares
+leaves out. On desktop, choose a project file here or in **Details → Files** to
+open it in a read-only tab. Use **View full report** for the complete list,
+including deletions, directories and paths outside the project. If there are
+no files to open, the full report appears directly.
+
+Native file tools report their own changes. A move records the old path as
+deleted and the destination as created. Folder operations show the folder
+with a trailing slash. For a `shell` command, the application compares
 the project's files before and after it, honoring `.gitignore`, `.ignore` and
 global excludes even outside a Git repository; such changes are marked
 `· shell`. Files up to 1 MiB rewritten with identical content are not changes

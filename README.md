@@ -19,9 +19,11 @@ one interface and continue it in the other.
 - **Choose your provider:** Gemini, OpenRouter, Anthropic Messages, OpenAI-compatible endpoints,
   ChatGPT and Google sign-in, OpenCode Go or local models with llama.cpp or Uzu. Configure
   connections and agents in the app.
-- **Control changes:** Ask requests approval for writes and commands; Plan is
-  for investigation and planning; Yolo allows the agent to act without those
-  prompts. These permissions are not an operating-system sandbox.
+- **Review changes** in Ask mode with a preview of local edits, writes and patches.
+  Plan limits the agent to investigation and planning. Yolo runs selected tools
+  without approval prompts. These modes do not provide an operating-system sandbox.
+- **Browse project files** in read-only desktop tabs. Open a file from
+  [`/files`](USER_GUIDE.md#changed-files) and reload it when Code reports a change.
 - **Work through a task:** file and code tools, shell commands, plans, delegated
   tasks, streamed answers and visible tool results.
 - Talk to GPT-Live or Gemini Live, connect an ACP editor, or give an agent access to a selected desktop with Cua Driver.

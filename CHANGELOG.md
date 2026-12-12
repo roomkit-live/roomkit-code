@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0] (unreleased)
+
+- The desktop Files explorer opens text, code and images in read-only tabs. Open project files from the conversation sidebar or [`/files`](USER_GUIDE.md#changed-files). Tabs flag changes observed by Code until you reload the file.
+- Local edit, write and patch approvals include a diff when space permits. Edits and replacements check the reviewed revision and creations refuse a path that appeared during review.
+- Enable `move`, `copy`, `make_directory` and `trash` in **/agents**. Existing selections stay unchanged. Disable these tools before opening a modified profile with an older version.
+- Tool discovery takes the provider's declared tool limit into account, including when compact tools are off.
+
+Desktop and terminal builds target Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu needs macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux. Linux support for Uzu is experimental.
+
 ## [0.9.0]
 
 - Embedded Uzu is updated to 0.7.12. Mirai models now live in `~/.cache/mirai/models`, in a folder named after each repository. **The first time Uzu starts, it deletes models stored by 0.8.1 and earlier in `~/.cache/mirai/models/mirai`.** Install them again in **/models → Browse Mirai**. Qwen4-35B-A3B-M is downloaded at its new revision. A conversation cache saved by 0.8.1 can be read again from the start on its next turn. On Linux, Uzu 0.7.12 adds experimental Vulkan support for mixture-of-experts models such as Qwen4-35B-A3B-M. [Local Uzu chat](USER_GUIDE.md#local-uzu-chat)
