@@ -60,8 +60,8 @@ use std::{error::Error, io::IsTerminal, process::ExitCode};
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 pub use desktop::{
-    DesktopHistoryView, DesktopView, DesktopWorkspaceView, HistoryLoader, HistoryRemoval,
-    RemovalTicket, ToolPresentations,
+    DesktopHistoryView, DesktopProjectView, DesktopView, DesktopWorkspaceView, FileUpdates,
+    HistoryLoader, HistoryRemoval, RemovalTicket, ToolPresentations,
 };
 
 /// Run RoomKit Code with its regular command line and an optional desktop frontend.
@@ -77,6 +77,11 @@ pub fn run_with_history(desktop: DesktopHistoryView) -> ExitCode {
 /// Run the normal CLI with project-scoped history management in the native window.
 pub fn run_with_workspace(desktop: DesktopWorkspaceView) -> ExitCode {
     run_frontend(Some(desktop::Desktop::Workspace(desktop)))
+}
+
+/// Run the normal CLI with a native frontend that also receives the project root.
+pub fn run_with_project(desktop: DesktopProjectView) -> ExitCode {
+    run_frontend(Some(desktop::Desktop::Project(desktop)))
 }
 
 #[tokio::main]

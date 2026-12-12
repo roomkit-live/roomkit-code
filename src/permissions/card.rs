@@ -38,7 +38,7 @@ fn detail(
     };
     let detail = command(name, arguments, label).unwrap_or_else(|| format!("{label}:\n{pretty}"));
     let detail = if let Some(reason) = review {
-        format!("Hook requires review: {reason}\n\n{detail}")
+        format!("{}{detail}", hook_header(&reason))
     } else {
         detail
     };
@@ -47,6 +47,35 @@ fn detail(
         return Err("The action is too large to review; split it into smaller calls.");
     }
     Ok(detail)
+}
+
+pub(super) fn hook_header(reason: &str) -> String {
+    format!("Hook requires review: {}\n\n", visible(reason))
+}
+
+/// Quote file contents and reserve the complete approval including the call ID.
+/// If the proposal fills the card, only the comparison may be shortened.
+pub(super) fn show_diff(detail: &mut String, diff: &str, header: Option<&str>) {
+    const TITLE: &str = "Local file preview\n";
+    const END: &str = "\n\n";
+    const CUT: &str = "\n[Preview truncated]";
+    let space = MAX_DETAIL.saturating_sub(detail.len() + TITLE.len() + END.len());
+    if space <= CUT.len() {
+        return;
+    }
+    let mut text = visible(diff)
+        .lines()
+        .map(|line| format!("│ {line}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if text.len() > space {
+        text.truncate(text.floor_char_boundary(space - CUT.len()));
+        text.push_str(CUT);
+    }
+    let start = header
+        .filter(|prefix| detail.starts_with(prefix))
+        .map_or(0, str::len);
+    detail.insert_str(start, &format!("{TITLE}{text}{END}"));
 }
 
 /// serde_json already quotes C0 controls inside strings. Escape characters
@@ -88,9 +117,20 @@ fn command(name: &str, arguments: &Arguments, label: &str) -> Option<String> {
 
 /// The tool and the start of its main target, on one line.
 fn summary(name: &str, arguments: &Arguments) -> String {
-    let target = ["command", "program", "path", "url", "query", "process_id"]
-        .iter()
-        .find_map(|key| arguments.get(*key).and_then(serde_json::Value::as_str));
+    let transfer = matches!(name, "move" | "copy")
+        .then(|| {
+            Some(format!(
+                "{} → {}",
+                arguments.get("source")?.as_str()?,
+                arguments.get("destination")?.as_str()?
+            ))
+        })
+        .flatten();
+    let target = transfer.as_deref().or_else(|| {
+        ["command", "program", "path", "url", "query", "process_id"]
+            .iter()
+            .find_map(|key| arguments.get(*key).and_then(serde_json::Value::as_str))
+    });
     let Some(target) = target else {
         return name.into();
     };
@@ -143,6 +183,18 @@ mod tests {
     }
 
     #[test]
+    fn preview_preserves_the_hook_arguments_and_call_id_within_the_card_limit() {
+        let header = hook_header("check\n\nthis");
+        let suffix = "Change:\n{}\nTool call ID: \"x\"";
+        let mut card = format!("{header}{suffix}");
+        let diff = format!("+\u{1b}\u{202e}\n{}", "é".repeat(MAX_DETAIL));
+        show_diff(&mut card, &diff, Some(&header));
+        assert!(card.len() <= MAX_DETAIL);
+        assert!(card.starts_with(&header) && card.ends_with(suffix));
+        assert!(card.contains(r"│ +\u001b\u202e") && card.contains("[Preview truncated]"));
+    }
+
+    #[test]
     fn a_card_too_large_to_show_in_full_is_refused() {
         let large = arguments(json!({"path": "a.rs", "content": "x".repeat(MAX_DETAIL)}));
         assert!(detail("write", &large, "Change", None).is_err());
@@ -151,6 +203,8 @@ mod tests {
     #[test]
     fn the_summary_names_the_tool_and_the_start_of_its_target() {
         assert_eq!(summary("diff", &Arguments::new()), "diff");
+        let transfer = arguments(json!({"source":"src/old.rs","destination":"src/new.rs"}));
+        assert_eq!(summary("move", &transfer), "move · src/old.rs → src/new.rs");
         let spaced = arguments(json!({"command": "cargo   test\n  --all"}));
         assert_eq!(summary("shell", &spaced), "shell · cargo test --all");
         let long = arguments(json!({"query": "q".repeat(97)}));

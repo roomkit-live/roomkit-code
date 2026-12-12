@@ -184,6 +184,7 @@ pub(crate) async fn create(
         preamble::ToolOptions {
             intent_required,
             compact: extensions.compact_tools,
+            max_tools: provider.max_tools(),
             capability_updates: uzu,
             ceiling,
             engine: engine_tools(delegation, human_input.as_ref()),

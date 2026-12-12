@@ -3,22 +3,33 @@
 use roomkit_gui::{ChoiceRole, ProfileAction};
 
 fn main() -> std::process::ExitCode {
-    roomkit_code::run_with_workspace(|client, observer, tools, history, remove| {
-        roomkit_gui::set_app_id("live.roomkit.Code");
-        roomkit_gui::Workspace::new(history, remove)
-            .with_folder_field("access", "path")
-            .with_removal_note(
-                "Any files in this conversation’s scratchpad will also be permanently deleted.",
-            )
-            .with_task_rooms()
-            .with_choice_roles(profile_choice)
-            .with_profile_editor(profile_editor)
-            .with_profile_actions(profile_actions)
-            .with_agent_model_search(|form| format!("profile-models {form}"))
-            .with_agent_tools(roomkit_code::agent_profile_tools())
-            .with_italic_messages(roomkit_code::is_session_correspondence)
-            .run("RoomKit Code", client, observer, tools)
-    })
+    roomkit_code::run_with_project(
+        |workspace, updates, client, observer, tools, history, remove| {
+            roomkit_gui::set_app_id("live.roomkit.Code");
+            roomkit_gui::Workspace::new(history, remove)
+                .with_file_explorer(workspace)
+                .with_file_updates(updates)
+                .with_file_links(|command, argument| {
+                    if command == "files" {
+                        argument.strip_prefix("open:").map(str::to_owned)
+                    } else {
+                        None
+                    }
+                })
+                .with_folder_field("access", "path")
+                .with_removal_note(
+                    "Any files in this conversation’s scratchpad will also be permanently deleted.",
+                )
+                .with_task_rooms()
+                .with_choice_roles(profile_choice)
+                .with_profile_editor(profile_editor)
+                .with_profile_actions(profile_actions)
+                .with_agent_model_search(|form| format!("profile-models {form}"))
+                .with_agent_tools(roomkit_code::agent_profile_tools())
+                .with_italic_messages(roomkit_code::is_session_correspondence)
+                .run("RoomKit Code", client, observer, tools)
+        },
+    )
 }
 
 fn profile_editor(command: &str, value: &str) -> Option<String> {

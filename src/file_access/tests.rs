@@ -299,3 +299,49 @@ fn unsafe_temporary_storage_is_refused_without_touching_its_contents() {
 }
 
 use roomkit_tui::protocol::Event;
+
+#[tokio::test]
+async fn copy_accepts_a_read_only_source_and_requires_a_writable_destination() {
+    let f = Fixture::new();
+    let access = f.access();
+    let file = f.external.join("original.txt");
+    fs::write(&file, "source").unwrap();
+    access
+        .add("first", f.external.to_str().unwrap(), false, false)
+        .unwrap();
+    let base = Workspace::new(&f.project).await.unwrap();
+    let copy = access.tool(true, move |scope| {
+        Arc::new(roomkit_tools_roomkit::Copy::new(
+            roomkit_tools_fs::CopyTool::from_workspace(base.scoped(&scope.roots, &scope.excluded))
+                .with_source_workspace(&base.scoped(&scope.readable, &scope.excluded)),
+        ))
+    });
+    let import = |room| {
+        crate::testing::call(
+            &copy,
+            room,
+            "agent",
+            "copy",
+            json!({"source":file,"destination":"imported.txt"}),
+        )
+    };
+    assert!(import("second").await.is_err());
+    import("first").await.unwrap();
+    assert_eq!(
+        fs::read_to_string(f.project.join("imported.txt")).unwrap(),
+        "source"
+    );
+    let outside = f.external.join("other");
+    let response = crate::testing::call(
+        &copy,
+        "first",
+        "agent",
+        "copy",
+        json!({"source":"imported.txt","destination":outside}),
+    )
+    .await;
+    assert!(response.is_err() && !outside.exists());
+    access.restrict("first", true).unwrap();
+    fs::remove_file(f.project.join("imported.txt")).unwrap();
+    assert!(import("first").await.is_err());
+}

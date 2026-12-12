@@ -64,7 +64,11 @@ pub(super) fn reported(name: &str, data: &Value) -> (Vec<Effect>, Option<String>
     let path = || data["path"].as_str().map(str::to_owned);
     let flag = |key: &str| data[key].as_bool() == Some(true);
     let effect = |path: String, change| Effect {
-        path,
+        path: if name == "make_directory" || data["kind"] == "directory" {
+            format!("{path}/")
+        } else {
+            path
+        },
         change,
         shell: false,
     };
@@ -103,6 +107,32 @@ pub(super) fn reported(name: &str, data: &Value) -> (Vec<Effect>, Option<String>
                 .collect();
             (effects, None)
         }
+        "move" | "copy" => {
+            let (Some(from), Some(to)) = (data["source"].as_str(), data["destination"].as_str())
+            else {
+                return (Vec::new(), None);
+            };
+            let mut effects = Vec::new();
+            if name == "move" {
+                effects.push(effect(from.into(), Change::Deleted));
+            }
+            effects.push(effect(to.into(), Change::Created));
+            (effects, None)
+        }
+        "make_directory" if flag("created") => (
+            path()
+                .map(|p| effect(p, Change::Created))
+                .into_iter()
+                .collect(),
+            None,
+        ),
+        "trash" => (
+            path()
+                .map(|p| effect(p, Change::Deleted))
+                .into_iter()
+                .collect(),
+            None,
+        ),
         "read" => (Vec::new(), path()),
         _ => (Vec::new(), None),
     }

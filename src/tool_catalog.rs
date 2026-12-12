@@ -106,6 +106,23 @@ const STANDARD: &[Entry] = &[
 
 const OPTIONAL: &[Entry] = &[
     (
+        "move",
+        "Move or rename files and folders",
+        CHANGE_FILES,
+        MUTATION,
+    ),
+    ("copy", "Copy files and folders", CHANGE_FILES, MUTATION),
+    ("make_directory", "Create folders", CHANGE_FILES, MUTATION),
+    (
+        "trash",
+        "Move files and folders to the trash",
+        CHANGE_FILES,
+        Rule {
+            label: "Move to system trash · includes the contents of a folder",
+            ..MUTATION
+        },
+    ),
+    (
         crate::names::COMPUTER_ACT,
         "Operate a desktop window",
         COMPUTER_USE,

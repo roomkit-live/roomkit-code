@@ -58,6 +58,9 @@ impl AiProvider for AgentProvider {
     fn supports_vision(&self) -> bool {
         self.inner.supports_vision()
     }
+    fn max_tools(&self) -> Option<usize> {
+        self.inner.max_tools()
+    }
     fn supports_deferred_tools(&self) -> bool {
         self.inner.supports_deferred_tools()
     }

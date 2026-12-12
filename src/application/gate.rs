@@ -116,7 +116,11 @@ async fn decide(
             )
             .await;
     }
-    policy.gate_with_review(channel, event, review, asker).await
+    // A worker acts on its own checkout. Never substitute the coordinator's files.
+    let local = worker_turn.is_none().then_some(&gate.profiles.resources);
+    policy
+        .gate_with_review(channel, event, review, asker, local)
+        .await
 }
 
 /// The review the command hooks ask of the call, if any; their refusal as

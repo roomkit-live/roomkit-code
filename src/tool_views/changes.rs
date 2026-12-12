@@ -63,6 +63,9 @@ impl ToolRenderer for Changes {
     fn render_styled(&self, call: &ToolCall, expanded: bool) -> Vec<Line> {
         let mut lines = Vec::new();
         let limit = if expanded { 96 } else { 2 };
+        if let Some(outcome) = file_operation(call) {
+            return vec![vec![Span::new(outcome, Tone::Success)]];
+        }
         if call.name == "write"
             && let Some(result) = output::<WriteResult>(call)
         {
@@ -155,6 +158,44 @@ impl ToolRenderer for Changes {
             return super::fallback::render(call);
         }
         lines
+    }
+}
+
+fn file_operation(call: &ToolCall) -> Option<String> {
+    use super::labels::literal;
+    use roomkit_tools_fs::{CopyResult, MakeDirectoryResult, MoveResult, TrashResult};
+    match call.name.as_str() {
+        "move" => {
+            let result = output::<MoveResult>(call)?;
+            Some(format!(
+                "Moved {} → {}",
+                literal(&result.source),
+                literal(&result.destination)
+            ))
+        }
+        "copy" => {
+            let result = output::<CopyResult>(call)?;
+            Some(format!(
+                "Copied {} → {} · {} bytes",
+                literal(&result.source),
+                literal(&result.destination),
+                result.bytes
+            ))
+        }
+        "make_directory" => {
+            let result = output::<MakeDirectoryResult>(call)?;
+            let status = if result.created {
+                "Created directory"
+            } else {
+                "Directory already exists"
+            };
+            Some(format!("{status} · {}", literal(&result.path)))
+        }
+        "trash" => {
+            let result = output::<TrashResult>(call)?;
+            Some(format!("Moved {} to the trash", literal(&result.path)))
+        }
+        _ => None,
     }
 }
 

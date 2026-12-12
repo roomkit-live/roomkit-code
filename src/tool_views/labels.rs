@@ -65,6 +65,16 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
         "grep" => on("Search for", "pattern"),
         "write" => on("Write", "path"),
         "edit" => on("Edit", "path"),
+        "move" | "copy" => {
+            let verb = if call.name == "move" { "Move" } else { "Copy" };
+            Some(format!(
+                "{verb} {} → {}",
+                text("source")?,
+                text("destination")?
+            ))
+        }
+        "make_directory" => on("Create directory", "path"),
+        "trash" => on("Move to trash", "path"),
         "diff" => Some(format!(
             "Compare {} and {}",
             text("old_path")?,

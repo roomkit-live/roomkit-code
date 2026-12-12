@@ -18,12 +18,13 @@ use std::{
 
 use roomkit::{ConversationStore, RoomKit, WeakRoomKit, model::RoomId};
 use roomkit_providers_sqlite::SqliteStore;
-use tokio::sync::{Mutex, OnceCell, watch};
+use tokio::sync::{Mutex, OnceCell, broadcast, watch};
 
 use record::Record;
 pub(crate) use record::{Change, Effect};
 use snapshot::{Digests, Snapshot};
 
+const UPDATE_BATCH: usize = 256;
 const STATE_KEY: &str = "roomkit_code:files";
 
 /// One conversation's record, loaded on first use. Its own lock serializes its
@@ -42,6 +43,7 @@ pub(crate) struct Files {
     /// Set once closing waited for the comparisons.
     settled: OnceCell<()>,
     changes: watch::Sender<()>,
+    invalidations: broadcast::Sender<String>,
 }
 
 impl Files {
@@ -55,6 +57,7 @@ impl Files {
             comparisons: tokio_util::task::TaskTracker::new(),
             settled: OnceCell::new(),
             changes: watch::channel(()).0,
+            invalidations: broadcast::channel(UPDATE_BATCH).0,
         })
     }
 
@@ -93,6 +96,32 @@ impl Files {
     /// Notified whenever a conversation's list changes.
     pub fn subscribe(&self) -> watch::Receiver<()> {
         self.changes.subscribe()
+    }
+
+    /// A project explorer can have tabs open across conversations. Keep the
+    /// UI poll bounded and invalidate every tab if the reader fell behind.
+    pub fn file_updates(&self) -> crate::FileUpdates {
+        let mut updates = self.invalidations.subscribe();
+        // The initial sidebar may already have been sent before the view opened.
+        self.changes.send_replace(());
+        Box::new(move || {
+            let mut paths = Vec::new();
+            for _ in 0..UPDATE_BATCH {
+                match updates.try_recv() {
+                    Ok(path) => paths.push(path),
+                    Err(broadcast::error::TryRecvError::Lagged(_)) => {
+                        updates = updates.resubscribe();
+                        return Some(Vec::new());
+                    }
+                    Err(_) => break,
+                }
+            }
+            (!paths.is_empty()).then_some(paths)
+        })
+    }
+
+    fn explorer(&self) -> bool {
+        self.invalidations.receiver_count() != 0
     }
 
     async fn snapshot(&self) -> Option<Snapshot> {
@@ -134,7 +163,15 @@ impl Files {
     async fn observed(&self, room: &str, effects: Vec<Effect>, read: Option<String>) {
         self.update(room, |record| {
             for mut effect in effects {
+                let directory = effect.path.ends_with('/');
                 effect.path = self.relative(&effect.path);
+                let path = effect.path.trim_end_matches('/');
+                if self.explorer() && view::project_path(path) {
+                    let _ = self.invalidations.send(path.to_owned());
+                }
+                if directory && !effect.path.ends_with('/') {
+                    effect.path.push('/');
+                }
                 record.apply(effect);
             }
             if let Some(path) = read {

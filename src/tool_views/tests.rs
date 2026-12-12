@@ -362,3 +362,30 @@ fn test_runner_activity_preserves_argument_boundaries() {
         Some(r#"Run tests with cargo test "two words" "" --locked"#)
     );
 }
+
+#[test]
+fn file_operations_show_confirmed_outcomes_and_escape_control_characters() {
+    let renderer = changes::Changes;
+    let transfer = json!({"source":"a\nb","destination":"dest","kind":"file",
+        "files":1,"directories":0,"bytes":17,"created_directories":[]});
+    let directory = json!({"path":"dir","created":false,"created_directories":[]});
+    for (name, data, expected) in [
+        ("copy", transfer.clone(), r"Copied a\nb → dest · 17 bytes"),
+        ("move", transfer, r"Moved a\nb → dest"),
+        (
+            "make_directory",
+            directory,
+            "Directory already exists · dir",
+        ),
+        (
+            "trash",
+            json!({"path":"dir","kind":"directory"}),
+            "Moved dir to the trash",
+        ),
+    ] {
+        let mut action = call(name, data);
+        assert_eq!(plain(&renderer.render_styled(&action, false)), expected);
+        action.state = ToolState::Failed;
+        assert_ne!(plain(&renderer.render_styled(&action, false)), expected);
+    }
+}

@@ -21,6 +21,7 @@ impl FileAccess {
         Arc::new(Scoped {
             definition: build(&Scope {
                 roots: vec![],
+                readable: vec![],
                 excluded: vec![],
             })
             .definition(),

@@ -241,6 +241,10 @@ async fn file_tools(root: &Path, resources: &Resources) -> Result<Vec<Arc<dyn To
     let write = resources.mutations.clone();
     let edit = write.clone();
     let patch = write.clone();
+    let move_file = write.clone();
+    let copy = write.clone();
+    let directory = write.clone();
+    let trash = write.clone();
     Ok(vec![
         access.tool(false, move |r| {
             Arc::new(CodeOutline::new(outline.scoped(&r.roots, &r.excluded)))
@@ -271,6 +275,29 @@ async fn file_tools(root: &Path, resources: &Resources) -> Result<Vec<Arc<dyn To
             Arc::new(Edit::new(EditTool::from_workspace(
                 edit.scoped(&r.roots, &r.excluded),
             )))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(roomkit_tools_roomkit::Move::new(
+                roomkit_tools_fs::MoveTool::from_workspace(move_file.scoped(&r.roots, &r.excluded)),
+            ))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(roomkit_tools_roomkit::Copy::new(
+                roomkit_tools_fs::CopyTool::from_workspace(copy.scoped(&r.roots, &r.excluded))
+                    .with_source_workspace(&copy.scoped(&r.readable, &r.excluded)),
+            ))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(roomkit_tools_roomkit::MakeDirectory::new(
+                roomkit_tools_fs::MakeDirectoryTool::from_workspace(
+                    directory.scoped(&r.roots, &r.excluded),
+                ),
+            ))
+        }),
+        access.tool(true, move |r| {
+            Arc::new(roomkit_tools_roomkit::Trash::new(
+                roomkit_tools_fs::TrashTool::from_workspace(trash.scoped(&r.roots, &r.excluded)),
+            ))
         }),
         access.tool(true, move |r| {
             Arc::new(Patch::new(PatchTool::from_workspace(

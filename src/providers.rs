@@ -66,6 +66,10 @@ impl AiProvider for CodeProvider {
         }
     }
 
+    fn max_tools(&self) -> Option<usize> {
+        native_call!(self, max_tools())
+    }
+
     fn supports_deferred_tools(&self) -> bool {
         native_call!(self, supports_deferred_tools())
     }

@@ -34,11 +34,27 @@ pub type HistoryRemoval = Box<dyn Fn(&str) -> RemovalTicket + Send>;
 pub type DesktopWorkspaceView =
     fn(Client, SessionObserver, ToolPresentations, HistoryLoader, HistoryRemoval) -> io::Result<()>;
 
+/// Poll for changed project paths. An empty batch invalidates all open files.
+/// No batch means no new changes. Keeping the poller enables project file links.
+pub type FileUpdates = Box<dyn FnMut() -> Option<Vec<String>>>;
+
+/// Native frontend that can also browse the resolved project directory.
+pub type DesktopProjectView = fn(
+    &Path,
+    FileUpdates,
+    Client,
+    SessionObserver,
+    ToolPresentations,
+    HistoryLoader,
+    HistoryRemoval,
+) -> io::Result<()>;
+
 #[derive(Clone, Copy)]
 pub(crate) enum Desktop {
     View(DesktopView),
     History(DesktopHistoryView),
     Workspace(DesktopWorkspaceView),
+    Project(DesktopProjectView),
 }
 
 impl Desktop {
@@ -52,6 +68,18 @@ impl Desktop {
         let tools = crate::tool_views::desktop(workspace);
         let client = client.with_image_reader(app.profiles.images.clone());
         match self {
+            Self::Project(view) => {
+                let removal = history_removal(app, workspace, observer.clone());
+                view(
+                    workspace,
+                    app.profiles.resources.files.file_updates(),
+                    client,
+                    observer,
+                    tools,
+                    history_loader(app, workspace),
+                    removal,
+                )
+            }
             Self::Workspace(view) => {
                 let removal = history_removal(app, workspace, observer.clone());
                 view(

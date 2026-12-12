@@ -255,7 +255,8 @@ impl Policy {
     }
 
     pub async fn gate(&self, channel: &ConversationChannel, event: ToolCallEvent) -> Verdict {
-        self.gate_with_review(channel, event, None, None).await
+        self.gate_with_review(channel, event, None, None, None)
+            .await
     }
 
     pub(crate) fn plan_blocks(&self, event: &ToolCallEvent) -> bool {
@@ -299,9 +300,10 @@ impl Policy {
     pub(crate) async fn gate_with_review(
         &self,
         channel: &ConversationChannel,
-        event: ToolCallEvent,
+        mut event: ToolCallEvent,
         review: Option<String>,
         asker: Option<String>,
+        local: Option<&crate::agent::Resources>,
     ) -> Verdict {
         if self.plan_blocks(&event) {
             return block(
@@ -319,10 +321,31 @@ impl Policy {
         if review.is_none() && self.mode(room_of(&event)) == Mode::Yolo {
             return allow();
         }
-        let request = match self.card(&event, rule.label, review, asker) {
+        let preview = if let Some(local) = local {
+            match local
+                .file_access
+                .preview(&local.mutations, &mut event)
+                .await
+            {
+                Ok(preview) => preview,
+                Err(error) => {
+                    return block(format!(
+                        "Cannot preview {}: {error}. Check the arguments and /access.",
+                        event.name
+                    ));
+                }
+            }
+        } else {
+            None
+        };
+        let header = review.as_deref().map(card::hook_header);
+        let mut request = match self.card(&event, rule.label, review, asker) {
             Ok(request) => request,
             Err(refusal) => return block(refusal),
         };
+        if let Some(diff) = &preview {
+            card::show_diff(&mut request.detail, diff, header.as_deref());
+        }
         match channel.ask_tool_permission(&event, request).await {
             Decision::Allow
                 if self.mode(room_of(&event)) == Mode::Plan && !plan_allowed(&event) =>
@@ -331,6 +354,7 @@ impl Policy {
                     "The mode changed to Plan while approval was pending; this action was not executed.",
                 )
             }
+            Decision::Allow if preview.is_some() => HookResult::modify(event, Default::default()),
             Decision::Allow => allow(),
             // Deny, or a decision added by a newer adapter: never execute.
             _ => block(

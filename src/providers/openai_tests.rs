@@ -43,3 +43,22 @@ async fn a_streamed_chatgpt_usage_limit_reports_quota_instead_of_bad_parameters(
     assert!(diagnostic.summary.contains("ChatGPT Settings > Usage"));
     assert!(!diagnostic.summary.contains("Private account details"));
 }
+
+#[test]
+fn the_agent_forwards_only_the_endpoints_known_tool_limit() {
+    let max_tools = |base_url| {
+        let provider = CodeProvider::OpenAi(
+            OpenAiAiProvider::new(OpenAiConfig {
+                base_url,
+                ..OpenAiConfig::new("fixture", "fixture-model")
+            })
+            .unwrap(),
+        );
+        crate::project_memory::AgentProvider::new(provider, None, String::new()).max_tools()
+    };
+    assert_eq!(max_tools(None), Some(128));
+    assert_eq!(
+        max_tools(Some("https://gateway.example.test/v1".into())),
+        None
+    );
+}

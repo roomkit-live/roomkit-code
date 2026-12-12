@@ -1,5 +1,6 @@
 //! Native file-tool access. The host selects grants; the engine supplies the room.
 mod panel;
+mod preview;
 mod scratch;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,8 @@ struct Settings {
 }
 
 pub(crate) struct Scope {
+    /// The same snapshot's read grants, used for the source of a copy.
+    pub readable: Vec<(PathBuf, PathBuf)>,
     pub roots: Vec<(PathBuf, PathBuf)>,
     pub excluded: Vec<PathBuf>,
 }
@@ -138,34 +141,45 @@ impl FileAccess {
 
     fn scope(&self, room: Option<&str>, write: bool) -> Result<(Scope, Option<FileLease>), String> {
         let mut extra = Vec::new();
+        let mut readable = Vec::new();
         let mut lease = None;
         let temporary_storage = self.temp_parent.join("roomkit-code");
         if let Some(id) = room {
             let doc = self.scratch_settings(id)?;
             let current = doc.value.rooms.get(id);
             if !current.is_some_and(|r| r.project_only) {
-                extra.extend(
-                    doc.value
-                        .project
-                        .values()
-                        .chain(current.into_iter().flat_map(|r| r.folders.values()))
-                        .filter(|grant| {
-                            (!write || grant.write) && !grant.path.starts_with(&temporary_storage)
-                        })
-                        .map(|grant| (grant.path.clone(), grant.given.clone())),
-                );
+                for grant in doc
+                    .value
+                    .project
+                    .values()
+                    .chain(current.into_iter().flat_map(|r| r.folders.values()))
+                    .filter(|g| !g.path.starts_with(&temporary_storage))
+                {
+                    let root = (grant.path.clone(), grant.given.clone());
+                    if write {
+                        readable.push(root.clone());
+                    }
+                    if !write || grant.write {
+                        extra.push(root);
+                    }
+                }
                 if let Some(current) = current.filter(|r| r.scratch) {
                     let scratch = self.scratch(id, current.temporary_scratch);
                     lease = Some(scratch.open_current().and_then(FileLease::shared).map_err(
                         |e| format!("Cannot use the conversation scratchpad: {e}. Check /access."),
                     )?);
-                    extra.push((scratch.path(true), scratch.path(false)));
+                    let root = (scratch.path(true), scratch.path(false));
+                    if write {
+                        readable.push(root.clone());
+                    }
+                    extra.push(root);
                 }
             }
         }
         Ok((
             Scope {
                 roots: extra,
+                readable,
                 excluded: vec![self.private.clone(), self.state.clone(), temporary_storage],
             },
             lease,

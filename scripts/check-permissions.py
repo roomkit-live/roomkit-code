@@ -116,11 +116,14 @@ def scenario(project, state, url):
         os.write(master, b"\x7f" * len("Preserved draft") + b"Change the fixture\r")
         wait_for(b"Allow write?")
         wait_for(b"denied.txt")
+        wait_for(b"+should not exist")
         assert not (project / "denied.txt").exists()
         time.sleep(ARMING)
         os.write(master, b"\x1b[B\r")  # Select Deny and explicitly confirm.
         wait_for(b"denied")
         wait_for(b"Allow edit?")
+        wait_for(b"-before")
+        wait_for(b"+after")
         wait_for(b"old_text")
         assert (project / "source.txt").read_text() == "before\n"
         # A decision on screen keeps the mode: Shift+Tab only works from the composer.

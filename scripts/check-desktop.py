@@ -307,6 +307,7 @@ def desktop(binary, args, env, project, model):
                 check_locked_setting(find, "Agents")
                 button = find(decision, Atspi.Role.PUSH_BUTTON)
                 time.sleep(0.65)  # The same arming delay as the terminal.
+                find("Local file preview", Atspi.Role.LABEL)
                 verify_permission_ink(find("Proposed workspace change", Atspi.Role.LABEL))
                 assert not (project / "denied.txt").exists()
                 assert not (project / "note.txt").exists()

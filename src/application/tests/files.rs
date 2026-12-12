@@ -156,3 +156,157 @@ async fn a_shell_call_the_close_cuts_keeps_what_it_changed() {
     );
     resumed.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn local_approval_is_bound_to_the_previewed_file_or_its_absence() {
+    use roomkit_tui::protocol::Decision;
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let old = root.path().join("old.txt");
+    let new = root.path().join("new.txt");
+    let patch = root.path().join("patch.txt");
+    std::fs::write(&old, "before\n").unwrap();
+    let mock = Mock::start(vec![
+        (
+            "edit",
+            json!({"path":"old.txt","old_text":"before","new_text":"after"}),
+        ),
+        (
+            "write",
+            json!({"path":"new.txt","content":"replace","overwrite":true}),
+        ),
+        (
+            "patch",
+            json!({"dry_run":false,"changes":[{"op":"add","path":"patch.txt","content":"added"}]}),
+        ),
+    ])
+    .await;
+    let app = Application::open(
+        &settings(root.path(), state.path(), &mock.base_url),
+        String::new(),
+    )
+    .await
+    .unwrap();
+    let (client, host) = connection(NonZeroUsize::new(256).unwrap());
+    let task = tokio::spawn(app.session().run(host));
+    event(&client).await;
+    command(
+        &client,
+        1,
+        "main",
+        Command::Submit {
+            agent: "code".into(),
+            text: "Review changes".into(),
+        },
+    );
+    for (step, expected) in ["+after", "+replace", "+added"].iter().enumerate() {
+        let permission = approval(&client).await;
+        assert!(
+            permission.detail.contains(expected),
+            "{}",
+            permission.detail
+        );
+        let decision = match step {
+            0 => {
+                assert!(
+                    permission.detail.contains("-before")
+                        && permission.detail.contains("expected_revision")
+                );
+                // The old text still matches, but the rest of the file changed.
+                std::fs::write(&old, "before\nconcurrent\n").unwrap();
+                Decision::Allow
+            }
+            1 => {
+                assert!(!new.exists());
+                std::fs::write(&new, "concurrent").unwrap();
+                Decision::Allow
+            }
+            _ => {
+                assert!(!patch.exists());
+                Decision::Deny
+            }
+        };
+        command(
+            &client,
+            step as u64 + 2,
+            "main",
+            Command::Decide {
+                permission: permission.id,
+                decision,
+            },
+        );
+    }
+    while !matches!(event(&client).await, Event::RunFinished { .. }) {}
+    assert_eq!(
+        std::fs::read_to_string(old).unwrap(),
+        "before\nconcurrent\n"
+    );
+    assert_eq!(std::fs::read_to_string(new).unwrap(), "concurrent");
+    assert!(!patch.exists());
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn optional_file_tools_report_the_net_change_and_refresh_the_explorer() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("original"), "example").unwrap();
+    let mock = Mock::start(vec![
+        ("make_directory", json!({"path":"out"})),
+        (
+            "copy",
+            json!({"source":"original", "destination":"out/draft"}),
+        ),
+        (
+            "move",
+            json!({"source":"out/draft", "destination":"out/final"}),
+        ),
+    ])
+    .await;
+    let mut config = settings(root.path(), state.path(), &mock.base_url);
+    config.mode = crate::permissions::Mode::Yolo;
+    let mut app = Application::open(&config, String::new()).await.unwrap();
+    edit_profile(
+        &mut app,
+        "agents",
+        "edit:code",
+        &[("tools", "make_directory, copy, move, trash")],
+    )
+    .await;
+    let mut updates = app.profiles.resources.files.file_updates();
+    turn(&app).await;
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("out/final")).unwrap(),
+        "example"
+    );
+    assert!(!root.path().join("out/draft").exists());
+    assert!(root.path().join("original").exists());
+    assert_eq!(
+        updates().unwrap(),
+        ["out", "out/draft", "out/draft", "out/final"]
+    );
+    assert_eq!(
+        rows(&files(&app).await),
+        [
+            ("out/final".into(), "Created".into()),
+            ("out/".into(), "Created".into())
+        ]
+    );
+    let CommandResult::Events(events) = app
+        .profiles
+        .resources
+        .files
+        .panel(&app.view, "")
+        .await
+        .unwrap()
+    else {
+        panic!("Expected desktop file panel")
+    };
+    let [Event::Panel { panel, .. }] = events.as_slice() else {
+        panic!("Expected a panel")
+    };
+    assert_eq!(panel.actions[0].value, "open:out/final");
+    app.close().await.unwrap();
+}

@@ -185,6 +185,7 @@ const PROCESS_ENDS: &str = " When a process ends, the application tells you in a
 
 pub(super) struct ToolOptions {
     pub ceiling: Option<u64>,
+    pub max_tools: Option<usize>,
     pub intent_required: bool,
     pub compact: bool,
     pub capability_updates: bool,
@@ -208,10 +209,10 @@ pub(super) fn preamble(
         intent_required,
         ceiling,
         compact,
+        max_tools,
         capability_updates,
         engine,
     } = options;
-    let deferred_mcp = hides_mcp(mcp, intent_required, ceiling);
     let mut tools = native.clone();
     tools.extend(skills.tool_definitions());
     for server in mcp {
@@ -221,8 +222,12 @@ pub(super) fn preamble(
     // listed and declared outright with the native ones, though no agent
     // selects them.
     let listed = [tools.as_slice(), &engine].concat();
-    let deferred_native =
-        compact && discovery::worth_deferring(&native, intent_required, &listed, deferred_mcp);
+    // The engine also declares read_stored_result. Never pin a light MCP
+    // catalogue when doing so would put a request past the vendor's cap.
+    let over_limit = max_tools.is_some_and(|limit| listed.len() + 1 > limit);
+    let deferred_mcp = over_limit || hides_mcp(mcp, intent_required, ceiling);
+    let deferred_native = (compact || over_limit)
+        && discovery::worth_deferring(&native, intent_required, &listed, deferred_mcp);
     let search = deferred_native || deferred_mcp;
     let mut served = native;
     if deferred_native {

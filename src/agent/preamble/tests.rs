@@ -144,7 +144,7 @@ fn a_paragraph_s_tag_names_tools_an_agent_can_have() {
     let tagged: Vec<(&str, &str)> = INSTRUCTIONS.split("\n\n").filter_map(tagged).collect();
     // Only a paragraph's opening is read as its tag.
     assert_eq!(tagged.len(), INSTRUCTIONS.matches("{with ").count());
-    assert_eq!(tagged.len(), 16);
+    assert_eq!(tagged.len(), 17);
     for name in tagged.iter().flat_map(|(names, _)| names.split(' ')) {
         assert!(known.contains(&name) || name == "mcp__*", "{name}");
     }
@@ -336,6 +336,7 @@ fn changing_mcp_catalogue_keeps_uzu_operator_instructions_stable() {
             mcp,
             ToolOptions {
                 ceiling: None,
+                max_tools: None,
                 intent_required: false,
                 compact: false,
                 capability_updates: true,
@@ -361,4 +362,57 @@ fn changing_mcp_catalogue_keeps_uzu_operator_instructions_stable() {
     assert!(after.contains("MCP tools are named"));
     assert!(after.contains("run without approval"));
     assert!(!after.contains("Project policy."));
+}
+
+#[test]
+fn a_light_catalogue_uses_discovery_only_when_it_exceeds_the_tool_limit() {
+    use roomkit_ai::{ToolHandler, ToolResult};
+    let profile: Agent = serde_json::from_value(serde_json::json!({
+        "id":"code", "label":"Code", "provider":"demo", "model":"m",
+        "instructions":"", "tools":[],
+    }))
+    .unwrap();
+    let render = |count, max_tools| {
+        let native: Vec<_> = all_tool_names()
+            .map(|id| AiTool::new(id, "Test").unwrap())
+            .collect();
+        // Include the implicit read_stored_result in the total sent to the vendor.
+        let mcp_count = count - native.len() - 1;
+        let server = McpTools {
+            label: "demo".into(),
+            instructions: None,
+            tools: (0..mcp_count)
+                .map(|i| AiTool::new(format!("mcp__demo__t{i}"), "Test").unwrap())
+                .collect(),
+            handler: ToolHandler::new(|_, _| async { Ok(ToolResult::Text("sample".into())) }),
+        };
+        preamble(
+            &profile,
+            native,
+            &SkillRegistry::default(),
+            &[],
+            &[server],
+            ToolOptions {
+                ceiling: Some(1_000_000),
+                max_tools,
+                intent_required: false,
+                compact: false,
+                capability_updates: false,
+                engine: vec![],
+            },
+            facts(120_000),
+        )
+    };
+    assert!(!render(128_usize, Some(128)).search);
+    assert!(!render(129, None).search);
+    let over = render(129, Some(128));
+    assert!(over.search);
+    assert!(over.pinned.iter().any(|name| name == "read"));
+    assert!(
+        !over
+            .pinned
+            .iter()
+            .any(|name| name.starts_with("mcp__") || name == "trash")
+    );
+    assert!(over.prompt.contains("find_tools") && over.prompt.contains("mcp__demo__t0"));
 }

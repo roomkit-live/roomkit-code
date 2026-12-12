@@ -374,3 +374,117 @@ async fn long_paths_and_long_lists_stay_within_what_the_terminal_shows() {
     assert!(body.contains(&format!("Changed ({RETAINED})")));
     assert!(body.contains("more not shown") && body.contains("Read only (0)"));
 }
+
+#[tokio::test]
+async fn only_project_files_open_from_an_attached_explorer_and_changes_cross_rooms() {
+    let files = Files::new(Path::new("."));
+    let mut updates = files.file_updates();
+    files
+        .observed(
+            "first",
+            vec![
+                effect("/external/a", Change::Created, false),
+                effect("old", Change::Deleted, false),
+                effect("folder/", Change::Created, false),
+                effect("new", Change::Modified, true),
+            ],
+            Some("notes.md".into()),
+        )
+        .await;
+    files
+        .observed(
+            "second",
+            vec![effect("src/lib.rs", Change::Created, false)],
+            None,
+        )
+        .await;
+    assert_eq!(updates().unwrap(), ["old", "folder", "new", "src/lib.rs"]);
+    assert_eq!(updates(), None);
+    let sidebar_arguments = |section: roomkit_tui::protocol::SidebarSection| {
+        let SidebarContent::Entries { entries } = section.content else {
+            panic!("Expected entries")
+        };
+        entries
+            .into_iter()
+            .map(|entry| entry.action.unwrap().arguments)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        sidebar_arguments(files.sidebar("first").await),
+        ["open:new", "", "", "", ""]
+    );
+    let (_, actions) = view::explorer_page(&files.record("first").await, 0);
+    assert_eq!(
+        actions.iter().map(|a| a.value.as_str()).collect::<Vec<_>>(),
+        ["open:new", "open:notes.md", "all"]
+    );
+    drop(updates);
+    assert!(
+        sidebar_arguments(files.sidebar("first").await)
+            .iter()
+            .all(String::is_empty)
+    );
+}
+
+#[tokio::test]
+async fn explorer_pages_stay_bounded_and_a_slow_reader_invalidates_all_tabs() {
+    for path in [
+        "",
+        "a//b",
+        "a/./b",
+        "../a",
+        "a/..",
+        "/private/a",
+        "a\n",
+        "a\u{202e}",
+    ] {
+        assert!(!view::project_path(path));
+    }
+    let files = Files::new(Path::new("."));
+    let mut updates = files.file_updates();
+    files
+        .observed(
+            "room",
+            (0..=UPDATE_BATCH)
+                .map(|i| effect(&format!("file{i}"), Change::Modified, false))
+                .collect(),
+            None,
+        )
+        .await;
+    assert_eq!(updates(), Some(Vec::new()));
+    assert_eq!(updates(), None);
+    let record = files.record("room").await;
+    let (_, first) = view::explorer_page(&record, 0);
+    assert!(first.len() <= 64 && first.iter().any(|a| a.value == "page:1"));
+    let (_, second) = view::explorer_page(&record, 1);
+    assert!(second.len() <= 64 && second.iter().any(|a| a.value == "page:0"));
+    assert!(!second.iter().any(|a| a.value == first[0].value));
+}
+
+#[test]
+fn directory_operations_record_the_subtree_and_trash_removes_it() {
+    let transfer = json!({"source":"before", "destination":"after", "kind":"directory"});
+    assert_eq!(
+        tools::reported("move", &transfer).0,
+        [
+            effect("before/", Change::Deleted, false),
+            effect("after/", Change::Created, false)
+        ]
+    );
+    assert_eq!(
+        tools::reported("copy", &transfer).0,
+        [effect("after/", Change::Created, false)]
+    );
+    assert_eq!(
+        tools::reported("trash", &json!({"path":"after","kind":"directory"})).0,
+        [effect("after/", Change::Deleted, false)]
+    );
+    assert!(
+        tools::reported(
+            "make_directory",
+            &json!({"path":"existing", "created":false})
+        )
+        .0
+        .is_empty()
+    );
+}

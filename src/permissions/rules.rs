@@ -221,6 +221,15 @@ mod tests {
     }
 
     #[test]
+    fn file_management_requires_selection_and_approval_and_is_blocked_in_plan() {
+        for name in ["move", "copy", "make_directory", "trash"] {
+            assert!(!crate::tool_catalog::DEFAULT_TOOL_IDS.contains(&name));
+            let rule = rule_for(name, &Map::new()).unwrap();
+            assert!(!rule.direct && !rule.plan);
+        }
+    }
+
+    #[test]
     fn a_patch_runs_directly_only_as_a_preview() {
         for preview in [json!({}), json!({"dry_run": true})] {
             assert_eq!(rule_for("patch", &arguments(preview)), Some(READ));

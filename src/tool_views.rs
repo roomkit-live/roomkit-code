@@ -65,6 +65,10 @@ fn register(renderers: &mut impl Registry, workspace: &std::path::Path) {
         "edit",
         "diff",
         "patch",
+        "move",
+        "copy",
+        "make_directory",
+        "trash",
         "shell",
         crate::names::RUN_TESTS,
     ] {
