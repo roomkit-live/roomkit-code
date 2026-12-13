@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.10.0] (unreleased)
+## [0.10.0]
 
-- The desktop Files explorer opens text, code and images in read-only tabs. Open project files from the conversation sidebar or [`/files`](USER_GUIDE.md#changed-files). Tabs flag changes observed by Code until you reload the file. In the icons-only sidebar, **New conversation** sits directly below the logo, above **Files**.
+- The desktop Files explorer opens text, code and images in read-only tabs. Open project files from the conversation sidebar or [`/files`](https://github.com/roomkit-live/roomkit-code/blob/v0.10.0/USER_GUIDE.md#changed-files). Tabs flag changes observed by Code until you reload the file. In the icons-only sidebar, **New conversation** sits directly below the logo, above **Files**.
 - Local edit, write and patch approvals include a diff when space permits. Code checks the file revision again before applying an edit or replacement. If another program creates a file while you review a proposed creation, Code leaves that file untouched.
 - Enable `move`, `copy`, `make_directory` and `trash` in **/agents**. Existing selections stay unchanged. Disable these tools before opening a modified profile with an older version.
 - Tool discovery takes the provider's declared tool limit into account, including when compact tools are off.
