@@ -1,13 +1,13 @@
 # Changelog
 
-## [0.10.0] (unreleased)
+## [0.10.0]
 
-- The desktop Files explorer opens text, code and images in read-only tabs. Open project files from the conversation sidebar or [`/files`](USER_GUIDE.md#changed-files). Tabs flag changes observed by Code until you reload the file.
-- Local edit, write and patch approvals include a diff when space permits. Edits and replacements check the reviewed revision and creations refuse a path that appeared during review.
+- The desktop Files explorer opens text, code and images in read-only tabs. Open project files from the conversation sidebar or [`/files`](https://github.com/roomkit-live/roomkit-code/blob/v0.10.0/USER_GUIDE.md#changed-files). Tabs flag changes observed by Code until you reload the file. In the icons-only sidebar, **New conversation** sits directly below the logo, above **Files**.
+- Local edit, write and patch approvals include a diff when space permits. Code checks the file revision again before applying an edit or replacement. If another program creates a file while you review a proposed creation, Code leaves that file untouched.
 - Enable `move`, `copy`, `make_directory` and `trash` in **/agents**. Existing selections stay unchanged. Disable these tools before opening a modified profile with an older version.
 - Tool discovery takes the provider's declared tool limit into account, including when compact tools are off.
 
-Desktop and terminal builds target Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu needs macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux. Linux support for Uzu is experimental.
+Desktop and terminal builds target Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu needs macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux. Linux support for Uzu is experimental. macOS binaries are signed ad hoc and have not been notarized.
 
 ## [0.9.0]
 
