@@ -255,6 +255,10 @@ def desktop(binary, args, env, project, model):
             xdo("windowfocus", windows[0])
             find("Message", Atspi.Role.ENTRY)
             inspect_welcome(find)
+            # A project opens on Files. Settings and history live in Menu.
+            find("Files", Atspi.Role.RADIO_BUTTON)
+            click(find("Menu", Atspi.Role.RADIO_BUTTON))
+            find("Settings", Atspi.Role.PUSH_BUTTON)
             # The fixture has no saved voice connection. No audio hardware is needed.
             editor = find("Message", Atspi.Role.ENTRY)
             click(editor)
@@ -337,6 +341,12 @@ def desktop(binary, args, env, project, model):
                 if node and 0 < node.get_extents(Atspi.CoordType.SCREEN).width < 60:
                     return node
             wait_for(compact_commands, "compact navigation rail", process)
+            logo = find("RoomKit", Atspi.Role.IMAGE).get_extents(Atspi.CoordType.SCREEN)
+            new, files, history = [
+                find(name, Atspi.Role.PUSH_BUTTON).get_extents(Atspi.CoordType.SCREEN)
+                for name in ("New conversation", "Files", "Conversations")
+            ]
+            assert logo.y + logo.height <= new.y < files.y < history.y, "Unexpected sidebar icon order"
             inspect_compact_details(find)
             click(find("Commands", Atspi.Role.PUSH_BUTTON))
             click(find("Conversations", Atspi.Role.PUSH_BUTTON))

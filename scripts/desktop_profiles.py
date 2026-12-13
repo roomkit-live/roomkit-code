@@ -153,13 +153,18 @@ def inspect_agents(find, process):
 
 
 def inspect_details(find, process, window):
-    find("Close details", Atspi.Role.PUSH_BUTTON)
-    xdo("windowsize", window, "620", "600")
-    wait_for(lambda: control("Close details", Atspi.Role.PUSH_BUTTON) is None,
-             "automatic details leave the narrow conversation visible", process)
-    find("Message", Atspi.Role.ENTRY)
-    xdo("windowsize", window, "1024", "740")
     button = Atspi.Role.PUSH_BUTTON
+    # Project windows keep details closed until the user opens them.
+    assert control("Close details", button) is None
+    click(find("Details", button))
+    find("Close details", button)
+    find("Message", Atspi.Role.ENTRY)
+    xdo("windowsize", window, "620", "600")
+    wait_for(lambda: control("Message", Atspi.Role.ENTRY) is None,
+             "selected details fill the narrow window", process)
+    find("Close details", button)
+    xdo("windowsize", window, "1024", "740")
+    find("Message", Atspi.Role.ENTRY)
     find("Close details", button)
     find("Agent / model", button)
     find("Effort", Atspi.Role.LABEL)
