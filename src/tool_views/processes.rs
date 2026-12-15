@@ -36,32 +36,13 @@ impl ToolRenderer for Processes {
             .collect()
     }
 
-    #[expect(
-        clippy::cognitive_complexity,
-        clippy::too_many_lines,
-        reason = "Debt recorded when the limit was set: split it, never grow it"
-    )]
     fn render_styled(&self, call: &ToolCall, expanded: bool) -> Vec<Line> {
         let mut lines = Vec::new();
         let limit = if expanded { 96 } else { 2 };
         match call.name.as_str() {
             "process_start" => {
                 if let Some(result) = output::<ProcessStatus>(call) {
-                    if let Some(command) = call
-                        .arguments
-                        .get("command")
-                        .and_then(serde_json::Value::as_str)
-                    {
-                        lines.push(vec![Span::new(
-                            format!("$ {}", super::labels::literal(command)),
-                            Tone::Code,
-                        )]);
-                    }
-                    lines.push(vec![Span::new(
-                        format!("cwd: {}", super::labels::literal(&result.cwd)),
-                        Tone::Muted,
-                    )]);
-                    status(&mut lines, &result);
+                    started(&mut lines, result, call);
                 }
             }
             "process_status" => {
@@ -84,36 +65,7 @@ impl ToolRenderer for Processes {
             }
             "process_write" => {
                 if let Some(result) = output::<ProcessWriteResult>(call) {
-                    lines.push(vec![Span::new(
-                        format!(
-                            "{} · {} bytes sent · {}{}",
-                            result.process_id,
-                            result.bytes_written,
-                            if result.complete {
-                                "delivered to pipe"
-                            } else {
-                                "partial delivery"
-                            },
-                            if result.stdin_closed {
-                                " · stdin closed"
-                            } else {
-                                ""
-                            }
-                        ),
-                        if result.complete {
-                            Tone::Success
-                        } else {
-                            Tone::Warning
-                        },
-                    )]);
-                    let input = call.arguments["text"].as_str().unwrap_or_default();
-                    lines.push(vec![Span::new(
-                        format!("stdin: {:?}", preview_line(input)),
-                        Tone::Code,
-                    )]);
-                    if let Some(error) = result.error {
-                        lines.push(vec![Span::new(error, Tone::Error)]);
-                    }
+                    written(&mut lines, result, call);
                 }
             }
             "process_stop" => {
@@ -126,21 +78,7 @@ impl ToolRenderer for Processes {
             }
             "output_read" => {
                 if let Some(page) = output::<OutputPage>(call) {
-                    archive(&mut lines, "output", &page.archive);
-                    lines.push(vec![Span::new(
-                        format!(
-                            "bytes {}–{}{}",
-                            page.offset,
-                            page.next_offset,
-                            if page.has_more {
-                                " · more available"
-                            } else {
-                                ""
-                            }
-                        ),
-                        Tone::Muted,
-                    )]);
-                    excerpt(&mut lines, &page.text, "", Tone::Text, limit);
+                    output_page(&mut lines, page, limit);
                 }
             }
             "output_forget" => {
@@ -167,6 +105,75 @@ impl ToolRenderer for Processes {
             lines
         }
     }
+}
+
+fn started(lines: &mut Vec<Line>, result: ProcessStatus, call: &ToolCall) {
+    if let Some(command) = call
+        .arguments
+        .get("command")
+        .and_then(serde_json::Value::as_str)
+    {
+        lines.push(vec![Span::new(
+            format!("$ {}", super::labels::literal(command)),
+            Tone::Code,
+        )]);
+    }
+    lines.push(vec![Span::new(
+        format!("cwd: {}", super::labels::literal(&result.cwd)),
+        Tone::Muted,
+    )]);
+    status(lines, &result);
+}
+
+fn written(lines: &mut Vec<Line>, result: ProcessWriteResult, call: &ToolCall) {
+    lines.push(vec![Span::new(
+        format!(
+            "{} · {} bytes sent · {}{}",
+            result.process_id,
+            result.bytes_written,
+            if result.complete {
+                "delivered to pipe"
+            } else {
+                "partial delivery"
+            },
+            if result.stdin_closed {
+                " · stdin closed"
+            } else {
+                ""
+            }
+        ),
+        if result.complete {
+            Tone::Success
+        } else {
+            Tone::Warning
+        },
+    )]);
+    let input = call.arguments["text"].as_str().unwrap_or_default();
+    lines.push(vec![Span::new(
+        format!("stdin: {:?}", preview_line(input)),
+        Tone::Code,
+    )]);
+    if let Some(error) = result.error {
+        lines.push(vec![Span::new(error, Tone::Error)]);
+    }
+}
+
+fn output_page(lines: &mut Vec<Line>, page: OutputPage, limit: usize) {
+    archive(lines, "output", &page.archive);
+    lines.push(vec![Span::new(
+        format!(
+            "bytes {}–{}{}",
+            page.offset,
+            page.next_offset,
+            if page.has_more {
+                " · more available"
+            } else {
+                ""
+            }
+        ),
+        Tone::Muted,
+    )]);
+    excerpt(lines, &page.text, "", Tone::Text, limit);
 }
 
 fn status(lines: &mut Vec<Line>, s: &ProcessStatus) {

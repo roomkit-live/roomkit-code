@@ -176,12 +176,9 @@ impl Hooks {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "Debt recorded when the limit was set: split it, never grow it"
-)]
+const PANEL_BYTES: usize = roomkit_tui::protocol::limits::MAX_TEXT_BYTES;
+
 fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
-    const PANEL_BYTES: usize = roomkit_tui::protocol::limits::MAX_TEXT_BYTES;
     let prefix = &panel.id;
     let (title, body, actions) = if let Some(id) = &panel.hook {
         let entry = state
@@ -191,24 +188,7 @@ fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
             .find(|e| &e.id == id)
             .ok_or("Hook no longer exists; reopen /hooks")?;
         let enabled = state.catalogue.enabled.contains(id);
-        let receipts = state
-            .recent
-            .iter()
-            .rev()
-            .filter(|r| r.hook == *id && r.room == panel.room && r.agent == panel.agent)
-            .take(3)
-            .map(|r| {
-                format!(
-                    "{} · {} · {} ms\nTurn: {}\n{}",
-                    r.event.name(),
-                    r.status,
-                    r.elapsed_ms,
-                    r.turn.as_deref().unwrap_or("session"),
-                    bounded(&r.detail, 6000)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        let receipts = recent_executions(state, panel, id);
         let mut body = format!(
             "State: {}\nSource: {}\nEvent: {}\nMatcher: {}\nTimeout: {} s\nRuns in Plan: {}\nWorking directory: project root\n\nCommand:\n{}\n\nEnabling trusts this exact definition for this project. Commands run with your user permissions and may read or modify data. {}\nChanges to the definition require review after reload.\n\nRecent executions in this session (output is not saved to diagnostics):\n",
             if enabled {
@@ -265,60 +245,7 @@ fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
             ],
         )
     } else {
-        let mut actions = vec![action(
-            format!("{prefix}:reload"),
-            "Reload configuration",
-            "Load global and project definitions; new or changed hooks need review",
-        )];
-        if panel.offset > 0 {
-            actions.push(action(
-                format!("{prefix}:previous"),
-                "Previous page",
-                "Earlier hooks",
-            ));
-        }
-        if panel.offset + 60 < state.catalogue.entries.len() {
-            actions.push(action(format!("{prefix}:next"), "Next page", "More hooks"));
-        }
-        actions.extend(
-            state
-                .catalogue
-                .entries
-                .iter()
-                .skip(panel.offset)
-                .take(60)
-                .map(|e| {
-                    action(
-                        format!("{prefix}:open:{}", e.id),
-                        e.label(),
-                        bounded(
-                            &format!(
-                                "{} · {} · {}",
-                                e.event.name(),
-                                if state.catalogue.enabled.contains(&e.id) {
-                                    "enabled"
-                                } else {
-                                    "needs review / disabled"
-                                },
-                                e.source.display()
-                            ),
-                            512,
-                        ),
-                    )
-                }),
-        );
-        (
-            "Hooks · configuration and activity".into(),
-            format!(
-                "Global: {}\nProject: {}\n\n{} hooks discovered; {} enabled for this project.\nChoose a hook to inspect its command, enable/disable it and view recent results.\nDisabled by default; no .claude or .codex configuration is executed automatically.\nPlan skips commands unless their roomkit.run_in_plan option is explicitly true.\n\nSupported: SessionStart, SessionEnd, UserPromptSubmit, TurnStart, TurnEnd, PreToolUse, PostToolUse, PostToolUseFailure.\nStop continuation and input rewriting are not implemented; unsupported fields are rejected.\n\n{}",
-                state.catalogue.paths[0].display(),
-                state.catalogue.paths[1].display(),
-                state.catalogue.entries.len(),
-                state.catalogue.selected().len(),
-                state.catalogue.problems.join("\n")
-            ),
-            actions,
-        )
+        inventory(state, panel)
     };
     if body.len() > PANEL_BYTES {
         return Err("This hook panel exceeds the review limit. Shorten the definition to review it in full.".into());
@@ -327,6 +254,85 @@ fn specification(state: &State, panel: &Panel) -> Result<PanelSpec, String> {
         PanelSpec::new(panel.id.clone(), "hooks", bounded(&title, 256), body)
             .with_actions(actions)
             .with_dismiss(format!("{prefix}:dismiss")),
+    )
+}
+
+fn recent_executions(state: &State, panel: &Panel, id: &str) -> String {
+    state
+        .recent
+        .iter()
+        .rev()
+        .filter(|r| r.hook == id && r.room == panel.room && r.agent == panel.agent)
+        .take(3)
+        .map(|r| {
+            format!(
+                "{} · {} · {} ms\nTurn: {}\n{}",
+                r.event.name(),
+                r.status,
+                r.elapsed_ms,
+                r.turn.as_deref().unwrap_or("session"),
+                bounded(&r.detail, 6000)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn inventory(state: &State, panel: &Panel) -> (String, String, Vec<Choice>) {
+    let prefix = &panel.id;
+    let mut actions = vec![action(
+        format!("{prefix}:reload"),
+        "Reload configuration",
+        "Load global and project definitions; new or changed hooks need review",
+    )];
+    if panel.offset > 0 {
+        actions.push(action(
+            format!("{prefix}:previous"),
+            "Previous page",
+            "Earlier hooks",
+        ));
+    }
+    if panel.offset + 60 < state.catalogue.entries.len() {
+        actions.push(action(format!("{prefix}:next"), "Next page", "More hooks"));
+    }
+    actions.extend(
+        state
+            .catalogue
+            .entries
+            .iter()
+            .skip(panel.offset)
+            .take(60)
+            .map(|e| {
+                action(
+                    format!("{prefix}:open:{}", e.id),
+                    e.label(),
+                    bounded(
+                        &format!(
+                            "{} · {} · {}",
+                            e.event.name(),
+                            if state.catalogue.enabled.contains(&e.id) {
+                                "enabled"
+                            } else {
+                                "needs review / disabled"
+                            },
+                            e.source.display()
+                        ),
+                        512,
+                    ),
+                )
+            }),
+    );
+    (
+        "Hooks · configuration and activity".into(),
+        format!(
+            "Global: {}\nProject: {}\n\n{} hooks discovered; {} enabled for this project.\nChoose a hook to inspect its command, enable/disable it and view recent results.\nDisabled by default; no .claude or .codex configuration is executed automatically.\nPlan skips commands unless their roomkit.run_in_plan option is explicitly true.\n\nSupported: SessionStart, SessionEnd, UserPromptSubmit, TurnStart, TurnEnd, PreToolUse, PostToolUse, PostToolUseFailure.\nStop continuation and input rewriting are not implemented; unsupported fields are rejected.\n\n{}",
+            state.catalogue.paths[0].display(),
+            state.catalogue.paths[1].display(),
+            state.catalogue.entries.len(),
+            state.catalogue.selected().len(),
+            state.catalogue.problems.join("\n")
+        ),
+        actions,
     )
 }
 

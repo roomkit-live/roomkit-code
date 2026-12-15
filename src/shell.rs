@@ -53,10 +53,6 @@ impl Shell {
         self.slot.close();
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Debt recorded when the limit was set: split it, never grow it"
-    )]
     pub async fn prepare(
         self: &Arc<Self>,
         kit: &RoomKit<SqliteStore>,
@@ -126,28 +122,7 @@ impl Shell {
         if self.shutdown.is_cancelled() {
             return Err("The application is closing".into());
         }
-        let mut source = EventSource::new(channel.clone(), ChannelType::WEBSOCKET);
-        source.participant_id =
-            Some(ParticipantId::new(&view.sender).map_err(|_| "Invalid sender")?);
-        let millis = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| "Invalid clock")?
-            .as_millis();
-        let timestamp =
-            Timestamp::from_unix_millis(i64::try_from(millis).map_err(|_| "Invalid clock")?)
-                .map_err(|_| "Invalid clock")?;
-        let mut row = RoomEvent::new(
-            view.room.clone(),
-            source,
-            TextContent::new(format!(
-                "User shell command\n\n{}\nExecution requested; no final result recorded. Do not assume success or rerun automatically.",
-                fenced(&command, "sh")
-            )),
-        );
-        row.id = id;
-        row.created_at = timestamp;
-        row.metadata.insert("shell_command".into(), json!(command));
-        row.metadata.insert("shell_state".into(), json!("pending"));
+        let row = Self::pending_event(view, channel, id, &command)?;
         let row = kit
             .commit_event(
                 &view.room,
@@ -172,6 +147,38 @@ impl Shell {
                     .await
             },
         )))
+    }
+
+    /// Save this event before launching the process so a retry cannot run it twice.
+    fn pending_event(
+        view: &SessionConfig,
+        channel: &ChannelId,
+        id: EventId,
+        command: &str,
+    ) -> Result<RoomEvent, String> {
+        let mut source = EventSource::new(channel.clone(), ChannelType::WEBSOCKET);
+        source.participant_id =
+            Some(ParticipantId::new(&view.sender).map_err(|_| "Invalid sender")?);
+        let millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| "Invalid clock")?
+            .as_millis();
+        let timestamp =
+            Timestamp::from_unix_millis(i64::try_from(millis).map_err(|_| "Invalid clock")?)
+                .map_err(|_| "Invalid clock")?;
+        let mut row = RoomEvent::new(
+            view.room.clone(),
+            source,
+            TextContent::new(format!(
+                "User shell command\n\n{}\nExecution requested; no final result recorded. Do not assume success or rerun automatically.",
+                fenced(command, "sh")
+            )),
+        );
+        row.id = id;
+        row.created_at = timestamp;
+        row.metadata.insert("shell_command".into(), json!(command));
+        row.metadata.insert("shell_state".into(), json!("pending"));
+        Ok(row)
     }
 
     async fn execute(
