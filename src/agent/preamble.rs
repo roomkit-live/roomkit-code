@@ -10,7 +10,7 @@ mod discovery;
 use crate::profiles::{McpTools, model::Agent};
 
 const INSTRUCTIONS: &str = include_str!("coding-agent.txt");
-const ACTIVITY_INSTRUCTIONS: &str = r#"When a tool offers _roomkit_intent, write in it a short description of your next action, in the user's language. Put action announcements there, not in a separate message. Keep messages for findings, questions, explanations and the final answer.
+const ACTIVITY_INSTRUCTIONS: &str = r#"When a tool offers _roomkit_intent, write in it a short description of your next action, in the user's language. In one plain sentence, say what you will do and why it helps with the user's request. Leave risk, approval scope and expiry to the application. Never urge the user to approve. Put action announcements there, not in a separate message. Keep messages for findings, questions, explanations and the final answer.
 Use this only for the field described as "Shown to the user; never passed to the tool"; respect any tool-owned parameter of the same name. Never add an absent field."#;
 
 /// What every request of an agent carries before its messages, in characters.

@@ -124,11 +124,12 @@ pub(super) fn engine_tools(
     tools
 }
 
-/// Whether a tool's calls ask the model for an intention: those whose
-/// arguments do not say what they are for. The terminal reads the others from
-/// their arguments (`tool_views::labels`).
+/// Ask for a public explanation alongside calls that can prompt for
+/// approval, as well as the purpose of a delegated task.
 pub(crate) fn asks_intent(name: &str) -> bool {
-    matches!(name, "shell" | "process_start" | "delegate_task") || name.starts_with("mcp__")
+    name == "delegate_task"
+        || name.starts_with("mcp__")
+        || crate::permissions::reviewed_tools().any(|tool| tool == name)
 }
 
 /// Bind native implementations and the definitions served by the MCP tool handler.
@@ -149,14 +150,15 @@ pub(super) fn tool_entries(
 
 /// The tools of an agent with `mcp` that ask the model for an intention.
 pub(super) fn intent_tools(mcp: &[crate::profiles::McpTools]) -> Vec<String> {
-    ["shell", "process_start", "delegate_task"]
-        .into_iter()
+    crate::permissions::reviewed_tools()
+        .chain(std::iter::once("delegate_task"))
         .map(str::to_owned)
         .chain(
             mcp.iter()
-                .flat_map(|server| server.tools.iter().map(|tool| tool.name.clone())),
+                .flat_map(|server| server.tools.iter())
+                .filter(|tool| tool.name.starts_with("mcp__"))
+                .map(|tool| tool.name.clone()),
         )
-        .filter(|name| asks_intent(name))
         .collect()
 }
 

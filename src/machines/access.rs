@@ -77,7 +77,7 @@ impl Machines {
                 "Desktop observation · shares window titles, accessibility text or requested pixels"
             };
             let label = format!("{purpose} on {} by {}", target.label, event.channel_id);
-            let mut card = match policy.card(&event, &label, review, asker) {
+            let mut card = match policy.card(&event, &label, review, asker, None) {
                 Ok(card) => card,
                 Err(e) => return block(e),
             };

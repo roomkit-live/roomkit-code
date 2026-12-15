@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Desktop starts on **Menu**. Open conversations in tabs and switch between them when idle. Each tab keeps its draft and reading position.
+- Approval requests explain the proposed action and the reply deadline. Desktop separates the agent’s reason from the action’s effects and keeps **Deny** and **Allow once** visible.
+- Agent questions show whether you can pick one or several options. Type your own answer or add details to a choice.
+- Desktop limits rendering work on long Markdown replies and tables. File tabs adapt to the available width.
+
 ## [0.10.0]
 
 - The desktop Files explorer opens text, code and images in read-only tabs. Open project files from the conversation sidebar or [`/files`](https://github.com/roomkit-live/roomkit-code/blob/v0.10.0/USER_GUIDE.md#changed-files). Tabs flag changes observed by Code until you reload the file. In the icons-only sidebar, **New conversation** sits directly below the logo, above **Files**.

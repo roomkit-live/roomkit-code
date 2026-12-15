@@ -80,17 +80,16 @@ pub(crate) async fn approve_exit(
         Ok(plan) => plan,
         Err(refusal) => return block(refusal),
     };
-    let detail = match review {
-        Some(reason) => format!("Hook requires review: {reason}\n\n{}", render(&plan)),
-        None => render(&plan),
-    };
+    let header = review.as_deref().map(super::card::hook_header);
+    let detail = format!("{}{}", header.as_deref().unwrap_or_default(), render(&plan));
     let request = PermissionRequest::new(
         "Approve this plan and implement it in Ask mode?",
         detail,
         crate::timeouts::APPROVAL,
     )
     .with_summary(format!("{EXIT} · {}", plan.title));
-    let request = policy.answered_in_conversation(&event, request);
+    let mut request = policy.answered_in_conversation(&event, request);
+    super::card::explain(&mut request, &event, header.as_deref(), policy.terminal);
     match channel.ask_tool_permission(&event, request).await {
         Decision::Allow if policy.mode(room) == Mode::Plan => pinned(event, &plan),
         Decision::Allow => {

@@ -32,7 +32,7 @@ const MUTATION: Rule = Rule {
     plan: false,
     label: CHANGE,
 };
-const COMMAND: Rule = Rule {
+pub(crate) const COMMAND: Rule = Rule {
     direct: false,
     plan: false,
     label: "Command · runs with your user permissions (not sandboxed)",

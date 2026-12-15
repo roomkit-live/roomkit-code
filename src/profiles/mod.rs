@@ -192,6 +192,7 @@ impl Profiles {
             skills::Service::open(settings.workspace.clone(), settings.state_dir.clone()).await?;
         let mut policy = crate::permissions::Policy::of_launch(settings.mode, settings.unattended);
         policy.identify_calls = settings.acp;
+        policy.terminal = !settings.gui && !settings.acp;
         resources
             .roster
             .enable_pool(settings.executor_pool.is_some());

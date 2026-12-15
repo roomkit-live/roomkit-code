@@ -31,6 +31,7 @@ pub use messages::is_session_correspondence;
 mod names;
 mod panel_action;
 mod permissions;
+pub use permissions::{PermissionSections, permission_sections};
 mod plans;
 mod processes;
 mod profiles;

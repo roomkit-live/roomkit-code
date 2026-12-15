@@ -255,10 +255,9 @@ def desktop(binary, args, env, project, model):
             xdo("windowfocus", windows[0])
             find("Message", Atspi.Role.ENTRY)
             inspect_welcome(find)
-            # A project opens on Files. Settings and history live in Menu.
-            find("Files", Atspi.Role.RADIO_BUTTON)
-            click(find("Menu", Atspi.Role.RADIO_BUTTON))
+            # Menu is visible at startup and Files remains available on demand.
             find("Settings", Atspi.Role.PUSH_BUTTON)
+            find("Files", Atspi.Role.RADIO_BUTTON)
             # The fixture has no saved voice connection. No audio hardware is needed.
             editor = find("Message", Atspi.Role.ENTRY)
             click(editor)
@@ -306,8 +305,13 @@ def desktop(binary, args, env, project, model):
             connection_file = project.parent / "state" / "connections.json"
             assert any(p["label"] == "Desktop connection" for p in
                        json.loads(connection_file.read_text())["profiles"].values())
-            for expected, decision in [("denied.txt", "Deny"), ("note.txt", "Allow")]:
+            for expected, decision in [("denied.txt", "Deny"), ("note.txt", "Allow once")]:
                 find(f"write · {expected}")
+                find("Permission request", Atspi.Role.LABEL)
+                find("One action only", Atspi.Role.LABEL)
+                find("What this allows", Atspi.Role.LABEL)
+                find("Expires after 5 min", Atspi.Role.LABEL)
+                find("I call write", Atspi.Role.LABEL)
                 check_locked_setting(find, "Agents")
                 button = find(decision, Atspi.Role.PUSH_BUTTON)
                 time.sleep(0.65)  # The same arming delay as the terminal.
@@ -317,7 +321,8 @@ def desktop(binary, args, env, project, model):
                 assert not (project / "note.txt").exists()
                 click(button)
             find("Which wording should the note use?")
-            click(find("Short wording", Atspi.Role.PUSH_BUTTON))
+            find("Single choice", Atspi.Role.LABEL)
+            click(find("Short wording", Atspi.Role.TOGGLE_BUTTON))
             click(find("Answer", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.")
             assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None

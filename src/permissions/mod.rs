@@ -18,12 +18,13 @@ mod rules;
 
 pub(crate) const CALL_ID_SUFFIX: &str = "\nTool call ID: ";
 
+pub use card::{PermissionSections, permission_sections};
 pub(crate) use modes::{ENTER as PLAN_ENTER, EXIT as PLAN_EXIT, ModeTools, approve_exit};
 
 /// The mode tools' names.
 pub(crate) const MODE_TOOLS: [&str; 2] = [modes::ENTER, modes::EXIT];
 
-pub(crate) use rules::summary;
+pub(crate) use rules::{reviewed_tools, summary};
 
 /// What the permission gate decides on a tool call: it runs, runs with other
 /// arguments, or is refused with words the model reads.
@@ -92,6 +93,8 @@ const MAX_DELEGATION_DEPTH: usize = 16;
 pub(crate) struct Policy {
     initial: Mode,
     pub(crate) identify_calls: bool,
+    /// The terminal shows at most eight lines of detail before scrolling.
+    pub(crate) terminal: bool,
     /// The mode of a conversation no view opened: the launch's, or Ask in a
     /// launch someone watches whose own mode is Yolo ([`Self::of_launch`]).
     unopened: Mode,
@@ -108,6 +111,7 @@ impl Policy {
         Self {
             initial,
             identify_calls: false,
+            terminal: false,
             unopened: initial,
             modes: Arc::default(),
             parents: Arc::default(),
@@ -271,12 +275,19 @@ impl Policy {
         label: &str,
         review: Option<String>,
         asker: Option<String>,
+        preview: Option<&str>,
     ) -> Result<PermissionRequest, &'static str> {
+        let header = review.as_deref().map(card::hook_header);
         let mut request = card::request(event, label, review)?;
         if let Some(asker) = asker {
             request.title = format!("{asker} asks: {}", request.title);
         }
-        Ok(self.answered_in_conversation(event, request))
+        let mut request = self.answered_in_conversation(event, request);
+        let start = card::explain(&mut request, event, header.as_deref(), self.terminal);
+        if let Some(diff) = preview {
+            card::show_diff(&mut request.detail, diff, start);
+        }
+        Ok(request)
     }
 
     /// Route this request to views of the conversation containing the tool call.
@@ -338,14 +349,10 @@ impl Policy {
         } else {
             None
         };
-        let header = review.as_deref().map(card::hook_header);
-        let mut request = match self.card(&event, rule.label, review, asker) {
+        let request = match self.card(&event, rule.label, review, asker, preview.as_deref()) {
             Ok(request) => request,
             Err(refusal) => return block(refusal),
         };
-        if let Some(diff) = &preview {
-            card::show_diff(&mut request.detail, diff, header.as_deref());
-        }
         match channel.ask_tool_permission(&event, request).await {
             Decision::Allow
                 if self.mode(room_of(&event)) == Mode::Plan && !plan_allowed(&event) =>

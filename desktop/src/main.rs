@@ -7,7 +7,10 @@ fn main() -> std::process::ExitCode {
         |workspace, updates, client, observer, tools, history, remove| {
             roomkit_gui::set_app_id("live.roomkit.Code");
             roomkit_gui::Workspace::new(history, remove)
+                .with_conversation_tabs()
                 .with_file_explorer(workspace)
+                .with_menu_on_startup()
+                .with_permission_review(permission_review)
                 .with_file_updates(updates)
                 .with_file_links(|command, argument| {
                     if command == "files" {
@@ -30,6 +33,30 @@ fn main() -> std::process::ExitCode {
                 .run("RoomKit Code", client, observer, tools)
         },
     )
+}
+
+fn permission_review<'a>(
+    title: &'a str,
+    detail: &'a str,
+) -> Option<roomkit_gui::PermissionReview<'a>> {
+    let parts = roomkit_code::permission_sections(title, detail)?;
+    Some(roomkit_gui::PermissionReview {
+        title: if parts.shell {
+            "Run a terminal command?"
+        } else {
+            title
+        },
+        minutes: parts.minutes,
+        reason: parts.reason,
+        impact: parts.impact,
+        label: if parts.shell {
+            "Shell command"
+        } else {
+            "Action details"
+        },
+        operation: parts.operation,
+        is_command: parts.shell,
+    })
 }
 
 fn profile_editor(command: &str, value: &str) -> Option<String> {

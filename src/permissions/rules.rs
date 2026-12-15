@@ -66,6 +66,11 @@ fn rules() -> impl Iterator<Item = (&'static str, Rule)> {
     profile_rules().chain(RUNTIME_RULES.iter().copied())
 }
 
+/// The native tools that may need the user's approval under Ask.
+pub(crate) fn reviewed_tools() -> impl Iterator<Item = &'static str> {
+    rules().filter_map(|(name, rule)| (!rule.direct).then_some(name))
+}
+
 /// The rules as the system prompt states them, for the tools `has` names:
 /// the lists come from the table, so the prompt follows it, and name no tool
 /// the agent lacks; the clauses on patch previews and MCP tools state

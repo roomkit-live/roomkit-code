@@ -173,7 +173,7 @@ async fn local_approval_is_bound_to_the_previewed_file_or_its_absence() {
         ),
         (
             "write",
-            json!({"path":"new.txt","content":"replace","overwrite":true}),
+            json!({"path":"new.txt","content":"replace","overwrite":true,"_roomkit_intent":"Enregistrer le résumé de la réunion."}),
         ),
         (
             "patch",
@@ -217,6 +217,17 @@ async fn local_approval_is_bound_to_the_previewed_file_or_its_absence() {
                 Decision::Allow
             }
             1 => {
+                assert!(
+                    permission
+                        .detail
+                        .contains("Enregistrer le résumé de la réunion."),
+                    "{}",
+                    permission.detail
+                );
+                // The preview pinned this request to a creation even though the
+                // original tool call allowed replacement.
+                assert!(permission.detail.contains("creates a new file on disk"));
+                assert!(!permission.detail.contains("_roomkit_intent"));
                 assert!(!new.exists());
                 std::fs::write(&new, "concurrent").unwrap();
                 Decision::Allow

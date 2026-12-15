@@ -229,8 +229,17 @@ The AI reminder stays centered and voice controls stay on the right. Click the w
 you or your voice agent speak and stays still when listening or when the system
 requests reduced motion. The chevron to its left opens voice settings.
 
-Select **Files** above the left sidebar to browse the project, including hidden
-files. Switch back to **Menu** with Cmd+Shift+E on macOS or Ctrl+Shift+E on Linux.
+Open a conversation from the sidebar to keep it in a tab above the chat.
+Use **+** to start a conversation. An empty conversation may be reused.
+Click a tab to resume it, or drag tabs to reorder them. Each tab keeps its text
+draft and place in the transcript. Only the selected conversation is attached.
+Finish the current run, voice call or pending decision before switching.
+The **×** closes a tab and leaves the conversation in history. The last tab
+stays open. Tabs last for the lifetime of the window.
+
+The left sidebar starts on **Menu**. Select **Files** to browse the project,
+including hidden files. Switch between the two with Cmd+Shift+E on macOS or
+Ctrl+Shift+E on Linux.
 Click a file to preview text, code, PNG or JPEG in a read-only tab. Previews stay
 local. Opening a tab does not attach the file to a message or grant the agent
 access. The tree shows the same project across conversations. Extra folders
@@ -242,7 +251,24 @@ changed or read in this conversation, use [`/files`](#changed-files).
 
 Paste an image into the composer to attach it. Open **Commands** to select a slash
 command and edit its arguments. Click a tool call to expand it, **Details** for the
-project sidebar, or **Interrupt** to stop the current run. Permission prompts show the exact proposed arguments.
+project sidebar, or **Interrupt** to stop the current run.
+
+When **Permission request** appears, read the proposed effect and check the
+target. **Allow once** covers this request only. For example, saving a file
+can leave a lasting change on disk. A later write still follows the current
+permission mode. **Deny** skips this action and the agent may need another
+way to continue. An unanswered request expires five minutes after creation.
+
+The card can quote the agent's reason in your language. RoomKit provides the
+description of the effect separately. Check the full command or arguments,
+especially if the reason and the proposed action disagree. A long preview
+may be shortened. The exact arguments stay available. During a voice call,
+you can review and answer the request on screen without ending the call.
+
+When the agent asks a question, pick one option for **Single choice** or any
+combination for **Multiple choice**. You can write your own answer or add a
+detail to your selection. **Answer** becomes available after you answer every
+question. **Decline** lets the agent continue without your input.
 
 Type `/` and part of a command, then press Tab to complete it. Up and Down
 recall earlier inputs at the first or last line. Ctrl+P and Ctrl+N recall whole
@@ -896,7 +922,7 @@ commands and tool output appear in the transcript. The voice agent can acknowled
 the request and speak a short summary. There is one delegated coding request
 at a time. To steer that request while it runs, type a correction in the same
 conversation. Hanging up leaves the coding turn and any approval on screen.
-Switching the conversation or the selected coding agent closes the microphone.
+Desktop tabs stay locked during a call. Switching conversations from the terminal or changing the selected coding agent closes the microphone.
 
 The terminal exit report lists voice calls separately from coding-agent tokens and
 task costs. GPT-Live reports cumulative session seconds. For the official OpenAI
@@ -2569,15 +2595,13 @@ both the heading and preview, using the existing `ui.tool_preview_lines` limit;
 an agent message starts a new sequence. F2 or a click opens the technical history,
 and F2 returns to the conversation view. Approvals and unsuccessful outcomes remain
 visible. Set `[ui] tool_activity = false` to keep individual tool cards instead.
-The engine requests the intention with the ordinary tool call, without another
-model request; the tools themselves receive only their business arguments.
-The sentence is asked for on a shell command, a background process, a delegated
-task and an MCP tool, whose arguments do not say what they are for, and agent
-instructions have it carry routine progress, reserving assistant messages for
-findings and explanations. Other calls read from their arguments (`Read src/main.rs`,
-in the interface's language), or as the tool's name when the interface has no
-reading for it. When the model supplies no intention on a call that asks for one,
-the tool's name is shown.
+RoomKit requests the explanation in the same model response as the tool call.
+Only the tool's own arguments reach the tool. The model is asked to say what
+it wants to do and why, in your language, for tools that may ask for approval
+in Ask mode, MCP tools and delegated tasks. Other calls can use a label based
+on their arguments, such as `Read src/main.rs`. When there is no explanation,
+the permission review still shows the requested action. Optional explanations
+may be omitted to keep the full request within the 64 KiB limit.
 
 RoomKit Code requires `_roomkit_intent` in those tools' schemas by default.
 Set `[agent] require_tool_intent = false` in the explicit TOML configuration to
