@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Desktop shows what **Ask**, **Plan** and **Yolo** allow and marks the current mode. The reply area shows the running step, elapsed time and a separate **Interrupt** button.
 - Desktop starts on **Menu**. Open conversations in tabs and switch between them when idle. Each tab keeps its draft and reading position.
 - Approval requests explain the proposed action and the reply deadline. Desktop separates the agent’s reason from the action’s effects and keeps **Deny** and **Allow once** visible.
 - Agent questions show whether you can pick one or several options. Type your own answer or add details to a choice.

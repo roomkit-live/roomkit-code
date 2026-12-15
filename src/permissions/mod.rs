@@ -190,12 +190,15 @@ impl Policy {
             "mode",
             self.mode(room).value(),
             vec![
-                Choice::new("ask", "Ask")
-                    .with_description("Approve changes, commands, process input and web requests"),
-                Choice::new("plan", "Plan").with_description(
-                    "Explore and maintain plans; no project changes or command execution",
+                Choice::new("ask", "Ask").with_description(
+                    "You approve edits, commands, input to running programs and web requests.",
                 ),
-                Choice::new("yolo", "Yolo").with_description("Run selected tools without asking"),
+                Choice::new("plan", "Plan").with_description(
+                    "The agent can explore and plan. It can’t edit project files or run commands.",
+                ),
+                Choice::new("yolo", "Yolo").with_description(
+                    "Enabled tools can edit files, run commands and use the web without asking.",
+                ),
             ],
         )
     }

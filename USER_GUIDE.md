@@ -218,10 +218,16 @@ your choice for future launches.
 
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
-scroll inside the field. Enter or the return arrow sends your reply. Shift+Enter
-adds a line break. The toolbar below the reply stays on one line. Both the welcome
-screen and the reply toolbar show the mode in amber brackets, the agent in lavender
-and the model in cyan. Hover over the gauge beside the model to see the reasoning
+scroll inside the field. Press Enter or click the up arrow to send a reply.
+Shift+Enter adds a line break.
+
+Click the mode on the welcome screen or below your reply to compare **Ask**
+(shield), **Plan** (clipboard) and **Yolo** (lightning bolt). **Current**
+marks the active mode. Selecting another mode requests a switch for this
+conversation. Press Esc to close the card without switching.
+
+The toolbar shows the agent in lavender and the model in cyan.
+Hover over the gauge beside the model to see the reasoning
 effort, or click it to change the setting when the model supports it. In a
 narrow window, **Conversation settings** groups mode, agent, model and effort.
 The AI reminder stays centered and voice controls stay on the right. Click the waveform or press
@@ -251,7 +257,9 @@ changed or read in this conversation, use [`/files`](#changed-files).
 
 Paste an image into the composer to attach it. Open **Commands** to select a slash
 command and edit its arguments. Click a tool call to expand it, **Details** for the
-project sidebar, or **Interrupt** to stop the current run.
+project sidebar, or **Interrupt** beside the activity and timer to stop the
+current run. **Stopping…** means the request is pending. Your draft stays in
+the editor and completed actions can have lasting effects.
 
 When **Permission request** appears, read the proposed effect and check the
 target. **Allow once** covers this request only. For example, saving a file

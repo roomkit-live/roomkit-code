@@ -287,8 +287,11 @@ def desktop(binary, args, env, project, model):
             model.replies[0] = held_reply
             click(find("Send", Atspi.Role.PUSH_BUTTON))
             try:
-                wait_for(lambda: (clock := control("Waiting for agent output… · ", Atspi.Role.LABEL))
-                         and re.fullmatch(r"Waiting for agent output… · [1-9][0-9]*s", clock.get_name()),
+                find("Waiting for the agent", Atspi.Role.LABEL)
+                find("Interrupt", Atspi.Role.PUSH_BUTTON)
+                wait_for(lambda: any(node.get_role() == Atspi.Role.LABEL and
+                                     re.fullmatch(r"[1-9][0-9]*s", node.get_name())
+                                     for node in descendants(Atspi.get_desktop(0))),
                          "elapsed working time", process)
                 click(find("Message", Atspi.Role.ENTRY))
                 xdo("type", "Follow up")
@@ -326,7 +329,7 @@ def desktop(binary, args, env, project, model):
             click(find("Answer", Atspi.Role.PUSH_BUTTON))
             find("Desktop fixture finished.")
             assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None
-            wait_for(lambda: control("Waiting for agent output…") is None, "idle after the reply", process)
+            wait_for(lambda: control("Waiting for the agent") is None, "idle after the reply", process)
             find("Execution completed", Atspi.Role.LABEL)
             assert model.said("Write the note.")
             assert len(model.requests) == 6
