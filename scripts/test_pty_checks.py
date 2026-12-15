@@ -1,4 +1,4 @@
-"""Exercise terminal shutdown with real child processes and finite PTY buffers."""
+"""Check the terminal grid and shutdown with finite PTY buffers."""
 
 import os
 import pty
@@ -7,7 +7,28 @@ import sys
 import time
 import unittest
 
-from pty_checks import wait_for_exit
+from pty_checks import screen_text, wait_for_exit
+
+
+class ScreenTests(unittest.TestCase):
+    def test_combining_marks_do_not_move_the_cursor(self):
+        self.assertEqual(screen_text("e\u0301X\x1b[1;2HY".encode(), 1, 3), "e\u0301Y ")
+        self.assertEqual(screen_text("e\u0301".encode(), 1, 1), "e\u0301")
+
+    def test_wide_glyph_occupies_two_columns_and_can_be_overwritten(self):
+        self.assertEqual(screen_text("文x\x1b[1;3Hy".encode(), 1, 4), "文y ")
+        self.assertEqual(screen_text("文x\x1b[;2Hz".encode(), 1, 3), " zx")
+        self.assertEqual(screen_text("文\u0301".encode(), 1, 2), "文\u0301")
+
+    def test_erase_line_respects_cursor_and_mode(self):
+        for mode, expected in [("", "ab   "), ("0", "ab   "), ("1", "   de"), ("2", "     ")]:
+            with self.subTest(mode=mode):
+                self.assertEqual(screen_text(f"abcde\x1b[1;3H\x1b[{mode}K".encode(), 1, 5), expected)
+
+    def test_positioning_and_control_sequences_are_not_visible_text(self):
+        data = b"\x1b]0;window title\x07\x1b[32mabc\x1b[0m\rX\r\n12\b3"
+        self.assertEqual(screen_text(data, 2, 3), "Xbc\n13 ")
+        self.assertEqual(screen_text(data + b"\x1b[2J\x1b[H!", 2, 3), "!  \n   ")
 
 
 class PtyWaitTests(unittest.TestCase):

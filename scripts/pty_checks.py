@@ -49,6 +49,17 @@ OSC = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 CSI = re.compile(r"\x1b\[([0-9;?<]*)([A-Za-z])")
 
 
+def _erase(line, start, end):
+    """Clear whole glyphs. An empty cell is the second half of a wide glyph."""
+    if start >= end:
+        return
+    if start and not line[start]:
+        start -= 1
+    if end < len(line) and not line[end]:
+        end += 1
+    line[start:end] = [" "] * (end - start)
+
+
 def screen_text(captured: bytes | bytearray, rows: int, cols: int) -> str:
     """Reconstruct the visible grid from incremental terminal updates."""
     cells = [[" "] * cols for _ in range(rows)]
@@ -65,19 +76,42 @@ def screen_text(captured: bytes | bytearray, rows: int, cols: int) -> str:
         csi = CSI.match(data, index)
         if csi:
             args, command = csi.groups()
-            if command == "H":
-                position = [int(x) for x in args.split(";") if x.isdigit()] or [1, 1]
-                row, col = position[0] - 1, (position[1] - 1 if len(position) > 1 else 0)
+            if command in ("H", "f"):
+                position = args.split(";")
+                row, col = [max(1, int(n)) - 1 if n.isdigit() else 0
+                            for n in (position + [""])[:2]]
             elif command == "J" and args == "2":
                 cells = [[" "] * cols for _ in range(rows)]
-            elif command == "K" and args == "2" and 0 <= row < rows:
-                cells[row] = [" "] * cols
+            elif command == "K" and row < rows:
+                if args in ("", "0"):
+                    _erase(cells[row], col, cols)
+                elif args == "1":
+                    _erase(cells[row], 0, min(cols, col + 1))
+                elif args == "2":
+                    cells[row] = [" "] * cols
             index = csi.end()
             continue
         char = data[index]
         index += 1
-        if char == "\x1b" or char in "\r\n" or not (0 <= row < rows and 0 <= col < cols):
-            continue
-        cells[row][col] = char
-        col += 2 if unicodedata.east_asian_width(char) in "WF" else 1
+        if char == "\r":
+            col = 0
+        elif char == "\n":
+            row += 1
+        elif char == "\b":
+            col = max(0, col - 1)
+        elif row < rows and not unicodedata.category(char).startswith("C"):
+            line = cells[row]
+            if unicodedata.category(char) in ("Mn", "Me"):
+                if 0 < col <= cols:
+                    # A mark modifies the previous glyph, even at the right margin.
+                    base = col - 1 if line[col - 1] else col - 2
+                    line[base] += char
+                continue
+            width = 2 if unicodedata.east_asian_width(char) in "WF" else 1
+            if col + width <= cols:
+                _erase(line, col, col + width)
+                line[col] = char
+                if width == 2:
+                    line[col + 1] = ""
+            col += width
     return "\n".join("".join(line) for line in cells)

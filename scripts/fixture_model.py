@@ -77,6 +77,7 @@ class Model:
 
     def close(self):
         self.server.shutdown()
+        self.server.server_close()
 
     def tools(self, index=0):
         return {tool["function"]["name"] for tool in self.requests[index].get("tools", [])}
