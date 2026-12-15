@@ -4,7 +4,7 @@ name: Docker executor
 # own files change and when a release is published (Release only drafts it).
 on:
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - Cargo.toml
       - src/updates/release-key.pub

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -19,8 +19,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, xcode-27]
+        include:
+          - os: ubuntu-latest
+            timeout: 90
+          - os: xcode-27
+            timeout: 120
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -111,6 +116,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
 
   dependencies:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     name: Dependency audit (${{ matrix.manifest }}, ${{ matrix.target }})
     strategy:

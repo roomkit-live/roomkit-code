@@ -34,6 +34,26 @@ and revision to avoid duplicate, incompatible RoomKit types. A checkout must
 build without sibling directories. Review the matching integration tests when
 updating a source pin.
 
+Run `python3 scripts/git_pins.py` to check the two lockfiles against the
+workspace, target, development, build and patch tables. To update a repository,
+pass its name and the full reviewed commit ID. You can move related repositories
+together in one invocation.
+
+```sh
+python3 scripts/git_pins.py roomkit-gui="$GUI_SHA" rune="$RUNE_SHA"
+make package-check
+```
+
+Keep Git dependencies in inline tables with `git` before `rev`. Cargo resolves
+the affected lockfiles. A resolution or consistency failure restores the
+previous contents. Review the diff and run the tests and audits above before
+committing. A GUI update that changes Rune also needs its platform patches
+in `desktop/Cargo.toml` to match.
+
+CI runs on pull requests, pushes to `main` and manual dispatch. Use the
+manual workflow to test a branch before opening a pull request. The checks
+job allows 90 minutes on Linux and 120 on macOS.
+
 `make audit` refuses two versions of one crate. `deny.toml` admits an older
 version only through the third-party crate that still holds it, so a RoomKit
 crate that brings it fails too. When a RoomKit repository moves a shared
