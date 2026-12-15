@@ -22,6 +22,8 @@ one interface and continue it in the other.
 - **Review changes** in Ask mode with a preview of local edits, writes and patches.
   Plan limits the agent to investigation and planning. Yolo runs selected tools
   without approval prompts. These modes do not provide an operating-system sandbox.
+- **Switch conversations** in desktop tabs when idle. Each tab keeps its draft
+  and reading position while the window is open.
 - **Browse project files** in read-only desktop tabs. Open a file from
   [`/files`](USER_GUIDE.md#changed-files) and reload it when Code reports a change.
 - **Work through a task:** file and code tools, shell commands, plans, delegated
@@ -106,8 +108,8 @@ are governed by your provider account; RoomKit Code does not include inference.
 
 | Action | Terminal | Desktop |
 | --- | --- | --- |
-| Resume a conversation | `/resume` | Select it under **Conversations** |
-| Start a conversation | `/new` | **New conversation** |
+| Resume a conversation | `/resume` | Click its tab or select it under **Conversations** |
+| Start a conversation | `/new` | **+** next to the tabs or **New conversation** |
 | Change model or reasoning effort | `/model`, `/effort` | **Model** or **Effort** below the editor |
 | Recall earlier inputs | Up / Down | Up / Down |
 | Add a newline | Alt+Enter | Shift+Enter |

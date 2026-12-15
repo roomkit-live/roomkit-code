@@ -236,7 +236,8 @@ you or your voice agent speak and stays still when listening or when the system
 requests reduced motion. The chevron to its left opens voice settings.
 
 Open a conversation from the sidebar to keep it in a tab above the chat.
-Use **+** to start a conversation. An empty conversation may be reused.
+Use **+** after the last tab to start a conversation. It stays visible as you
+scroll through the tabs. Code may reuse an empty conversation.
 Click a tab to resume it, or drag tabs to reorder them. Each tab keeps its text
 draft and place in the transcript. Only the selected conversation is attached.
 Finish the current run, voice call or pending decision before switching.

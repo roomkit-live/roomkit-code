@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## [0.11.0]
 
-- The context gauge now accounts for word boundaries when the engine shortens long MCP instructions. It measures the stored-result tool when the first request declares it.
-- Desktop shows what **Ask**, **Plan** and **Yolo** allow and marks the current mode. The reply area shows the running step, elapsed time and a separate **Interrupt** button.
-- Desktop starts on **Menu**. Open conversations in tabs and switch between them when idle. Each tab keeps its draft and reading position. The new conversation button follows the last tab and stays visible while scrolling.
-- Approval requests explain the proposed action and the reply deadline. Desktop separates the agent’s reason from the action’s effects and keeps **Deny** and **Allow once** visible.
-- Agent questions show whether you can pick one or several options. Type your own answer or add details to a choice.
-- Desktop limits rendering work on long Markdown replies and tables. File tabs adapt to the available width.
+- Open conversations in tabs above the chat on desktop. Switch when idle, drag tabs to reorder them and use **+** to start a conversation. Each tab keeps its draft and reading position while the window is open. Closing a tab keeps the conversation in history.
+- Desktop opens on **Menu**. Select **Files** to browse the project. File tabs adapt to the available width, and long Markdown replies and tables take less work to render.
+- Permission requests separate the agent’s reason from the action’s effects and show when the request expires. **Allow once** covers one request. Changes it makes can last.
+- Agent questions show whether you can pick one or several options. You can also type your own answer or add details to a choice.
+- The mode selector explains **Ask**, **Plan** and **Yolo** and marks the current mode. The reply area shows the current step, elapsed time and **Interrupt**.
+- The context gauge now accounts for how the engine shortens long MCP instructions. It measures the stored-result tool when a request first declares it.
+
+Upgrading from 0.10.0 requires no data migration. Save any unsent drafts before restarting or rolling back. The updater restores the previous binary and leaves your conversation data in place.
+
+Desktop and terminal builds target Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu needs macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux. Linux support for Uzu is experimental. macOS binaries are signed ad hoc and have not been notarized.
 
 ## [0.10.0]
 
