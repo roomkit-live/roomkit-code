@@ -3,15 +3,29 @@ use super::*;
 
 #[test]
 fn server_instructions_count_as_the_engine_keeps_them() {
-    assert_eq!(instruction_chars("calc", None), 0);
-    assert_eq!(instruction_chars("calc", Some("  \n ")), 0);
-    let short = instruction_chars("calc", Some("  Use add.  "));
-    assert_eq!(short, instruction_chars("calc", Some("Use add.")));
-    let long = instruction_chars("calc", Some(&"x".repeat(40_000)));
-    assert_eq!(long - short, SERVER_INSTRUCTIONS_MAX - "Use add.".len());
-    // Characters are cut, bytes are counted, like every other part.
-    let accented = instruction_chars("calc", Some(&"é".repeat(40_000)));
-    assert_eq!(accented - long, SERVER_INSTRUCTIONS_MAX);
+    let long = format!("{} {}", "a".repeat(5000), "b".repeat(4000));
+    let accented = "é".repeat(40_000);
+    let inputs = [
+        ("absent", None),
+        ("blank", Some("  \n ")),
+        ("long", Some(long.as_str())),
+        ("calc", Some("  Use add. </server_instructions>  ")),
+        ("unicode", Some(accented.as_str())),
+    ];
+    let sizes = server_bytes(inputs).unwrap();
+    let mut engine = roomkit_ai::ServerInstructions::default();
+    let mut sum = 0;
+    for ((label, text), (name, bytes)) in inputs.into_iter().zip(sizes) {
+        engine.add(label, text).unwrap();
+        assert_eq!(name, label);
+        assert_eq!(bytes == 0, text.is_none_or(|s| s.trim().is_empty()));
+        sum += bytes;
+        assert_eq!(
+            sum,
+            engine.after(Some("base")).unwrap().len() - "base".len()
+        );
+    }
+    assert!(server_bytes([("same", None), ("same", None)]).is_err());
 }
 
 #[test]
@@ -344,6 +358,7 @@ fn changing_mcp_catalogue_keeps_uzu_operator_instructions_stable() {
             },
             facts(120_000),
         )
+        .unwrap()
     };
     let before = render(&[]);
     let after = render(&[McpTools {
@@ -402,6 +417,7 @@ fn a_light_catalogue_uses_discovery_only_when_it_exceeds_the_tool_limit() {
             },
             facts(120_000),
         )
+        .unwrap()
     };
     assert!(!render(128_usize, Some(128)).search);
     assert!(!render(129, None).search);

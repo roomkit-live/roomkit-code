@@ -521,7 +521,7 @@ async fn compact_tools_reveal_the_guide_and_keep_a_light_server_declared() {
     let mut settings = settings(root.path(), state.path(), &mock.base_url);
     settings.compact_tools = true;
     let app = Application::open(&settings, String::new()).await.unwrap();
-    configure(&app, root.path(), "demo", "normal", "5").await;
+    configure(&app, root.path(), "demo", "long-instructions", "5").await;
     turn(&app).await;
     let requests = mock.requests.lock().unwrap().clone();
     let first = declared(&requests[0]);
@@ -539,6 +539,7 @@ async fn compact_tools_reveal_the_guide_and_keep_a_light_server_declared() {
     }
     assert!(!first.iter().any(|tool| tool == "docs_read"));
     let system = requests[0]["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains(&"a".repeat(5000)) && !system.contains(&"b".repeat(1000)));
     assert!(system.contains("Consult the RoomKit Code guide — docs_"));
     let second = declared(&requests[1]);
     assert!(second.iter().any(|tool| tool == "docs_read"));

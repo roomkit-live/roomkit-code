@@ -40,7 +40,7 @@ pub(super) fn worth_deferring(
     if search_already_active {
         return savings > 0;
     }
-    savings > SEARCH_PREAMBLE + DISCOVERY_TOOLS + manifest(listed).len()
+    savings > SEARCH_PREAMBLE + *DISCOVERY_TOOLS + manifest(listed).len()
 }
 
 pub(super) fn manifest(tools: &[AiTool]) -> String {

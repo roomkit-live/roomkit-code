@@ -2,8 +2,9 @@
 
 ## Unreleased
 
+- The context gauge now accounts for word boundaries when the engine shortens long MCP instructions. It measures the stored-result tool when the first request declares it.
 - Desktop shows what **Ask**, **Plan** and **Yolo** allow and marks the current mode. The reply area shows the running step, elapsed time and a separate **Interrupt** button.
-- Desktop starts on **Menu**. Open conversations in tabs and switch between them when idle. Each tab keeps its draft and reading position.
+- Desktop starts on **Menu**. Open conversations in tabs and switch between them when idle. Each tab keeps its draft and reading position. The new conversation button follows the last tab and stays visible while scrolling.
 - Approval requests explain the proposed action and the reply deadline. Desktop separates the agent’s reason from the action’s effects and keeps **Deny** and **Allow once** visible.
 - Agent questions show whether you can pick one or several options. Type your own answer or add details to a choice.
 - Desktop limits rendering work on long Markdown replies and tables. File tabs adapt to the available width.

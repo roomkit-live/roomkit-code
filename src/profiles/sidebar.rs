@@ -17,17 +17,21 @@ const MAX_PARTS: usize = 16;
 const SERVER_SLOTS: std::ops::Range<u8> = 4..8;
 
 /// The context gauge split into what every request carries before its
-/// messages. Sizes are estimated at four characters per token; the terminal
+/// messages. Sizes are estimated at four bytes per token; the terminal
 /// adds the measured remainder as `Messages`. Servers beyond the part limit
 /// are summed, smallest first, into one part.
-pub(super) fn context(composition: Option<&Composition>, instructions: usize) -> SidebarContent {
+pub(super) fn context(
+    composition: Option<&Composition>,
+    instructions: usize,
+    reread: usize,
+) -> SidebarContent {
     let Some(composition) = composition else {
         return SidebarContent::Context;
     };
     let fixed = [
         ("System prompt", composition.system),
         ("Instructions", instructions),
-        ("Tools", composition.tools),
+        ("Tools", composition.tools + reread),
         ("Skills", composition.skills),
     ];
     let mut parts: Vec<_> = fixed
@@ -74,21 +78,19 @@ fn part(label: String, chars: usize, color: MeterColor) -> MeterSegment {
     MeterSegment::new(label, tokens, color).estimated()
 }
 
-/// The line the engine puts before an application instruction: the length of
-/// roomkit-core's `transcript::marks::INSTRUCTION_MARK`, which is not public.
-const INSTRUCTION_MARK: usize = 126 + 1;
-
 impl Profiles {
     /// The mode instruction and project instructions each turn adds, as the
     /// engine delivers them.
-    async fn instruction_chars(&self, current: &SessionConfig) -> usize {
+    async fn instruction_bytes(&self, current: &SessionConfig) -> usize {
         let project = self.resources.instructions.load(vec![], true).await;
         let mode = self.policy.instruction(current.room.as_str());
-        INSTRUCTION_MARK + mode.len() + 2 + project.render().len()
+        roomkit_core::rules::transcript::mark_instruction(mode).len()
+            + "\n\n".len()
+            + project.render().len()
     }
 
     pub(crate) async fn sidebar(&self, current: &SessionConfig) -> (SidebarSpec, bool) {
-        let instructions = self.instruction_chars(current).await;
+        let instructions = self.instruction_bytes(current).await;
         let state = self.state.lock().await;
         let composition = state
             .runtime
@@ -113,14 +115,20 @@ impl Profiles {
             .map(|s| (s.id.clone(), s.name().to_owned()))
             .collect();
         let configured = !servers.is_empty();
-        let tool_snapshot = state
+        let (tool_snapshot, reread) = state
             .runtime
             .slots
             .get(current.agent.as_str())
             .and_then(|slot| slot.configuration(current.room.as_str()).ok())
-            .and_then(|agent| agent.provider()?.tool_snapshot().map(|note| 2 + note.len()))
+            .and_then(|agent| {
+                let provider = agent.provider()?;
+                Some((
+                    "\n\n".len() + provider.tool_snapshot()?.len(),
+                    provider.reread_bytes(),
+                ))
+            })
             .unwrap_or_default();
-        let breakdown = context(composition, instructions + tool_snapshot);
+        let breakdown = context(composition, instructions + tool_snapshot, reread);
         drop(state);
         let mcp = self.mcp_service.sidebar(&servers, agent.as_ref()).await;
         (
@@ -161,7 +169,8 @@ mod tests {
             skills: 0,
             mcp: vec![("calc".into(), 4000)],
         };
-        let SidebarContent::ContextBreakdown { parts, remainder } = context(Some(&composition), 40)
+        let SidebarContent::ContextBreakdown { parts, remainder } =
+            context(Some(&composition), 40, 0)
         else {
             panic!("Expected a breakdown");
         };
@@ -181,7 +190,7 @@ mod tests {
             ]
         );
         // An agent not yet configured has nothing to break down.
-        assert_eq!(context(None, 40), SidebarContent::Context);
+        assert_eq!(context(None, 40, 0), SidebarContent::Context);
     }
 
     /// Review finding: 13 servers made 17 parts, and the terminal then refused
@@ -194,7 +203,7 @@ mod tests {
             skills: 400,
             mcp: (1..=14).map(|n| (format!("s{n}"), n * 40)).collect(),
         };
-        let SidebarContent::ContextBreakdown { parts, .. } = context(Some(&composition), 400)
+        let SidebarContent::ContextBreakdown { parts, .. } = context(Some(&composition), 400, 0)
         else {
             panic!("Expected a breakdown");
         };

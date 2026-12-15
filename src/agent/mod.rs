@@ -190,7 +190,7 @@ pub(crate) async fn create(
             engine: engine_tools(delegation, human_input.as_ref()),
         },
         shell_facts(unattended),
-    );
+    )?;
     let compactions = resources.compactions.clone();
     let memory = tiered_memory(channel, ceiling, &provider, &compactions);
     let options = AiChannelOptions {
@@ -269,7 +269,7 @@ pub(crate) fn text_chat(
         prompt.push_str(&profile.instructions);
     }
     let mut inventory = Inventory::default();
-    inventory.composition.system = prompt.chars().count();
+    inventory.composition.system = prompt.len();
     let memory = tiered_memory(channel, ceiling, &provider, &resources.compactions);
     let options = AiChannelOptions {
         system_prompt: Some(prompt),

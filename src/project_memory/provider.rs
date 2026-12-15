@@ -4,13 +4,18 @@ use crate::providers::CodeProvider;
 use roomkit_ai::{
     AiContext, AiProvider, AiResponse, ModelInfo, ProviderError, ProviderStream, TextStream,
 };
-use std::{borrow::Cow, future::poll_fn, sync::Arc};
+use std::{
+    borrow::Cow,
+    future::poll_fn,
+    sync::{Arc, OnceLock},
+};
 
 #[derive(Clone)]
 pub(crate) struct AgentProvider {
     inner: CodeProvider,
     view: Option<View>,
     tool_snapshot: Option<Arc<str>>,
+    reread_bytes: Arc<OnceLock<usize>>,
 }
 impl AgentProvider {
     pub fn new(inner: CodeProvider, view: Option<View>, tool_snapshot: String) -> Self {
@@ -18,6 +23,7 @@ impl AgentProvider {
             inner,
             view,
             tool_snapshot: Some(tool_snapshot.into()),
+            reread_bytes: Arc::default(),
         }
     }
     pub(crate) fn text_chat(inner: CodeProvider) -> Self {
@@ -25,6 +31,7 @@ impl AgentProvider {
             inner,
             view: None,
             tool_snapshot: None,
+            reread_bytes: Arc::default(),
         }
     }
     pub(crate) fn is_text_chat(&self) -> bool {
@@ -35,9 +42,27 @@ impl AgentProvider {
         self.tool_snapshot.as_deref()
     }
 
+    /// This engine-owned schema is available only once a turn declares it.
+    pub(crate) fn reread_bytes(&self) -> usize {
+        self.reread_bytes.get().copied().unwrap_or_default()
+    }
+
     async fn request<'a>(&self, ctx: &'a AiContext) -> Cow<'a, AiContext> {
         if self.is_text_chat() {
             return Cow::Owned(crate::providers::uzu::text_request(ctx));
+        }
+        if self.reread_bytes.get().is_none()
+            && let Some(tool) = ctx
+                .tools
+                .iter()
+                .find(|tool| tool.name == crate::names::READ_STORED_RESULT)
+        {
+            self.reread_bytes.get_or_init(|| {
+                roomkit_ai::chat_tool_declarations(std::slice::from_ref(tool))
+                    .iter()
+                    .map(|schema| schema.to_string().len())
+                    .sum()
+            });
         }
         match &self.view {
             Some(v) => v.prepare(ctx).await,

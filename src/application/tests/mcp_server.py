@@ -44,6 +44,9 @@ for line in sys.stdin:
         result = {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}},
                   "serverInfo": {"name": "fixture", "version": "1"},
                   "instructions": "MCP-SERVER-INSTRUCTIONS: use the selected fixture tools."}
+        if mode == "long-instructions":
+            # The engine walks back to the last word boundary before its limit.
+            result["instructions"] = "a" * 5000 + " " + "b" * 4000
     elif method == "tools/list":
         names = [f"tool-{i:03}" for i in range(75)] if mode == "large" else ["read", "danger", "slow"]
         if mode == "memory":

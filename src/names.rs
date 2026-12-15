@@ -6,6 +6,9 @@
 //! whole module that serves it: through these few constants, most of the
 //! application's modules would form one cycle.
 
+/// The engine's tool for paging through stored results.
+pub(crate) const READ_STORED_RESULT: &str = "read_stored_result";
+
 /// The channel of the application's views, the terminal's: what a row the
 /// application writes for its views alone comes from.
 pub(crate) const TERMINAL: &str = "terminal";

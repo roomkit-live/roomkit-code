@@ -1,5 +1,5 @@
 //! What an agent's requests carry before their messages: the system prompt
-//! and the tool inventory, and how many characters each part takes. The
+//! and the tool inventory, and how many bytes each part takes. The
 //! sidebar's context breakdown shows these measures.
 
 use roomkit_ai::{AiChannelOptions, AiTool, SkillRegistry, TOOL_SEARCH_INFRA_TOOL_NAMES};
@@ -7,13 +7,14 @@ use std::path::PathBuf;
 
 mod discovery;
 
+use crate::names::READ_STORED_RESULT;
 use crate::profiles::{McpTools, model::Agent};
 
 const INSTRUCTIONS: &str = include_str!("coding-agent.txt");
 const ACTIVITY_INSTRUCTIONS: &str = r#"When a tool offers _roomkit_intent, write in it a short description of your next action, in the user's language. In one plain sentence, say what you will do and why it helps with the user's request. Leave risk, approval scope and expiry to the application. Never urge the user to approve. Put action announcements there, not in a separate message. Keep messages for findings, questions, explanations and the final answer.
 Use this only for the field described as "Shown to the user; never passed to the tool"; respect any tool-owned parameter of the same name. Never add an absent field."#;
 
-/// What every request of an agent carries before its messages, in characters.
+/// What every request of an agent carries before its messages, in bytes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Composition {
     /// The application's instructions, the agent's own and, with hidden tools,
@@ -35,24 +36,10 @@ pub(crate) struct Inventory {
     pub composition: Composition,
 }
 
-/// Bytes the engine adds to the system prompt, with their separating blank
-/// lines: roomkit-ai's `skills::texts::PREAMBLE` and the heading and
-/// introduction of its `server_instructions` block, which are not public.
-/// `application::tests::breakdown` compares them with a request.
-const SKILLS_PREAMBLE: usize = 244 + 4;
-const SERVERS_BLOCK: usize = 345 + 6;
-/// What the engine adds when a catalogue waits behind its discovery tools, and
-/// does not make public either: its preamble, and the two tools as sent.
-const SEARCH_PREAMBLE: usize = 1388 + 2;
-const DISCOVERY_TOOLS: usize = 1044;
-/// The engine's own `read_stored_result`, which every agent declares to page
-/// through an outcome the engine stored (roomkit-rs RMK-1228), and which it does
-/// not make public either: its definition as sent, which asks for no intent.
-const REREAD_TOOL: usize = 1079;
-/// That tool's name.
-const READ_STORED_RESULT: &str = "read_stored_result";
-/// The engine keeps at most this many characters of a server's instructions.
-const SERVER_INSTRUCTIONS_MAX: usize = 8192;
+/// The engine adds the same discovery pair to every searchable catalogue.
+static DISCOVERY_TOOLS: std::sync::LazyLock<usize> =
+    std::sync::LazyLock::new(|| schema_chars(&roomkit_ai::discovery::definitions(), false));
+const SEARCH_PREAMBLE: usize = "\n\n".len() + roomkit_ai::discovery::PREAMBLE.len();
 
 /// Tools as an OpenAI-compatible request sends them: with the reserved intent
 /// property the engine adds for the tools that ask for one, required when the
@@ -80,21 +67,22 @@ fn schema_chars<'a>(tools: impl IntoIterator<Item = &'a AiTool>, intent_required
         .sum()
 }
 
-/// A server's instructions as the engine keeps them, trimmed and cut at
-/// `SERVER_INSTRUCTIONS_MAX` characters, fenced under a heading naming it and
-/// apart from the next server's; nothing for a blank text. In bytes.
-fn instruction_chars(label: &str, instructions: Option<&str>) -> usize {
-    let text = instructions.map_or("", str::trim);
-    if text.is_empty() {
-        return 0;
+/// Charge each server only for the bytes it adds, including the common
+/// introduction once with the first nonempty section. The engine owns
+/// truncation at word boundaries, escaping and the separators between servers.
+fn server_bytes<'a>(
+    servers: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+) -> Result<Vec<(String, usize)>, roomkit_ai::AiError> {
+    let mut instructions = roomkit_ai::ServerInstructions::default();
+    let mut previous = 0;
+    let mut sizes = Vec::new();
+    for (label, text) in servers {
+        instructions.add(label, text)?;
+        let total = instructions.after(Some("")).map_or(0, |block| block.len());
+        sizes.push((label.to_owned(), total - previous));
+        previous = total;
     }
-    let heading = "## MCP server: \n".len() + label.len();
-    let fence = "<server_instructions>\n".len() + "\n</server_instructions>".len();
-    let kept = text
-        .char_indices()
-        .nth(SERVER_INSTRUCTIONS_MAX)
-        .map_or(text.len(), |(end, _)| end);
-    heading + fence + "\n\n".len() + kept
+    Ok(sizes)
 }
 
 /// Whether the agent's MCP tools wait behind the engine's discovery tools.
@@ -204,7 +192,7 @@ pub(super) fn preamble(
     mcp: &[McpTools],
     options: ToolOptions,
     shell: ShellFacts,
-) -> Preamble {
+) -> crate::Result<Preamble> {
     let ToolOptions {
         intent_required,
         ceiling,
@@ -239,17 +227,8 @@ pub(super) fn preamble(
         (true, false) => ToolListing::Names,
         (true, true) => ToolListing::ByTask,
     };
-    let base = base_prompt(profile, &listed, listing, shell);
     let context = skill_context(skills, skill_roots);
-    let composition = measure(
-        (&base, &context),
-        &served,
-        skills,
-        mcp,
-        intent_required,
-        (search, deferred_mcp),
-    );
-    let mut pinned: Vec<_> = served.into_iter().map(|tool| tool.name).collect();
+    let mut pinned: Vec<_> = served.iter().map(|tool| tool.name.clone()).collect();
     if search && !deferred_mcp {
         pinned.extend(
             mcp.iter()
@@ -283,16 +262,29 @@ pub(super) fn preamble(
             )),
         )
     } else {
+        let base = base_prompt(profile, &listed, listing, shell);
         (format!("{base}\n{context}\n{ACTIVITY_INSTRUCTIONS}"), None)
     };
-    Preamble {
+    let system = prompt.len()
+        + capability_prompt
+            .as_ref()
+            .map_or(0, |s| "\n\n".len() + s.len());
+    let composition = measure(
+        (system - context.len(), context.len()),
+        &served,
+        skills,
+        mcp,
+        intent_required,
+        (search, deferred_mcp),
+    )?;
+    Ok(Preamble {
         prompt,
         capability_prompt,
         inventory: Inventory { tools, composition },
         tool_snapshot: tool_snapshot(&listed, search),
         search,
         pinned,
-    }
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -415,46 +407,37 @@ fn tagged(paragraph: &str) -> Option<(&str, &str)> {
     paragraph.strip_prefix("{with ")?.split_once("} ")
 }
 
-/// Characters per part, as a request sends them. The engine's own texts are
-/// counted with the part they introduce.
+/// Bytes in each part of the prompt and initial tool declarations.
 fn measure(
-    (base, context): (&str, &str),
+    (system, context): (usize, usize),
     native: &[AiTool],
     skills: &SkillRegistry,
     mcp: &[McpTools],
     intent_required: bool,
     (search, deferred_mcp): (bool, bool),
-) -> Composition {
-    let servers = mcp
-        .iter()
-        .any(|server| instruction_chars(&server.label, server.instructions.as_deref()) > 0);
-    let preamble = if skills.has_entries() {
-        SKILLS_PREAMBLE
+) -> crate::Result<Composition> {
+    let mut servers = server_bytes(
+        mcp.iter()
+            .map(|server| (server.label.as_str(), server.instructions.as_deref())),
+    )?;
+    if !deferred_mcp {
+        for ((_, bytes), server) in servers.iter_mut().zip(mcp) {
+            *bytes += schema_chars(&server.tools, intent_required);
+        }
+    }
+    // Code lists the local registry without inlining bodies or exposing a
+    // script executor. This renders the same notes and XML as a text turn.
+    let manifest = if skills.has_entries() {
+        "\n\n".len() + roomkit_ai::voice_skills::manifest(skills, skills, false, false)?.len()
     } else {
         0
     };
-    let only_if = |condition: bool, chars: usize| if condition { chars } else { 0 };
-    Composition {
-        system: base.len()
-            + ACTIVITY_INSTRUCTIONS.len()
-            + only_if(servers, SERVERS_BLOCK)
-            + only_if(search, SEARCH_PREAMBLE),
-        tools: schema_chars(native, intent_required)
-            + REREAD_TOOL
-            + only_if(search, DISCOVERY_TOOLS),
-        skills: context.len()
-            + preamble
-            + skills.to_prompt_xml().len()
-            + schema_chars(&skills.tool_definitions(), intent_required),
-        mcp: mcp
-            .iter()
-            .map(|server| {
-                let size = instruction_chars(&server.label, server.instructions.as_deref())
-                    + only_if(!deferred_mcp, schema_chars(&server.tools, intent_required));
-                (server.label.clone(), size)
-            })
-            .collect(),
-    }
+    Ok(Composition {
+        system: system + if search { SEARCH_PREAMBLE } else { 0 },
+        tools: schema_chars(native, intent_required) + if search { *DISCOVERY_TOOLS } else { 0 },
+        skills: context + manifest + schema_chars(&skills.tool_definitions(), intent_required),
+        mcp: servers,
+    })
 }
 
 /// Installation facts remain available before the first skill is enabled.
