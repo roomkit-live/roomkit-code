@@ -65,10 +65,11 @@ doc:
 	RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 
 package-check:
-	python3 scripts/check-package.py
+	python3 -B -m unittest discover -s scripts -p 'test_git_pins.py'
+	python3 -B scripts/check-package.py
 
 terminal-check:
-	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_fixture_http.py'
+	python3 -B -m unittest discover -s scripts -p 'test_fixture_*.py'
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_pty_checks.py'
 	cargo build --locked
 	python3 scripts/check-terminal.py
