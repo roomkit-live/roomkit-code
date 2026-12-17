@@ -135,6 +135,13 @@ pub(crate) fn asks_intent(name: &str) -> bool {
 pub(super) fn scheduling() -> AiChannelOptions {
     AiChannelOptions {
         tool_concurrency: tool_concurrency(),
+        tool_repeat_policy: roomkit_ai::ToolRepeatPolicy::ConsecutiveRounds {
+            // Re-reading buffered data is immediate. Only give credit for
+            // time actually spent waiting for an external process.
+            is_wait: |name, args, elapsed| {
+                process_wait(name, args) && elapsed >= std::time::Duration::from_secs(1)
+            },
+        },
         tool_barriers: [(
             "shell".to_owned(),
             shell::barrier as fn(&roomkit::model::Metadata) -> bool,
@@ -250,7 +257,7 @@ pub(super) async fn native_tools(
         Arc::new(WebFetch::new(resources.fetch.clone())),
         Arc::new(WebSearch::new(resources.search.clone())),
         Arc::new(ProcessStart::new(processes.clone())),
-        Arc::new(ProcessStatus::new(processes.clone())),
+        Arc::new(ProcessStatus::new(processes.clone()).with_exit_wait(PROCESS_EXIT_WAIT)),
         Arc::new(ProcessRead::new(processes.clone())),
         Arc::new(ProcessWrite::new(processes.clone())),
         Arc::new(ProcessStop::new(processes.clone())),

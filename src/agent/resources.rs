@@ -149,6 +149,22 @@ impl Resources {
 /// blocking all the other work a model could request in its next round.
 pub(crate) const INTERACTIVE_WAIT_MS: u64 = 5_000;
 
+/// A deliberate wait for exit wakes on a message, cancellation or completion.
+/// Leave the same margin as for a foreground command before tool timeout.
+pub(crate) const PROCESS_EXIT_WAIT: std::time::Duration =
+    std::time::Duration::from_secs(crate::timeouts::shell_max_seconds(false));
+
+pub(crate) fn process_wait(name: &str, args: &roomkit::model::Metadata) -> bool {
+    match name {
+        "process_read" => args
+            .get("wait_ms")
+            .and_then(serde_json::Value::as_u64)
+            .is_some_and(|n| n > 0),
+        "process_status" => args.get("wait_for_exit").is_some_and(|v| v == true),
+        _ => false,
+    }
+}
+
 pub(crate) fn process_limits(unattended: bool) -> ProcessLimits {
     ProcessLimits {
         max_read_bytes: 4096,

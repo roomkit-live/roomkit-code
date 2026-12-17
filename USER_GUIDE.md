@@ -1694,6 +1694,20 @@ is running. A stopped job sends no notification. In an interactive session,
 the agent can continue other work. Unattended runs can wait up to 120 seconds
 per read.
 
+When the agent has no other work while a job runs, it can call
+`process_status` with `wait_for_exit=true`. A `process_id` selects one job.
+Omitting it waits for the first of the agent’s current jobs in this conversation
+to finish. A new message or the 120-second limit also returns control to the
+agent. The result includes the latest state. A running job continues and its
+output is still available. Ordinary status checks return immediately.
+
+The agent can check the same job again as it runs. After three consecutive
+groups with identical calls, outcomes and results, the agent receives a reminder.
+After eight unchanged groups it must finish the turn. New instructions, a
+different group, a changed result or a process wait lasting at least a second
+reset the count. Tools marked as changing state keep a separate safeguard
+against repeating the same change three times in a row.
+
 When a file tool reports a change, the next model request marks affected
 observations from this turn as stale. Scoped project instructions stay visible.
 Previews and refused changes keep the observations intact. Shell commands and
@@ -2300,8 +2314,8 @@ The overview includes the latest recorded turn for the current agent.
 `turn_timing` reports total time and time spent waiting for model responses,
 including streaming and retries. Both `turn_timing` and `tool_round_timing`
 measure native and MCP tools after approval. Overlapping tools count once
-toward execution time. Time spent solely in `process_read` calls that requested
-a wait appears separately. Some tools can start while the model is still
+toward execution time. Time spent solely in `process_read` or `process_status`
+calls that requested a wait appears separately. Some tools can start while the model is still
 streaming, so these durations can overlap. The timing records omit arguments
 and results.
 

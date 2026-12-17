@@ -64,7 +64,7 @@ impl Batch {
     }
 
     /// Count each interval once. Waiting costs time on its own only when
-    /// every active handler is a process read that requested a wait.
+    /// every active handler is a process tool that requested a wait.
     fn advance(&mut self, now: Instant) {
         let elapsed = now.duration_since(self.last);
         if self.active > self.waiting {
@@ -133,11 +133,7 @@ impl Performance {
         let call = current_tool_call()?;
         let seat = (call.room_id?.to_string(), call.channel_id?.to_string());
         let id = current_turn_id();
-        let waiting = name == "process_read"
-            && args
-                .get("wait_ms")
-                .and_then(|v| v.as_u64())
-                .is_some_and(|n| n > 0);
+        let waiting = crate::agent::process_wait(name, args);
         let mut turns = lock(&self.turns);
         let turn = turns.entry(seat.clone()).or_default();
         if turn.id != id {

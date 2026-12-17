@@ -158,7 +158,7 @@ fn a_paragraph_s_tag_names_tools_an_agent_can_have() {
     let tagged: Vec<(&str, &str)> = INSTRUCTIONS.split("\n\n").filter_map(tagged).collect();
     // Only a paragraph's opening is read as its tag.
     assert_eq!(tagged.len(), INSTRUCTIONS.matches("{with ").count());
-    assert_eq!(tagged.len(), 18);
+    assert_eq!(tagged.len(), 19);
     for name in tagged.iter().flat_map(|(names, _)| names.split(' ')) {
         assert!(known.contains(&name) || name == "mcp__*", "{name}");
     }
@@ -438,6 +438,10 @@ fn interactive_process_reads_and_uzu_inspection_examples_follow_the_inventory() 
     let read = AiTool::new("process_read", "Read output").unwrap();
     let asked = instructions(std::slice::from_ref(&read), false, facts(120_000));
     assert!(asked.contains("capped at 5000 ms"));
+    assert!(!asked.contains("wait_for_exit"));
+    let status = AiTool::new("process_status", "Inspect a job").unwrap();
+    let wait = instructions(&[status], false, facts(120_000));
+    assert!(wait.contains("wait_for_exit=true"));
     let unattended = ShellFacts {
         told_ends: false,
         moves_on_timeout: false,

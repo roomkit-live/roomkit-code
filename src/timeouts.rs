@@ -65,6 +65,7 @@ mod tests {
         for unattended in [false, true] {
             let shell = Duration::from_secs(shell_max_seconds(unattended));
             assert!(tool_call(unattended) > shell, "unattended: {unattended}");
+            assert!(tool_call(unattended) > crate::agent::PROCESS_EXIT_WAIT);
             let wait = crate::agent::process_limits(unattended).max_wait_ms;
             assert!(tool_call(unattended) > Duration::from_millis(wait));
         }

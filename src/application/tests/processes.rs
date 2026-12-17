@@ -601,3 +601,63 @@ async fn a_conversation_starts_a_process_in_a_session_others_filled() {
     }
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_live_job_can_be_rechecked_then_awaited_and_read_in_one_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let status = ("process_status", json!({"process_id":"p1"}));
+    let read = ("process_read", json!({"process_id":"p1"}));
+    let mock = Mock::start(vec![
+        ("process_start", json!({"command":"cat"})),
+        status.clone(),
+        status.clone(),
+        status.clone(),
+        read.clone(),
+        read.clone(),
+        read.clone(),
+        status,
+        (
+            "process_write",
+            json!({"process_id":"p1","text":"completed marker\n","close_stdin":true}),
+        ),
+        (
+            "process_status",
+            json!({"process_id":"p1","wait_for_exit":true}),
+        ),
+        read,
+    ])
+    .await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.mode = crate::permissions::Mode::Yolo;
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    turn(&app).await;
+    app.close().await.unwrap();
+    let requests = mock.requests.lock().unwrap();
+    let request = &requests[11];
+    let answers: Vec<_> = request["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .map(|m| m["content"].as_str().unwrap())
+        .collect();
+    assert_eq!(answers.len(), 11);
+    for reply in &answers[1..8] {
+        assert!(reply.contains("state=running"), "{reply}");
+    }
+    assert!(answers[3].contains("last three tool rounds"));
+    assert!(!answers[7].contains("last three tool rounds"));
+    assert!(answers[9].contains("exit_code=0"), "{:?}", answers[9]);
+    assert!(answers[10].contains("completed marker"));
+    let schema = request["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["function"]["name"] == "process_status")
+        .unwrap();
+    assert_eq!(
+        schema["function"]["parameters"]["properties"]["wait_for_exit"]["type"],
+        "boolean"
+    );
+}

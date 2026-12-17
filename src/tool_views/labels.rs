@@ -95,6 +95,12 @@ pub(super) fn activity(call: &ToolCall) -> Option<String> {
         crate::names::COMPUTER_INSPECT_WINDOW => on("Inspect window", "window_id"),
         "web_fetch" => on("Fetch", "url"),
         "web_search" => on("Search the web for", "query"),
+        "process_status" if call.arguments["wait_for_exit"] == true => {
+            Some(text("process_id").map_or_else(
+                || "Wait for a process to finish".to_owned(),
+                |id| format!("Wait for process {id}"),
+            ))
+        }
         "process_status" => Some(text("process_id").map_or_else(
             || "List processes".to_owned(),
             |id| format!("Check process {id}"),
@@ -176,6 +182,16 @@ mod tests {
                 r"Read left\u{202e}right\n",
             ),
             ("process_status", json!({}), "List processes"),
+            (
+                "process_status",
+                json!({"wait_for_exit":true}),
+                "Wait for a process to finish",
+            ),
+            (
+                "process_status",
+                json!({"process_id":"p1","wait_for_exit":true}),
+                "Wait for process p1",
+            ),
             (
                 "process_status",
                 json!({"process_id": "p1"}),

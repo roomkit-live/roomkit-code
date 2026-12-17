@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Agents can wait for a background process to finish with `process_status`. A new message wakes the agent and the job keeps running.
+- Rechecking the same process no longer blocks its third status or output request. The loop guard now compares consecutive groups of calls and their results.
+
 - Scroll up in desktop chat to load older messages, including history before the initial snapshot. A stack of tool calls counts as one entry, so long reviews keep the original request in view.
 
 - Independent file reads and simple shell inspections can run together. Other shell commands, workspace changes and mode switches finish before later calls in the same group. A read can see a file just created by a command.
