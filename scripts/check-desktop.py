@@ -273,9 +273,14 @@ def desktop(binary, args, env, project, model):
             clear_entry(find, "Message", process)
             inspect_completions(find, process)
             click(find("Message", Atspi.Role.ENTRY))
-            xdo("type", "Write the note.")
+            prompt = "Write the note."
+            xdo("type", prompt)
+            wait_for(lambda: Atspi.Text.get_text(find("Message", Atspi.Role.ENTRY), 0, -1) == prompt,
+                     "complete draft before opening settings", process)
             choose_mode(find)
             inspect_provider_layout(find, process, windows[0])
+            draft = Atspi.Text.get_text(find("Message", Atspi.Role.ENTRY), 0, -1)
+            assert draft == prompt, f"Closing Commands changed the draft to {draft!r}"
             inspect_agents(find, process)
             edit_connection(find)
             composer_settings(find)
@@ -331,7 +336,7 @@ def desktop(binary, args, env, project, model):
             assert control("RoomKit Code · Start a conversation", Atspi.Role.LABEL) is None
             wait_for(lambda: control("Waiting for the agent") is None, "idle after the reply", process)
             find("Execution completed", Atspi.Role.LABEL)
-            assert model.said("Write the note.")
+            assert model.said(prompt)
             assert len(model.requests) == 6
             assert model.requests[0]["model"] == "fixture-next"
             assert model.requests[0]["reasoning_effort"] == "high"

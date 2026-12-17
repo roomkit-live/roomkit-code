@@ -2,7 +2,7 @@
 resolver = "3"
 
 [workspace.dependencies]
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "8c660562f2ebf23056a7fb8cc8bd8051dc0e5538" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "c37dd71c582ae19b6fc2985fd38d51d078c1f4a4" }
 
 [package]
 name = "roomkit-code-desktop"
