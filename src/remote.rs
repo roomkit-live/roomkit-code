@@ -1,5 +1,6 @@
 //! Remote delegation using RoomKit's Redis turn transport.
 
+mod media;
 mod outcomes;
 pub(crate) mod pool;
 pub(crate) use outcomes::{OUTCOME, REPORT_LIFETIME, ToolOutcome};
@@ -144,7 +145,15 @@ pub(crate) async fn serve(
         Some(inventory) => inventory.backend.clone(),
         None => backend(group, &address(settings.executor_url.as_deref())?)?,
     };
-    let served = run(&profiles, &backend, group, args, &settings.workspace).await;
+    let served = run(
+        &profiles,
+        &backend,
+        group,
+        args,
+        &settings.workspace,
+        &storage,
+    )
+    .await;
     let closed = backend.close().await;
     profiles.resources.compactions.close().await;
     profiles.accounts.close().await;
@@ -165,6 +174,7 @@ async fn run(
     group: &str,
     args: Option<&pool::WorkerArgs>,
     workspace: &std::path::Path,
+    storage: &Storage,
 ) -> Result<()> {
     let requested = args
         .map(|a| a.worker_profile.as_slice())
@@ -175,6 +185,11 @@ async fn run(
         move |id| std::future::ready(Ok((id.as_str() == AGENT).then(|| agent.clone()))),
         TurnExecutorOptions {
             hosts: Some([AGENT.to_owned()].into()),
+            attached_media: Some(media::reader()),
+            media_resolver: Some(media::resolver(
+                profiles.images.clone(),
+                crate::images::Images::new(storage.database.with_file_name("executor-attachments")),
+            )),
             executor_id: args.map(pool::WorkerArgs::instance).transpose()?,
             ..Default::default()
         },

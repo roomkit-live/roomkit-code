@@ -311,3 +311,31 @@ async fn in_yolo_entering_plan_needs_no_card_but_leaving_still_does() {
     task.await.unwrap().unwrap();
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_pending_approval_and_a_mode_switch_order_the_remaining_calls() {
+    let calls = vec![(
+        "!batch",
+        json!([
+            ["write",{"path":"first.txt","content":"denied"}],
+            ["plan_mode_enter",{"reason":"Several files"}],
+            ["write",{"path":"last.txt","content":"blocked by Plan"}]
+        ]),
+    )];
+    let (app, client, task, _mock, root, _state) = running(calls, Mode::Ask).await;
+    let mut modes = Vec::new();
+    let write = approval_noting(&client, &mut modes).await;
+    assert!(write.detail.contains("first.txt"));
+    assert_eq!(app.policy.mode("main"), Mode::Ask);
+    decide(&client, 2, &write, Decision::Deny);
+    let enter = approval_noting(&client, &mut modes).await;
+    assert!(enter.detail.contains("moves to Plan"));
+    decide(&client, 3, &enter, Decision::Allow);
+    assert!(finish_noting(&client, &mut modes).await.is_empty());
+    assert_eq!(app.policy.mode("main"), Mode::Plan);
+    assert!(!root.path().join("first.txt").exists());
+    assert!(!root.path().join("last.txt").exists());
+    drop(client);
+    task.await.unwrap().unwrap();
+    app.close().await.unwrap();
+}

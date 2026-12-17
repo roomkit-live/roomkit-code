@@ -59,6 +59,7 @@ pub(crate) struct Requirements {
     labels: BTreeMap<String, String>,
     min_ram_mib: u64,
     consultation: bool,
+    attachments: Vec<String>,
     pub(crate) test_commit: Option<String>,
 }
 impl Requirements {
@@ -81,6 +82,12 @@ impl Requirements {
         {
             return Err("A commit-test assignment requires the executor pool".into());
         }
+        if context
+            .and_then(|v| v.pointer("/executor/attachments"))
+            .is_some()
+        {
+            return Err("Staged task attachments require the executor pool".into());
+        }
         Ok(Self::default())
     }
     pub(crate) fn parse(context: Option<&serde_json::Value>) -> Result<Self, String> {
@@ -89,6 +96,10 @@ impl Requirements {
         };
         let req: Self = serde_json::from_value(value.clone())
             .map_err(|e| format!("Invalid executor requirements: {e}"))?;
+        super::media::validate(&req.attachments)?;
+        if !req.attachments.is_empty() && req.test_commit.is_some() {
+            return Err("A commit-test assignment cannot include attachments".into());
+        }
         if req
             .test_commit
             .as_deref()

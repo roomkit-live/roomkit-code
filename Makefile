@@ -44,6 +44,7 @@ redis-check:
 	cargo build --locked
 	python3 scripts/check-remote-worker.py
 	python3 scripts/check-executor-pool.py
+	python3 scripts/check-executor-media.py
 	python3 scripts/check-pool-handover.py
 	python3 scripts/check-session-network.py
 	python3 scripts/check-session-key.py

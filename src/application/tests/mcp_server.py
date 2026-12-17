@@ -56,6 +56,8 @@ for line in sys.stdin:
             schema["properties"]["note"] = {"type": "string", "description": "A schema that fills the window. " * 450}
         result = {"tools": [{"name": name, "description": "Fixture tool with observable effects",
                              "inputSchema": schema} for name in names]}
+        if mode == "required-output":
+            result["tools"][0]["outputSchema"] = {"type": "object", "required": ["value"]}
     elif method == "tools/call":
         name = request["params"]["name"]
         with open(trace_path, "a") as trace:
@@ -65,6 +67,8 @@ for line in sys.stdin:
         if mode == "crash":
             sys.exit(0)
         result = {"content": [{"type": "text", "text": "Fixture MCP result for " + name}]}
+        if mode == "long-result":
+            result["content"][0]["text"] = ("z" * 99 + "\n") * 1500 + "END_OF_FIXTURE"
         if mode == "image":
             result = {"content": [{"type": "text", "text": "Screenshot"}, SCREENSHOT]}
         if mode == "desktop":

@@ -898,7 +898,7 @@ devices are shared across projects on this machine.
 
 | Voice agent | Connection in **/providers** | Example selection |
 | --- | --- | --- |
-| Gemini Live | **Google Gemini** with a Gemini Developer API key | **Gemini 4 Live**, **Kore** |
+| Gemini Live | **Google Gemini** with a Gemini Developer API key | **Gemini 4 Live**, **Gemini Live 1** or **Gemini Live Duplex 1** with **Kore** |
 | GPT-Live | **OpenAI API**, or an OpenAI-compatible endpoint serving `<API base>/live/sessions` | **GPT-Live 1.1**, **Brise** |
 
 Both reuse the key stored in the selected connection or the environment variable
@@ -907,7 +907,13 @@ connection for the voice agent.
 
 ### Talk, type and interrupt
 
-Gemini 4 Live may return its first words after you pause. To see a preview while
+Gemini Live Duplex 1 lets you speak while the agent replies. It supplies its own
+live captions. Choosing Duplex turns off the separate transcription stream.
+The call starts with recent room history. During the call, typed updates stay
+in chat and a notice appears on the first unsent update. Speak the update or
+restart voice to refresh the history. You can still delegate coding work by voice.
+
+Gemini 4 Live and Gemini Live 1 may return their first words after you pause. To see a preview while
 speaking, open **Voice settings** with your Gemini profile selected and turn on
 **Live microphone captions**. From the next call, microphone audio also goes
 to Gemini Transcribe using the same API key. This stream is billed separately
@@ -917,7 +923,7 @@ Your provisional words appear in italics in the composer. When the provider
 finalizes the utterance, the transcript appears as your message. You can type
 while the microphone is open. Voice replies stream into the conversation.
 The waveform and **Gemini Live · audio** or **GPT-Live · audio** label identify replies played through
-the speaker. When you speak over a reply, its transcript is marked
+the speaker. When an interruption cuts playback, the transcript is marked
 **interrupted**. GPT-Live waits for two letters or digits in your transcript before
 cutting local playback. A single character still appears in the conversation.
 In the terminal, consecutive speech fragments from one speaker share a bubble.
@@ -1262,6 +1268,30 @@ inventory lists a macOS profile named `reviewer`, delegate with these arguments.
 
 If several workers expose the same profile ID with different models, use the
 execution OS or placement labels from the inventory to narrow the match.
+
+### Give a pooled worker an image
+
+Stage a trusted PNG on the worker before delegating. From a source checkout
+on that machine, use the worker’s state directory and workspace and the
+**parent** conversation ID. Start the worker at least once first.
+
+```sh
+python3 scripts/stage-executor-png.py --state-dir "$STATE" --workspace "$PROJECT" --room main --png screenshot.png
+```
+
+Pass the printed reference in the delegation’s `context.executor.attachments`
+array. Choose a worker that has the image and a profile with vision. Each task
+accepts up to four distinct `worker-png://` references. The size limit per PNG
+is 4 MiB and 16 million pixels. Commit-test tasks cannot use staged images.
+
+Redis carries the references. The worker resolves them locally when preparing
+the model request. The model provider receives the image. Other tasks under
+the same parent can use that reference on this worker until you revoke it.
+A missing image is reported as unavailable. Staging never copies chat uploads.
+To remove a staged file, repeat the command with `--revoke "$REFERENCE"` in
+place of `--png screenshot.png`. This leaves previous model requests intact.
+
+### Follow up with a worker
 
 Every delegation returns a `child_room_id`. From the parent session, pass that
 value directly to `send_message`, for example
@@ -1640,7 +1670,25 @@ existing conversation in that mode, which it then keeps. A launch without the
 terminal interface uses its own mode and leaves the conversation's as it was.
 Project files never implicitly select a mode.
 
+## Execution order and stale tool results
+
+Independent reads can run together. Within one group of calls, file mutations,
+shell commands, desktop actions and mode changes wait for preceding calls and
+finish before later ones start. Background jobs may continue running. A refusal
+or failure does not cancel the rest of the group. A streaming model can start
+queries of the built-in guide as soon as it finishes specifying them.
+
+When a file tool reports a change, the next model request marks affected
+observations from this turn as stale. Scoped project instructions stay visible.
+Previews and refused changes keep the observations intact. Shell commands and
+external edits can also change files, so read the files again when in doubt.
+
 ## Desktop control with Cua Driver
+
+Conversations on one host queue desktop calls by selected machine after
+approval. Calls on different machines can proceed independently. After a
+successful desktop action the model must refresh earlier window observations
+from that turn before relying on them.
 
 In **/agents → Edit agent → Tools → Computer use**, select
 `computer_list_windows` and `computer_inspect_window` to observe a desktop. The first
@@ -2415,6 +2463,11 @@ snapshot of the package.
 
 
 ## MCP servers
+
+Interrupting a pending call sends a cancellation notification when the
+transport supports it. The server may already have performed the action.
+RoomKit checks declared output schemas and preserves long text results for
+paging with `read_stored_result` within the room’s storage limits.
 
 Use **/mcp** to configure local **stdio** or remote **Streamable HTTP** servers.
 Connections are independent of model providers. Each local stdio server runs

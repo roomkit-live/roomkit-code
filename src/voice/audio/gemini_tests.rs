@@ -20,8 +20,8 @@ async fn send(socket: &mut WebSocket, value: Value) -> Result<()> {
     Ok(socket.send(Message::Text(value.to_string().into())).await?)
 }
 
-fn check_setup(setup: &Value) -> Result<()> {
-    assert_eq!(setup["model"], "models/gemini-4-live");
+fn check_setup(setup: &Value, model: &str) -> Result<()> {
+    assert_eq!(setup["model"], format!("models/{model}"));
     assert_eq!(
         setup.pointer("/generationConfig/speechConfig/voiceConfig/prebuiltVoiceConfig/voiceName"),
         Some(&json!("Kore"))
@@ -54,13 +54,18 @@ async fn send_previews(socket: &mut WebSocket) -> Result<()> {
     Ok(())
 }
 
-async fn conversation(mut socket: WebSocket) -> Result<()> {
-    check_setup(&receive(&mut socket).await?["setup"])?;
+async fn conversation(mut socket: WebSocket, model: &str) -> Result<()> {
+    check_setup(&receive(&mut socket).await?["setup"], model)?;
     send(&mut socket, json!({"setupComplete":{}})).await?;
     let history = receive(&mut socket).await?;
+    let (role, text) = if model == "gemini-live-1" {
+        ("user", "[Assistant previously said] Earlier result")
+    } else {
+        ("model", "Earlier result")
+    };
     assert_eq!(
         history["clientContent"],
-        json!({"turns":[{"role":"model","parts":[{"text":"Earlier result"}]}],"turnComplete":false})
+        json!({"turns":[{"role":role,"parts":[{"text":text}]}],"turnComplete":false})
     );
     let typed = receive(&mut socket).await?;
     assert_eq!(typed["clientContent"]["turnComplete"], false);
@@ -89,8 +94,35 @@ async fn conversation(mut socket: WebSocket) -> Result<()> {
 
 #[tokio::test]
 async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<()> {
+    exercise("gemini-4-live").await?;
+    exercise("gemini-live-1").await?;
+    exercise(provider::DUPLEX).await
+}
+
+async fn duplex(mut socket: WebSocket) -> Result<()> {
+    let create = receive(&mut socket).await?;
+    assert_eq!(create["model"], provider::DUPLEX);
+    assert_eq!(create["input"][0]["content"][0]["text"], "Earlier result");
+    assert_eq!(create["tools"][0]["name"], CONSULT);
+    for frame in [
+        json!({"event_type":"interaction.created","interaction_id":"i"}),
+        json!({"event_type":"output.transcript.start","transcript_id":"u","source":"user"}),
+        json!({"event_type":"output.transcript.delta","transcript_id":"u","text":"Run the tests","transcription_type":"final"}),
+        json!({"event_type":"output.transcript.stop","transcript_id":"u"}),
+        json!({"event_type":"function_call","call_id":"f","name":CONSULT,"arguments":{}}),
+    ] {
+        send(&mut socket, frame).await?;
+    }
+    let reply = receive(&mut socket).await?;
+    assert_eq!(reply["event_type"], "function_result");
+    assert_eq!(reply["result"], "All tests passed");
+    Ok(())
+}
+
+async fn exercise(model: &'static str) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let mut config = GeminiLiveConfig::new("local-fixture");
+    config.model = model.into();
     config.base_url = format!("ws://{}", listener.local_addr()?);
     let mut server = tokio::spawn(async move {
         let (stream, _) = listener.accept().await?;
@@ -103,7 +135,11 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
             Ok(response)
         })
         .await?;
-        conversation(socket).await
+        if model == provider::DUPLEX {
+            duplex(socket).await
+        } else {
+            conversation(socket, model).await
+        }
     });
     let mut call = Call::open(
         "existing-room",
@@ -120,13 +156,14 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
     )?;
     let result = tokio::time::timeout(Duration::from_secs(8), async {
         let mut recorded = false;
+        let mut warned = false;
         let mut updates = call.preview.clone();
         let mut previews = PREVIEWS.into_iter();
         loop {
             tokio::select!{
                 biased;
-                checked = &mut server => return checked?,
-                Ok(()) = updates.changed(), if previews.len() > 0 => {
+                checked = &mut server => { checked??; assert_eq!(warned, model == provider::DUPLEX); return Ok(()); },
+                Ok(()) = updates.changed(), if model != provider::DUPLEX && previews.len() > 0 => {
                     let expected = previews.next().ok_or("Unexpected preview")?;
                     assert_eq!(call.indicator(),Some(format!("Mic › {expected}")));
                     assert!(call.preview.borrow().recorded.is_none());
@@ -134,6 +171,10 @@ async fn gemini_resumes_the_room_and_delegates_its_recorded_request() -> Result<
                 }
                 event = call.events.recv() => match event {
                     Some(Heard::Listening) => call.context.send("User at the keyboard: use Rust".into()).await?,
+                    Some(Heard::Warning(text)) if text.contains("typed updates") => {
+                        assert!(!text.contains("use Rust"));
+                        warned = true;
+                    }
                     Some(Heard::User{text,recorded: receipt}) => {
                         assert_eq!(text,"Run the tests");
                         assert!(!recorded);

@@ -168,6 +168,9 @@ impl Output {
         adapter: Adapter,
         transport: Arc<dyn VoiceBackend>,
     ) {
+        if adapter == Adapter::GeminiLive && provider.full_duplex() {
+            return;
+        }
         let output = self.clone();
         let speaker = transport.clone();
         provider.on_speech_start(Arc::new(move |session| {

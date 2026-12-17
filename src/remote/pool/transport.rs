@@ -22,13 +22,23 @@ impl Scheduler {
         clippy::result_large_err,
         reason = "TurnBackend requires the engine error type"
     )]
-    pub(super) async fn schedule(&self, request: TurnRequest) -> Result<Arc<dyn TurnLink>> {
+    pub(super) async fn schedule(&self, mut request: TurnRequest) -> Result<Arc<dyn TurnLink>> {
         let permit = self.turns.clone().read_owned().await;
         if self.closed.is_cancelled() {
             return Err(RoomKitError::Runtime("Executor pool changed".into()));
         }
         let req = Requirements::parse(request.context.room.metadata.get("task_context"))
             .map_err(RoomKitError::Value)?;
+        if super::queue::delegated_turn(&request) {
+            crate::remote::media::attach(&mut request.event, &req.attachments);
+            // The agent slot puts the task in history before appending its
+            // own instruction. The owner can already have included that row.
+            for row in &mut request.context.recent_events {
+                if row.id == request.event.id {
+                    crate::remote::media::attach(row, &req.attachments);
+                }
+            }
+        }
         let profile = req.profile.clone();
         let ram = req.min_ram_mib;
         let recorded = self.recorded_worker(&request).await;

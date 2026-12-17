@@ -221,11 +221,11 @@ pub(crate) async fn create(
             .map(|memory| memory as Arc<dyn roomkit_ai::memory::MemoryProvider>),
         evict_threshold_tokens: stored_result_threshold(ceiling),
         replay_stored_tool_images: uzu,
-        image_resolver: Some(images),
+        image_resolver: (channel != crate::names::REMOTE_AGENT).then_some(images),
         human_input_handler: human_input,
         tool_search: Some(preamble.search),
         tool_search_pinned: preamble.pinned,
-        ..AiChannelOptions::default()
+        ..tools::scheduling()
     };
     let provider =
         crate::project_memory::AgentProvider::new(provider, recall, preamble.tool_snapshot);
@@ -273,7 +273,7 @@ pub(crate) fn text_chat(
     let memory = tiered_memory(channel, ceiling, &provider, &resources.compactions);
     let options = AiChannelOptions {
         system_prompt: Some(prompt),
-        image_resolver: Some(images),
+        image_resolver: (channel != crate::names::REMOTE_AGENT).then_some(images),
         max_context_events: HISTORY,
         reasoning_effort: profile.reasoning_effort.clone(),
         memory: memory

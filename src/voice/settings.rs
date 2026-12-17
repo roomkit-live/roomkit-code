@@ -11,6 +11,13 @@ mod editor;
 pub(super) use editor::Editor;
 
 impl VoiceAgent {
+    fn select_model(&mut self, model: String) {
+        if model == super::provider::DUPLEX {
+            self.live_captions = false;
+        }
+        self.model = model;
+    }
+
     pub fn validate(&self, adapter: Adapter) -> crate::Result<()> {
         if !adapter.models().iter().any(|m| m.value == self.model) {
             return Err("Choose a supported realtime model in /voice settings".into());

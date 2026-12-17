@@ -156,6 +156,8 @@ impl Machines {
             super::Ticket {
                 scope,
                 target: target.id.clone(),
+                queue_key: target.driver.queue_key.clone(),
+                policy: policy.clone(),
                 generation,
                 created: std::time::Instant::now(),
             },

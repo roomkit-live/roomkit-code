@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Shell commands, workspace changes and mode switches now finish before later calls in the same group. A read can see a file just created by a command.
+- File changes retire stale observations while keeping scoped AGENTS.md instructions. Independent reads can overlap, and the built-in guide can be queried during streaming.
+- Desktop calls share a queue per selected machine. Successful input retires earlier window observations.
+- MCP supports cancellation over stdio and HTTP, checks declared output schemas and retains long text for paging.
+- Voice settings include Gemini Live 1 and Gemini Live Duplex 1. Duplex uses native captions and warns when typed chat cannot reach the active call.
+- Pooled workers can resolve explicitly staged PNG references for a delegated task.
+
 ## [0.11.0]
 
 - Open conversations in tabs above the chat on desktop. Switch when idle, drag tabs to reorder them and use **+** to start a conversation. Each tab keeps its draft and reading position while the window is open. Closing a tab keeps the conversation in history.

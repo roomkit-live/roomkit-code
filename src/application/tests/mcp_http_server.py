@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from socketserver import TCPServer
 import sys
+import threading
 
 
 class LoopbackHTTPServer(ThreadingHTTPServer):
@@ -17,6 +18,9 @@ class LoopbackHTTPServer(ThreadingHTTPServer):
 
 
 def start(portfile, trace, token_variable="MCP_FIXTURE_TOKEN"):
+    cancelled = threading.Event()
+    pending = set()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -51,6 +55,12 @@ def start(portfile, trace, token_variable="MCP_FIXTURE_TOKEN"):
                 return
             method = request.get("method", "")
             if method.startswith("notifications/"):
+                if method == "notifications/cancelled":
+                    assert self.headers.get("Mcp-Session-Id") == "fixture-session"
+                    pending.remove(request["params"]["requestId"])
+                    with trace.open("a") as out:
+                        out.write("cancelled\n")
+                    cancelled.set()
                 self.respond(202)
                 return
             if method == "server/discover":
@@ -65,6 +75,12 @@ def start(portfile, trace, token_variable="MCP_FIXTURE_TOKEN"):
                                      "inputSchema": {"type": "object", "properties": {}}}]}
             elif method == "tools/call":
                 assert self.headers.get("Mcp-Session-Id") == "fixture-session"
+                if request["params"]["arguments"].get("wait"):
+                    pending.add(request["id"])
+                    with trace.open("a") as out:
+                        out.write("waiting\n")
+                    cancelled.wait(10)
+                    return
                 with trace.open("a") as out:
                     out.write(request["params"]["name"] + "\n")
                 result = {"content": [{"type": "text", "text": "HTTP fixture read"}]}

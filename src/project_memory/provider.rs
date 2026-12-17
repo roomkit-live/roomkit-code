@@ -64,10 +64,12 @@ impl AgentProvider {
                     .sum()
             });
         }
-        match &self.view {
+        let mut request = match &self.view {
             Some(v) => v.prepare(ctx).await,
             None => Cow::Borrowed(ctx),
-        }
+        };
+        crate::files::refresh_observations(&mut request);
+        request
     }
 }
 impl AiProvider for AgentProvider {

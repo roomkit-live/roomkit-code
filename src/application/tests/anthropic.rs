@@ -304,3 +304,90 @@ async fn anthropic_custom_models_respect_the_image_setting() {
     assert!(!has_image(native.requests.lock().unwrap().last().unwrap()));
     app.close().await.unwrap();
 }
+
+/// Hold the stream open after a complete call. The host must run the hook
+/// before the server sends message_stop, and must execute the tool only once.
+#[tokio::test]
+async fn a_complete_guide_query_starts_before_the_rest_of_the_message() {
+    use axum::body::Body;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    super::hooks::configure(root.path(), &["PreToolUse", "PostToolUse"], "", false);
+    let marker = root.path().join("hook-events.jsonl");
+    let started = Arc::new(AtomicBool::new(false));
+    let seen = started.clone();
+    let router = Router::new().route("/v1/messages", post(move |Json(request): Json<Value>| async move {
+        let first = !request["messages"].to_string().contains("guide-1");
+        let mut events = vec![json!({"type":"message_start","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":30,"output_tokens":1}}})];
+        let (block, delta, reason) = if first {
+            (json!({"type":"tool_use","id":"guide-1","name":"docs_search","input":{}}),
+             json!({"type":"input_json_delta","partial_json":"{\"query\":\"voice\"}"}), "tool_use")
+        } else {
+            (json!({"type":"text","text":""}),json!({"type":"text_delta","text":"Done."}),"end_turn")
+        };
+        events.extend([
+            json!({"type":"content_block_start","index":0,"content_block":block}),
+            json!({"type":"content_block_delta","index":0,"delta":delta}),
+            json!({"type":"content_block_stop","index":0}),
+            json!({"type":"message_delta","delta":{"stop_reason":reason},"usage":{"output_tokens":10}}),
+            json!({"type":"message_stop"}),
+        ]);
+        let stream = async_stream::stream! {
+            for e in events {
+                if first && e["type"] == "message_delta" {
+                    let wait = async {
+                        while !marker.exists() { tokio::time::sleep(Duration::from_millis(10)).await; }
+                    };
+                    seen.store(tokio::time::timeout(Duration::from_secs(4), wait).await.is_ok(), Ordering::Relaxed);
+                }
+                yield Ok::<_, std::convert::Infallible>(format!("event: {}\ndata: {e}\n\n",e["type"].as_str().unwrap()));
+            }
+        };
+        ([("content-type","text/event-stream")],Body::from_stream(stream))
+    }));
+    let router = router.route(
+        "/v1/models",
+        axum::routing::get(|| async {
+            Json(json!({"data":[{"id":"claude-sonnet-5-5","display_name":"Claude"}]}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let mut settings = settings(root.path(), state.path(), &url);
+    settings.base_url.clear();
+    settings.model.clear();
+    let mut app = Application::open(&settings, String::new()).await.unwrap();
+    add_connection(
+        &app,
+        &[
+            ("id", "native"),
+            ("kind", "anthropic"),
+            ("url", &url),
+            ("auth", "stored"),
+            ("key", "local"),
+        ],
+    )
+    .await;
+    edit_profile(
+        &mut app,
+        "agents",
+        "add",
+        &[
+            ("id", "native-agent"),
+            ("provider", "native"),
+            ("model", "claude-sonnet-5-5"),
+            ("tools", "docs_search"),
+        ],
+    )
+    .await;
+    super::hooks::enable_all(&app);
+    let session = turn(&app).await;
+    app.close().await.unwrap();
+    server.abort();
+    assert!(started.load(Ordering::Relaxed));
+    assert_eq!(super::hooks::records(root.path()).len(), 2);
+    assert_eq!(session.snapshot().unwrap().items.iter().filter(|i| matches!(i,Item::Tool { call,.. } if call.name=="docs_search" && call.state==ToolState::Succeeded)).count(),1);
+}

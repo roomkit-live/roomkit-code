@@ -207,6 +207,8 @@ impl Dialogue {
         RealtimeVoiceChannelOptions {
             tools: Some(vec![roomkit_tools_coding_agent::voice::definition()]),
             tool_handler: Some(handler),
+            tool_concurrency: [(CONSULT.to_owned(), roomkit_ai::ToolConcurrency::Sequential)]
+                .into(),
             tool_timeout_seconds: Some(WORK_TIMEOUT),
             ..Default::default()
         }
@@ -347,12 +349,23 @@ pub(crate) struct Call {
     task: Option<tokio::task::JoinHandle<()>>,
 }
 
+fn session_options(history: Vec<serde_json::Value>) -> StartSessionOptions {
+    let mut opts = StartSessionOptions::default();
+    opts.metadata.insert(
+        "provider_config".into(),
+        serde_json::json!({"history": history}),
+    );
+    opts
+}
+
 async fn serve_connected(
     session: &roomkit::voice::VoiceSession,
     provider: &dyn RealtimeVoiceProvider,
     failed: &CancellationToken,
     updates: &mut mpsc::Receiver<String>,
+    events: &mpsc::Sender<Heard>,
 ) {
+    let mut warned = false;
     let mut tick = tokio::time::interval(Duration::from_millis(200));
     loop {
         tokio::select! {
@@ -364,7 +377,19 @@ async fn serve_connected(
                 let options = roomkit_realtime::InjectTextOptions {role: "user".into(), silent: true};
                 tokio::select! {
                     () = failed.cancelled() => break,
-                    _ = provider.inject_text(session, &text, &options) => {},
+                    result = provider.inject_text(session, &text, &options) => {
+                        use roomkit_realtime::InjectionStatus;
+                        let warning = match result {
+                            Ok(None) => continue,
+                            Ok(Some(r)) if r.status == InjectionStatus::Sent => continue,
+                            Ok(Some(r)) if r.reason.as_deref() == Some("gemini_duplex_text_unsupported") =>
+                                "Gemini Live Duplex cannot receive typed updates during a call. Speak the update or restart voice to share recent chat.",
+                            _ => "Voice could not confirm a chat update. Repeat it aloud if needed.",
+                        };
+                        if !warned {
+                            warned = events.try_send(Heard::Warning(warning.into())).is_ok();
+                        }
+                    },
                 }
             }
         }
@@ -456,11 +481,7 @@ impl Call {
         let observed_channel = channel.clone();
         let cancel = stop.clone();
         let task = tokio::spawn(async move {
-            let mut opts = StartSessionOptions::default();
-            opts.metadata.insert(
-                "provider_config".into(),
-                serde_json::json!({"history": history}),
-            );
+            let opts = session_options(history);
             let call = tokio::select! {
                 biased;
                 () = cancel.cancelled() => Err(None),
@@ -472,7 +493,7 @@ impl Call {
                 Ok(session) => {
                     crate::sync::lock(&connected).start();
                     let _ = events_tx.send(Heard::Listening).await;
-                    serve_connected(&session, provider.as_ref(), &failed, &mut updates).await;
+                    serve_connected(&session, &*provider, &failed, &mut updates, &events_tx).await;
                     let failure = reason.borrow().clone();
                     crate::sync::lock(&connected).stop();
                     channel.end_session(&session).await;

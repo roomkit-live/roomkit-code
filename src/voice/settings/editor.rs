@@ -192,7 +192,7 @@ impl Editor {
     fn captions_row(&self, agent: &VoiceAgent) -> Option<Row> {
         let connections = voice_connections(&self.directory).ok()?;
         let (adapter, _) = provider::resolve(agent, &connections).ok()?;
-        (adapter == Adapter::GeminiLive).then(|| {
+        (adapter == Adapter::GeminiLive && agent.model != provider::DUPLEX).then(|| {
             let state = if agent.live_captions { "On" } else { "Off" };
             row(
                 Action::SetCaptions(!agent.live_captions),
@@ -209,8 +209,8 @@ impl Editor {
         }
         let (id, agent) = self.draft.as_mut().ok_or("Reopen the voice agent")?;
         let (adapter, _) = provider::resolve(agent, &voice_connections(dir)?)?;
-        if adapter != Adapter::GeminiLive {
-            return Err("Choose a Gemini Live connection".into());
+        if adapter != Adapter::GeminiLive || agent.model == provider::DUPLEX {
+            return Err("Choose a Gemini Live model with optional captions".into());
         }
         let id = id.clone();
         agent.live_captions = enable;
@@ -547,11 +547,11 @@ impl Editor {
             Action::Connection(id) => self.use_connection(dir, &id)?,
             Action::Models => self.catalog(&voice_connections(dir)?, Catalog::Model)?,
             Action::Model(model) => {
-                self.edit()?.model = model;
+                self.edit()?.select_model(model);
                 self.save_agent(dir)?
             }
             Action::ModelThenVoice(model) => {
-                self.edit()?.model = model;
+                self.edit()?.select_model(model);
                 self.catalog(&voice_connections(dir)?, Catalog::Voice)?
             }
             Action::Voices => self.catalog(&voice_connections(dir)?, Catalog::Voice)?,

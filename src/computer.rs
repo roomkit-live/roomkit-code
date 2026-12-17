@@ -13,6 +13,8 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct DesktopDriver {
     driver: CuaDriver,
     launcher: String,
+    /// Aliases for one endpoint must share the same desktop queue.
+    pub(crate) queue_key: String,
     pub(crate) explicit: bool,
 }
 
@@ -25,6 +27,7 @@ impl DesktopDriver {
             .unwrap_or("[computer].command")
             .to_owned();
         Self {
+            queue_key: crate::digest::sha256_hex(serde_json::json!([command, args]).to_string()),
             driver: CuaDriver::new(command, args),
             launcher,
             explicit: true,
@@ -33,6 +36,7 @@ impl DesktopDriver {
 
     pub(crate) fn space(reference: &str) -> Result<Self, String> {
         Ok(Self {
+            queue_key: format!("space:{reference}"),
             driver: CuaDriver::for_space(reference).map_err(|e| e.to_string())?,
             launcher: "cua".into(),
             explicit: true,
@@ -79,6 +83,7 @@ impl DesktopDriver {
 impl Default for DesktopDriver {
     fn default() -> Self {
         Self {
+            queue_key: "local".into(),
             driver: CuaDriver::detect_local()
                 .unwrap_or_else(|| CuaDriver::new("cua-driver".into(), vec!["mcp".into()])),
             launcher: "cua-driver".into(),

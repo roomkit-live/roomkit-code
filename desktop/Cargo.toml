@@ -2,7 +2,7 @@
 resolver = "3"
 
 [workspace.dependencies]
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "43f2ace38be2305021b6854cee275277517b470d" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "f05884ef853f9346ec3841131f99be3571574d8c" }
 
 [package]
 name = "roomkit-code-desktop"
@@ -30,7 +30,6 @@ roomkit-gui = { workspace = true, features = ["x11"] }
 strip = "symbols"
 
 [patch.crates-io]
-jsonschema = { git = "https://github.com/roomkit-live/jsonschema", rev = "3db9f4c52fb258a2e3d8b998e5857a784dbea58e" }
 # Cargo ignores dependency patches. Match the platform patches in roomkit-gui.
 winit = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
 sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }

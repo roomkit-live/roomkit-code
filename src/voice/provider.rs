@@ -8,6 +8,8 @@ use roomkit_realtime::RealtimeVoiceProvider;
 use roomkit_tui::protocol::Choice;
 use std::{collections::BTreeMap, sync::Arc};
 
+pub(super) const DUPLEX: &str = "gemini-live-duplex-1";
+
 pub(super) type Connections = BTreeMap<String, Provider>;
 
 /// The realtime speech protocol selected by a saved provider connection.
@@ -71,7 +73,13 @@ impl Adapter {
                 .into_iter()
                 .map(|m| Choice::new(m.id.clone(), m.display_name.unwrap_or(m.id)))
                 .collect(),
-            Self::GeminiLive => vec![Choice::new("gemini-4-live", "Gemini 4 Live")],
+            Self::GeminiLive => vec![
+                Choice::new("gemini-4-live", "Gemini 4 Live"),
+                Choice::new("gemini-live-1", "Gemini Live 1"),
+                Choice::new(DUPLEX, "Gemini Live Duplex 1").with_description(
+                    "Talk over replies with native captions. Typed chat joins the next call.",
+                ),
+            ],
         }
     }
 
@@ -110,7 +118,7 @@ impl Adapter {
             Self::GeminiLive => {
                 let mut config = GeminiLiveConfig::new(key);
                 config.model.clone_from(&saved.model);
-                config.live_captions = saved.live_captions;
+                config.live_captions = saved.live_captions && !config.is_duplex();
                 let provider = GeminiLiveProvider::new(config)?;
                 provider.on_input_preview(preview);
                 Ok(Arc::new(provider))

@@ -69,12 +69,12 @@ skip = [
     { crate = "sha2@=0.11.3", reason = "The Uzu build also resolves sha2 0.10.9 through openai-harmony" },
     { crate = "base64@0.23", reason = "jsonwebtoken and the GPT-Live tokenizer still use 0.22" },
     { crate = "fancy-regex@=0.19.2", reason = "tiktoken-rs uses 0.19 for GPT-Live tokenization" },
-    { crate = "fancy-regex@0.20", reason = "syntect 5.3 (roomkit-tui) still uses 0.16" },
+    { crate = "fancy-regex@0.21", reason = "syntect 5.3 (roomkit-tui) still uses 0.16" },
     { crate = "foldhash@0.2", reason = "hashbrown 0.15, through petgraph, still uses 0.1" },
     { crate = "getrandom@0.4", reason = "ring 0.17 and jsonwebtoken 11 still use 0.2" },
     { crate = "hashbrown@0.17", reason = "petgraph (wl-clipboard-rs, through arboard) still uses 0.15" },
-    { crate = "jiff@0.2", reason = "rmcp 3.12 and trash 5 use 1.0" },
-    { crate = "jiff-core@0.1", reason = "jiff 1.0 (rmcp) already uses 1.0" },
+    { crate = "jiff@0.2", reason = "rmcp, trash and the RoomKit tools use jiff 1.x" },
+    { crate = "jiff-core@0.1", reason = "jiff 1.1 uses jiff-core 1.x" },
     { crate = "miniz_oxide@0.9", reason = "png still uses 0.8" },
     { crate = "nix@0.32", reason = "roomkit-mcp, until roomkit-rs moves to 0.32 (RMK-2300), still uses 0.31" },
     { crate = "untrusted@0.9", reason = "aws-lc-rs (jsonwebtoken 11, roomkit-auth) still uses 0.7" },
@@ -136,7 +136,11 @@ deny = [
     { crate = "foldhash@0.1", wrappers = ["hashbrown"] },
     { crate = "getrandom@0.2", wrappers = ["jsonwebtoken", "rand_core", "ring"] },
     { crate = "hashbrown@0.15", wrappers = ["petgraph"] },
-    { crate = "jiff@1", wrappers = ["rmcp", "trash"] },
+    { crate = "jiff@1", wrappers = [
+        "rmcp", "trash", "roomkit-tools-agenda", "roomkit-tools-automations",
+        "roomkit-tools-clock", "roomkit-tools-schedule", "roomkit-tools-watches",
+        "roomkit-tools-weather",
+    ] },
     { crate = "jiff-core@1", wrappers = ["jiff"] },
     { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },
     { crate = "nix@0.31", wrappers = ["roomkit-mcp"] },
@@ -170,7 +174,7 @@ deny = [
 unknown-registry = "deny"
 unknown-git = "deny"
 required-git-spec = "rev"
-allow-git = ["https://github.com/anomalyco/rune", "https://github.com/roomkit-live/roomkit-gui", "https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/jsonschema", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers", "https://github.com/sboily/uzu", "https://github.com/FloatyMonkey/slang-rs"]
+allow-git = ["https://github.com/anomalyco/rune", "https://github.com/roomkit-live/roomkit-gui", "https://github.com/roomkit-live/roomkit-rs", "https://github.com/roomkit-live/roomkit-tui", "https://github.com/roomkit-live/roomkit-tools", "https://github.com/roomkit-live/roomkit-auth", "https://github.com/roomkit-live/roomkit-providers", "https://github.com/sboily/uzu", "https://github.com/FloatyMonkey/slang-rs"]
 
 # arboard's optional Windows clipboard backend, inherited from roomkit-tui.
 [[licenses.exceptions]]

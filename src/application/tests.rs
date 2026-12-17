@@ -179,6 +179,12 @@ async fn answer(
     }
     // A call named "" answers: a later request may call a tool.
     let (delta, reason) = match fixture.calls.get(index) {
+        Some(("!batch", calls)) => {
+            let batch: Vec<_> = calls.as_array().unwrap().iter().enumerate().map(|(n, call)| {
+                json!({"index":n,"id":format!("call-{index}-{n}"),"type":"function","function":{"name":call[0],"arguments":call[1].to_string()}})
+            }).collect();
+            (json!({"tool_calls":batch}), "tool_calls")
+        }
         Some((name, args)) if !name.is_empty() => (
             json!({"tool_calls":[{"index":0,"id":format!("call-{index}"),"type":"function","function":{"name":name,"arguments":args.to_string()}}]}),
             "tool_calls",

@@ -219,6 +219,7 @@ fn a_gemini_profile_reuses_an_existing_key_and_offers_native_models_and_voices()
     let agent = choose(&mut editor, dir.path(), list, "Studio Gemini")?;
     choose(&mut editor, dir.path(), agent, "Live microphone captions")?;
     assert!(!Settings::load(dir.path())?.value.active()?.live_captions);
+    check_duplex_selection(&mut editor, dir.path())?;
     assert_eq!(saved.agents["default"].model, VoiceAgent::default().model);
     let options = saved.audio(adapter);
     assert_eq!(
@@ -226,6 +227,23 @@ fn a_gemini_profile_reuses_an_existing_key_and_offers_native_models_and_voices()
         (16_000, 24_000)
     );
     assert!(roomkit_providers_local_audio::LocalAudioBackend::new(options)?.feeds_aec_reference());
+    Ok(())
+}
+
+fn check_duplex_selection(editor: &mut Editor, dir: &Path) -> crate::Result<()> {
+    let home = editor.home();
+    let home = choose(editor, dir, home, "Live microphone captions")?;
+    let list = choose(editor, dir, home, "Voice agents")?;
+    let agent = choose(editor, dir, list, "Studio Gemini")?;
+    let models = choose(editor, dir, agent, "Change model")?;
+    choose(editor, dir, models, "Gemini Live Duplex 1")?;
+    let updated = Settings::load(dir)?.value;
+    assert_eq!(updated.active()?.model, provider::DUPLEX);
+    assert!(!updated.active()?.live_captions);
+    assert!(
+        matches!(editor.home(), Event::Choices {choices,..} if choices.iter()
+        .all(|row| row.label != "Live microphone captions"))
+    );
     Ok(())
 }
 

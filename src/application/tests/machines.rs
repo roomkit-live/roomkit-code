@@ -118,6 +118,21 @@ async fn choosing_a_machine_requires_separate_approval_for_the_first_observation
     assert_eq!(std::fs::read_to_string(&trace).unwrap(), "list_windows\n");
     decide(5, action.id, Decision::Allow);
     let inspect = approval(&client).await;
+    {
+        let requests = mock.requests.lock().unwrap();
+        let old_list = |index: usize| {
+            requests[index]["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["tool_call_id"] == "call-1")
+                .unwrap()["content"]
+                .to_string()
+        };
+        assert!(old_list(2).contains("Notes"));
+        assert!(old_list(3).contains("[stale_tool_result]"));
+        assert!(!old_list(3).contains("Notes"));
+    }
     assert!(inspect.title.contains(INSPECT) && inspect.title.contains("Ubuntu demo"));
     decide(6, inspect.id, Decision::Deny);
     let pending = approval(&client).await;

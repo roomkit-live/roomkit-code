@@ -2,7 +2,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    sync::Mutex,
+    sync::{Arc, Mutex, Weak},
 };
 
 use crate::{computer::DesktopDriver, config::Settings, storage::document::Document, sync::lock};
@@ -22,6 +22,8 @@ mod panel;
 struct Ticket {
     scope: Scope,
     target: String,
+    queue_key: String,
+    policy: crate::permissions::Policy,
     generation: uuid::Uuid,
     created: std::time::Instant,
 }
@@ -112,7 +114,37 @@ impl Target {
     }
 }
 
+/// The approval prompt can choose a different machine on every call. Share
+/// a queue only after that choice, across all agents served by this host.
+#[derive(Default)]
+struct Queues(Mutex<BTreeMap<String, Weak<tokio::sync::Mutex<()>>>>);
+
+impl Queues {
+    async fn enter(
+        &self,
+        id: &str,
+        cancel: &CancellationToken,
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ToolError> {
+        let queue = {
+            let mut queues = lock(&self.0);
+            queues.retain(|_, q| q.strong_count() > 0);
+            let weak = queues.entry(id.to_owned()).or_default();
+            weak.upgrade().unwrap_or_else(|| {
+                let queue = Arc::default();
+                *weak = Arc::downgrade(&queue);
+                queue
+            })
+        };
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => Err(ToolError::Cancelled),
+            guard = queue.lock_owned() => Ok(guard),
+        }
+    }
+}
+
 pub(crate) struct Machines {
+    queues: Queues,
     path: PathBuf,
     pub(crate) launch: DesktopDriver,
     unattended: bool,
@@ -124,6 +156,7 @@ pub(crate) struct Machines {
 impl Machines {
     pub(crate) fn new(settings: &Settings) -> Self {
         Self {
+            queues: Queues::default(),
             path: settings.state_dir.join("machines.json"),
             launch: settings.computer.clone(),
             unattended: settings.unattended || settings.serve_pool.is_some(),
@@ -195,10 +228,7 @@ impl Machines {
         lock(&self.grants).entry(scope).or_default().set(target);
     }
 
-    fn driver_for_call(
-        &self,
-        window: Option<&str>,
-    ) -> Result<(DesktopDriver, Scope, uuid::Uuid), String> {
+    fn take_ticket(&self) -> Result<Ticket, String> {
         let caller =
             roomkit_ai::current_tool_call().ok_or("Desktop access needs a conversation.")?;
         let scope = (
@@ -213,9 +243,46 @@ impl Machines {
                 .ok_or("Missing desktop agent.")?
                 .to_string(),
         );
-        let ticket = lock(&self.tickets)
+        lock(&self.tickets)
             .remove(&(scope, caller.tool_call_id.clone()))
-            .ok_or("Desktop access requires approval for this call.")?;
+            .ok_or_else(|| "Desktop access requires approval for this call.".into())
+    }
+
+    async fn driver_for_call(
+        &self,
+        window: Option<&str>,
+        cancel: &CancellationToken,
+    ) -> Result<
+        (
+            DesktopDriver,
+            Scope,
+            uuid::Uuid,
+            tokio::sync::OwnedMutexGuard<()>,
+        ),
+        ToolError,
+    > {
+        let ticket = self.take_ticket().map_err(ToolError::AccessRefused)?;
+        let guard = self.queues.enter(&ticket.queue_key, cancel).await?;
+        if ticket.created.elapsed() >= crate::timeouts::APPROVAL {
+            return Err(ToolError::AccessRefused(
+                "Desktop approval expired. Request access again.".into(),
+            ));
+        }
+        let driver = self
+            .approved_driver(&ticket, window)
+            .map_err(ToolError::AccessRefused)?;
+        Ok((driver, ticket.scope, ticket.generation, guard))
+    }
+
+    fn approved_driver(
+        &self,
+        ticket: &Ticket,
+        window: Option<&str>,
+    ) -> Result<DesktopDriver, String> {
+        if window.is_some() && ticket.policy.mode(&ticket.scope.0) == crate::permissions::Mode::Plan
+        {
+            return Err("The conversation entered Plan mode. Desktop input was declined.".into());
+        }
         let selection = self.selection(&ticket.scope);
         let target = selection
             .target
@@ -225,7 +292,7 @@ impl Machines {
         if window.is_some_and(|id| !selection.windows.contains(id)) {
             return Err("List or inspect the window on the currently selected machine before sending input.".into());
         }
-        Ok((target.driver, ticket.scope, ticket.generation))
+        Ok(target.driver)
     }
 }
 
@@ -257,9 +324,8 @@ impl ComputerBackend for Machines {
         cancel: &'a CancellationToken,
     ) -> ComputerFuture<'a, ComputerActResult> {
         Box::pin(async move {
-            let (driver, _, _) = self
-                .driver_for_call(Some(&input.window_id))
-                .map_err(ToolError::AccessRefused)?;
+            let (driver, _, _, _guard) =
+                self.driver_for_call(Some(&input.window_id), cancel).await?;
             driver.act(input, cancel).await
         })
     }
@@ -270,9 +336,7 @@ impl ComputerBackend for Machines {
         cancel: &'a CancellationToken,
     ) -> ComputerFuture<'a, ComputerListWindowsResult> {
         Box::pin(async move {
-            let (driver, scope, generation) = self
-                .driver_for_call(None)
-                .map_err(ToolError::AccessRefused)?;
+            let (driver, scope, generation, _guard) = self.driver_for_call(None, cancel).await?;
             let output = driver.list_windows(input, cancel).await?;
             if let Some(selection) = lock(&self.grants).get_mut(&scope)
                 && selection.generation == generation
@@ -294,9 +358,7 @@ impl ComputerBackend for Machines {
         cancel: &'a CancellationToken,
     ) -> ComputerFuture<'a, ComputerInspectWindowResult> {
         Box::pin(async move {
-            let (driver, scope, generation) = self
-                .driver_for_call(None)
-                .map_err(ToolError::AccessRefused)?;
+            let (driver, scope, generation, _guard) = self.driver_for_call(None, cancel).await?;
             let output = driver.inspect_window(input, cancel).await?;
             if let Some(selection) = lock(&self.grants).get_mut(&scope)
                 && selection.generation == generation
@@ -310,5 +372,36 @@ impl ComputerBackend for Machines {
             }
             Ok(output)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "queue admission is required by the test"
+    )]
+    async fn desktop_queues_are_shared_per_target_and_cancellable() {
+        let queues = Queues::default();
+        let cancel = CancellationToken::new();
+        let machine = DesktopDriver::space("one").unwrap();
+        let alias = DesktopDriver::space("one").unwrap();
+        let first = queues.enter(&machine.queue_key, &cancel).await.unwrap();
+        let waiting = queues.enter(&alias.queue_key, &cancel);
+        tokio::pin!(waiting);
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        let _other = queues.enter("two", &cancel).await.unwrap();
+        cancel.cancel();
+        assert!(matches!(waiting.await, Err(ToolError::Cancelled)));
+        drop(first);
+        assert!(
+            queues
+                .enter(&alias.queue_key, &CancellationToken::new())
+                .await
+                .is_ok()
+        );
     }
 }

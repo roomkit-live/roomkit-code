@@ -311,3 +311,64 @@ async fn a_project_file_stays_inside_its_block() {
     }
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_next_read_in_the_same_round_waits_for_a_shell_command() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![(
+        "!batch",
+        json!([
+            ["shell",{"command":"sleep 0.25 && printf output_marker > created.txt"}],
+            ["read",{"path":"created.txt"}]
+        ]),
+    )])
+    .await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.mode = crate::permissions::Mode::Yolo;
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    turn(&app).await;
+    app.close().await.unwrap();
+    let results = tools(&mock.requests.lock().unwrap()[1]);
+    assert_eq!(results.len(), 2);
+    assert!(
+        results[1].to_string().contains("output_marker"),
+        "{results:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_change_only_retires_earlier_observations_of_its_path_and_keeps_rules() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    write(root.path(), "src/AGENTS.md", "KEEP_SCOPE");
+    write(root.path(), "src/a", "before_marker");
+    let mock = Mock::start(vec![
+        ("read", json!({"path":"src/a"})),
+        ("write", json!({"path":"src/b","content":"unrelated"})),
+        ("patch", json!({"changes":[{"op":"delete","path":"src/a","old_content":"before_marker"}],"dry_run":true})),
+        ("!batch", json!([
+            ["write",{"path":"src/a","content":"after_marker","overwrite":true}],
+            ["read",{"path":"src/a"}]
+        ])),
+    ]).await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.mode = crate::permissions::Mode::Yolo;
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    turn(&app).await;
+    app.close().await.unwrap();
+    let requests = mock.requests.lock().unwrap();
+    for request in &requests[1..4] {
+        let first = tools(request).remove(0);
+        assert!(first.to_string().contains("KEEP_SCOPE"));
+        assert!(first.to_string().contains("before_marker"));
+    }
+    let results = tools(&requests[4]);
+    assert!(results[0].to_string().contains("KEEP_SCOPE"), "{results:?}");
+    assert!(
+        !results[0].to_string().contains("before_marker"),
+        "{results:?}"
+    );
+    assert!(results[0].to_string().contains("[stale_tool_result]"));
+    assert!(results[4].to_string().contains("after_marker"));
+}

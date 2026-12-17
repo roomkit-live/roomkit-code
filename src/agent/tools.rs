@@ -132,6 +132,49 @@ pub(crate) fn asks_intent(name: &str) -> bool {
         || crate::permissions::reviewed_tools().any(|tool| tool == name)
 }
 
+pub(super) fn scheduling() -> AiChannelOptions {
+    AiChannelOptions {
+        tool_concurrency: tool_concurrency(),
+        tool_invalidation: [(
+            crate::names::COMPUTER_ACT.into(),
+            [
+                crate::names::COMPUTER_LIST_WINDOWS,
+                crate::names::COMPUTER_INSPECT_WINDOW,
+            ]
+            .map(str::to_owned)
+            .into(),
+        )]
+        .into(),
+        // Only immutable, built-in guide queries can overlap a structured
+        // response. Workspace reads also deliver turn-scoped instructions.
+        early_tools: ["docs_search", "docs_list", "docs_read"]
+            .map(str::to_owned)
+            .into(),
+        ..AiChannelOptions::default()
+    }
+}
+
+/// Apply changes in call order, including the permission check for the next
+/// call. Independent reads still overlap. This only orders a single round.
+/// Background jobs and other rooms retain their own lifetimes.
+fn tool_concurrency() -> std::collections::BTreeMap<String, roomkit_ai::ToolConcurrency> {
+    [
+        "write",
+        "edit",
+        "patch",
+        "move",
+        "copy",
+        "make_directory",
+        "trash",
+        "shell",
+        crate::names::COMPUTER_ACT,
+    ]
+    .into_iter()
+    .chain(crate::permissions::MODE_TOOLS)
+    .map(|name| (name.to_owned(), roomkit_ai::ToolConcurrency::Sequential))
+    .collect()
+}
+
 /// Bind native implementations and the definitions served by the MCP tool handler.
 pub(super) fn tool_entries(
     native: Vec<(AiTool, Arc<dyn Tool>)>,
