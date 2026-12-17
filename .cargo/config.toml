@@ -1,0 +1,4 @@
+[env]
+# Several application tests each hold SQLite files, sockets and child pipes.
+# Keep concurrent fixtures within a 256-descriptor process limit.
+RUST_TEST_THREADS = "4"

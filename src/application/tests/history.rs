@@ -302,10 +302,19 @@ async fn resume_skips_empty_named_sessions_before_applying_the_catalogue_limit()
     turn(&app).await;
     let used = app.view.room.clone();
     let mut current = app.view.clone();
-    for index in 0..201 {
+    // Only the current session needs to stay open. Give each older room a
+    // short-lived owner so the catalogue fixture doesn't hold 200 lock files.
+    for index in 0..=200 {
+        let leases = if index == 200 {
+            app.services.sessions.clone()
+        } else {
+            Storage::open(&settings.state_dir, &settings.workspace)
+                .unwrap()
+                .sessions
+        };
         current.room = crate::sessions::create(
             &app.kit,
-            &app.services.sessions,
+            &leases,
             &app.profiles,
             app.channel.id(),
             &app.view.agent,

@@ -6,10 +6,15 @@ fn independent_loggers_serialize_records_and_follow_rotation() -> crate::Result<
     let path = directory.path().join("diagnostics.jsonl");
     let first = Diagnostics::open(path.clone(), false)?;
     let second = Diagnostics::open(path.clone(), false)?;
+    let writers = std::sync::Barrier::new(2);
     std::thread::scope(|threads| {
         for log in [&first, &second] {
+            let writers = &writers;
             threads.spawn(move || {
                 for seq in 0..200 {
+                    // Race both writers on each record. Otherwise one can
+                    // reclaim the lock for the other's entire 250 ms budget.
+                    writers.wait();
                     log.record("concurrent_record", json!({"seq":seq}), None);
                 }
             });

@@ -12,6 +12,14 @@ CI runs on Linux and macOS; tests must not require a real model or credentials.
 For native image paste on Linux, `make clipboard-check` additionally uses Xvfb
 and xclip on a dedicated display; it never touches the desktop clipboard.
 
+Run `cargo test --workspace --lib` from the repository root for the library
+tests. Cargo reads `.cargo/config.toml` there and defaults to four test threads,
+including for `make test` and `make msrv`. This keeps simultaneous SQLite
+connections, sockets and subprocess pipes within a limit of 256 open files
+per process. If you see `Too many open files`, check `ulimit -n` and any
+`RUST_TEST_THREADS` override. For a higher-concurrency run on a machine with
+a larger limit, use `cargo test --workspace --lib -- --test-threads=16`.
+
 Run `make gui-audit` for the standalone desktop lockfile. Its policy in
 `desktop/deny.toml` checks advisories, sources, licenses and duplicate versions.
 Desktop-only exceptions identify the pinned dependencies and their holders.

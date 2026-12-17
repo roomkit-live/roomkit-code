@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use roomkit::HookOptions;
 use roomkit::model::RoomEvent;
 use roomkit_core::rules::transcoding::text_of;
+use roomkit_hooks::Event as HookEvent;
 use roomkit_tui::protocol::Decision;
 use tokio::sync::{Notify, watch};
 
@@ -359,11 +360,7 @@ async fn a_turn_the_application_opened_runs_the_hooks_of_its_calls() {
     let Event::Snapshot(_) = event(&client).await else {
         panic!("Expected snapshot");
     };
-    let owner = serde_json::to_string(&(app.view.room.as_str(), app.view.agent.as_str())).unwrap();
-    let input = roomkit_tools_process::ProcessStartInput::new("true");
-    let cancel = tokio_util::sync::CancellationToken::new();
-    let processes = &app.profiles.resources.processes;
-    processes.start(Some(&owner), input, &cancel).await.unwrap();
+    a_job_ends(&app).await;
     // The hook let the call through to the person's approval.
     let permission = approval(&client).await;
     let decide = Command::Decide {
@@ -371,20 +368,17 @@ async fn a_turn_the_application_opened_runs_the_hooks_of_its_calls() {
         decision: Decision::Allow,
     };
     command(&client, 1, "main", decide);
+    app.services
+        .hooks
+        .wait_for_hook(HookEvent::PostToolUse)
+        .await;
+    let events = records(project.path());
     let hooked = |name: &str| {
-        let events = records(project.path());
-        let of_the_call = events
-            .into_iter()
-            .filter(|e| e["hook_event_name"] == name && e["tool_name"] == "write");
-        of_the_call.collect::<Vec<_>>()
+        events
+            .iter()
+            .filter(|e| e["hook_event_name"] == name && e["tool_name"] == "write")
+            .collect::<Vec<_>>()
     };
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while hooked("PostToolUse").is_empty() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
     assert!(project.path().join("note.txt").exists());
     let before = hooked("PreToolUse");
     assert_eq!(before.len(), 1, "{before:?}");
@@ -392,7 +386,9 @@ async fn a_turn_the_application_opened_runs_the_hooks_of_its_calls() {
     // The engine's turn, which no operation of a view names.
     let turn = before[0]["roomkit"]["turn_id"].as_str().unwrap();
     assert!(!turn.is_empty());
-    assert_eq!(hooked("PostToolUse")[0]["roomkit"]["turn_id"], turn);
+    let after = hooked("PostToolUse");
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_eq!(after[0]["roomkit"]["turn_id"], turn);
     drop(client);
     task.await.unwrap().unwrap();
     app.close().await.unwrap();
@@ -416,24 +412,15 @@ async fn a_call_plan_refuses_in_a_turn_the_application_opened_has_its_outcome_ho
     let Event::Snapshot(_) = event(&client).await else {
         panic!("Expected snapshot");
     };
-    let owner = serde_json::to_string(&(app.view.room.as_str(), app.view.agent.as_str())).unwrap();
-    let input = roomkit_tools_process::ProcessStartInput::new("true");
-    let cancel = tokio_util::sync::CancellationToken::new();
-    let processes = &app.profiles.resources.processes;
-    processes.start(Some(&owner), input, &cancel).await.unwrap();
-    let refused = || {
-        records(project.path())
-            .into_iter()
-            .find(|e| e["hook_event_name"] == "PostToolUseFailure")
-    };
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while refused().is_none() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
-    let refused = refused().unwrap();
+    a_job_ends(&app).await;
+    app.services
+        .hooks
+        .wait_for_hook(HookEvent::PostToolUseFailure)
+        .await;
+    let refused = records(project.path())
+        .into_iter()
+        .find(|e| e["hook_event_name"] == "PostToolUseFailure")
+        .unwrap();
     assert_eq!(refused["tool_name"], "write");
     assert_eq!(refused["roomkit"]["outcome"], "refused");
     assert!(!project.path().join("note.txt").exists());
@@ -462,24 +449,14 @@ async fn a_turn_the_application_opened_has_its_start_and_its_end() {
     let Event::Snapshot(_) = event(&client).await else {
         panic!("Expected snapshot");
     };
-    let owner = serde_json::to_string(&(app.view.room.as_str(), app.view.agent.as_str())).unwrap();
-    let input = roomkit_tools_process::ProcessStartInput::new("true");
-    let cancel = tokio_util::sync::CancellationToken::new();
-    let processes = &app.profiles.resources.processes;
-    processes.start(Some(&owner), input, &cancel).await.unwrap();
-    let named = |events: &[Value]| -> Vec<String> {
-        let names = events.iter().map(|e| e["hook_event_name"].as_str());
-        names.map(|name| name.unwrap().to_owned()).collect()
-    };
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !named(&records(project.path())).contains(&"TurnEnd".to_owned()) {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    a_job_ends(&app).await;
+    app.services.hooks.wait_for_hook(HookEvent::TurnEnd).await;
     let events = records(project.path());
-    assert_eq!(named(&events), hooked, "{events:?}");
+    let names: Vec<_> = events
+        .iter()
+        .map(|e| e["hook_event_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, hooked, "{events:?}");
     let turn = events[0]["roomkit"]["turn_id"].as_str().unwrap();
     assert!(!turn.is_empty());
     for event in &events {

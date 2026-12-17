@@ -5,6 +5,31 @@
 )]
 use super::*;
 
+impl Hooks {
+    /// Wait for the first command of this kind in a fresh test session.
+    pub(crate) async fn wait_for_hook(&self, event: HookEvent) {
+        // Subscribe before checking the receipts so even a fast hook is seen.
+        let mut changes = self.changes.subscribe();
+        let finished = async {
+            loop {
+                if let Some(receipt) = self.state().recent.iter().find(|r| r.event == event)
+                    && receipt.status != "running"
+                {
+                    assert_eq!(receipt.status, "completed", "{event:?} {}", receipt.detail);
+                    return;
+                }
+                changes.changed().await.unwrap();
+            }
+        };
+        assert!(
+            tokio::time::timeout(Duration::from_secs(30), finished)
+                .await
+                .is_ok(),
+            "No completion for {event:?} within 30s"
+        );
+    }
+}
+
 #[test]
 fn a_hook_receives_the_session_and_mode_used_for_its_policy() {
     let context = Context {
