@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop uses native Metal on macOS and requires Vulkan on Linux. The Rune update improves live window resizing, streaming Markdown lists and text input with an IME.
+
 - Agents can wait for a background process to finish with `process_status`. A new message wakes the agent and the job keeps running.
 - Rechecking the same process no longer blocks its third status or output request. The loop guard now compares consecutive groups of calls and their results.
 

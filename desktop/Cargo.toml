@@ -2,7 +2,7 @@
 resolver = "3"
 
 [workspace.dependencies]
-roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "506d37cfaad3160994d5f01c8b2af26679833fa6" }
+roomkit-gui = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-gui", rev = "8c660562f2ebf23056a7fb8cc8bd8051dc0e5538" }
 
 [package]
 name = "roomkit-code-desktop"
@@ -28,15 +28,6 @@ roomkit-gui = { workspace = true, features = ["x11"] }
 # take 60 MB. The panic log records file and line, which stripping keeps.
 [profile.release]
 strip = "symbols"
-
-[patch.crates-io]
-# Cargo ignores dependency patches. Match the platform patches in roomkit-gui.
-winit = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-wgpu = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
 
 # Use the same immutable Slang bindings as roomkit-providers' Vulkan build.
 [patch."https://github.com/trymirai/slang-rs.git"]

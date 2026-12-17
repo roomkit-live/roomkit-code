@@ -9,10 +9,6 @@ ignore = [
     # Inherited from the TUI: Syntect loads only its embedded syntax grammars.
     # Revisit when the upstream highlighter replaces bincode 1.3.3.
     { id = "RUSTSEC-2025-0141", reason = "Syntect only loads trusted bundled grammars; no external bincode input" },
-    { id = "RUSTSEC-2026-0192", reason = "Rune’s pinned Wayland window decoration uses owned_ttf_parser. Revisit when sctk-adwaita changes its font backend." },
-    { id = "RUSTSEC-2026-0371", reason = "The pinned desktop accessibility stack uses zbus 5. Remove this exception when it moves to zbus 6." },
-    { id = "RUSTSEC-2026-0370", reason = "The pinned AT-SPI backend uses zvariant 5 with zbus 5. Revisit with the Rune accessibility update." },
-    { id = "RUSTSEC-2026-0372", reason = "The derive crate is tied to zvariant 5 in the AT-SPI backend. Revisit with the Rune accessibility update." },
 ]
 
 [licenses]
@@ -39,7 +35,7 @@ skip = [
     { crate = "prettyplease@=0.3.0", reason = "Uzu's Vulkan shader bindings use bindgen with prettyplease 0.2" },
     { crate = "shlex@=2.0.1", reason = "Uzu's Vulkan shader bindings use bindgen with shlex 1" },
     # Versions pulled in by the embedded Uzu backend.
-    { crate = "base64@=0.13.1", reason = "The Uzu build also resolves base64 0.22.1 through async-openai, jsonwebtoken, openai-harmony, reqwest, tiktoken-rs, usvg" },
+    { crate = "base64@=0.13.1", reason = "The Uzu build also resolves base64 0.22.1 through async-openai, jsonwebtoken, openai-harmony, reqwest, tiktoken-rs" },
     { crate = "bit-set@=0.5.3", reason = "The Uzu build also resolves bit-set 0.8.0 through fancy-regex" },
     { crate = "bit-vec@=0.6.3", reason = "The Uzu build also resolves bit-vec 0.8.0 through bit-set" },
     { crate = "block-buffer@=0.12.1", reason = "The Uzu build also resolves block-buffer 0.10.4 through digest" },
@@ -80,20 +76,14 @@ skip = [
     { crate = "untrusted@0.9", reason = "aws-lc-rs (jsonwebtoken 11, roomkit-auth) still uses 0.7" },
     { crate = "windows-sys@0.61", reason = "ring 0.17 still uses 0.52; Windows only" },
     { crate = "syn@2", reason = "proc-macros only, compiled for the build and absent from the binary" },
-    # Native rendering and OS integrations currently require both ABIs.
-    { crate = "bit-set@=0.10.0", reason = "The desktop graph also requires 0.8.0 through fancy-regex" },
-    { crate = "bit-vec@=0.9.1", reason = "The desktop graph also requires 0.8.0 through bit-set" },
-    { crate = "bitflags@=2.13.2", reason = "The desktop graph also requires 1.3.2 through core-graphics, core-graphics-types, png, redox_syscall" },
-    { crate = "core-foundation@=0.10.1", reason = "The desktop graph also requires 0.9.4 through core-graphics, core-graphics-types, winit" },
-    { crate = "jni@=0.22.4", reason = "The desktop graph also requires 0.21.1 through accesskit_android and cpal" },
-    { crate = "jni-sys@=0.4.1", reason = "The desktop graph also requires 0.3.1 through jni, ndk, ndk-sys, rune" },
-    { crate = "linux-raw-sys@=0.12.1", reason = "The desktop graph also requires 0.4.15 through rustix" },
-    { crate = "png@=0.18.1", reason = "The desktop graph also requires 0.17.16 through tiny-skia" },
-    { crate = "roxmltree@=0.21.2", reason = "The desktop graph also requires 0.20.0 through usvg" },
-    { crate = "rustc-hash@=2.1.3", reason = "The desktop graph also requires 1.1.0 through naga, naga-types, wgpu-core" },
-    { crate = "rustix@=1.1.6", reason = "The desktop graph also requires 0.38.44 through calloop, calloop-wayland-source, smithay-client-toolkit, winit" },
-    { crate = "thiserror@=2.0.21", reason = "The desktop graph also requires 1.0.69 through calloop, jni, ndk, smithay-client-toolkit" },
-    { crate = "thiserror-impl@=2.0.21", reason = "The desktop graph also requires 1.0.69 through thiserror" },
+    # Platform dependencies that still require multiple versions.
+    { crate = "bitflags@=2.13.2", reason = "The Uzu build also resolves bitflags 1.3.2 through symphonia-core" },
+    { crate = "core-foundation@=0.10.1", reason = "The Uzu build also resolves core-foundation 0.9.4 through system-configuration" },
+    { crate = "jni@=0.22.4", reason = "CPAL uses JNI 0.21 on Android" },
+    { crate = "jni-sys@=0.4.1", reason = "The Android JNI and NDK libraries used by CPAL require jni-sys 0.3" },
+    { crate = "rustc-hash@=2.1.3", reason = "The Uzu build also resolves rustc-hash 1.1.0 through openai-harmony" },
+    { crate = "thiserror@=2.0.21", reason = "CPAL uses JNI and NDK crates which still use thiserror 1" },
+    { crate = "thiserror-impl@=2.0.21", reason = "thiserror 1 uses its matching derive macro" },
     { crate = "windows-sys@=0.52.0", reason = "The desktop graph also requires 0.45.0 through jni" },
     { crate = "windows-targets@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-sys" },
     { crate = "windows_aarch64_gnullvm@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
@@ -130,7 +120,7 @@ deny = [
     { crate = "reqwest@=0.12.28", wrappers = ["openai-harmony"] },
     { crate = "sha1@=0.10.7", wrappers = ["openai-harmony"] },
     { crate = "sha2@=0.10.9", wrappers = ["oauth2", "openai-harmony"] },
-    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "oauth2", "openai-harmony", "reqwest", "roomkit-providers-uzu", "tiktoken-rs", "usvg"] },
+    { crate = "base64@0.22", wrappers = ["async-openai", "jsonwebtoken", "oauth2", "openai-harmony", "reqwest", "roomkit-providers-uzu", "tiktoken-rs"] },
     { crate = "fancy-regex@0.19", wrappers = ["json-transform", "tiktoken-rs", "uzu"] },
     { crate = "fancy-regex@0.16", wrappers = ["syntect"] },
     { crate = "foldhash@0.1", wrappers = ["hashbrown"] },
@@ -145,19 +135,15 @@ deny = [
     { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },
     { crate = "nix@0.31", wrappers = ["roomkit-mcp"] },
     { crate = "untrusted@0.7", wrappers = ["aws-lc-rs"] },
-    { crate = "windows-sys@0.52", wrappers = ["ring", "winit"] },
+    { crate = "windows-sys@0.52", wrappers = ["ring"] },
     { crate = "bit-set@=0.8.0", wrappers = ["fancy-regex"] },
     { crate = "bit-vec@=0.8.0", wrappers = ["bit-set"] },
-    { crate = "bitflags@=1.3.2", wrappers = ["core-graphics", "core-graphics-types", "png", "redox_syscall", "symphonia-core"] },
-    { crate = "core-foundation@=0.9.4", wrappers = ["core-graphics", "core-graphics-types", "system-configuration", "winit"] },
-    { crate = "jni@=0.21.1", wrappers = ["accesskit_android", "cpal"] },
-    { crate = "jni-sys@=0.3.1", wrappers = ["jni", "ndk", "ndk-sys", "rune"] },
-    { crate = "linux-raw-sys@=0.4.15", wrappers = ["rustix"] },
-    { crate = "png@=0.17.16", wrappers = ["tiny-skia"] },
-    { crate = "roxmltree@=0.20.0", wrappers = ["usvg"] },
-    { crate = "rustc-hash@=1.1.0", wrappers = ["naga", "naga-types", "openai-harmony", "wgpu-core"] },
-    { crate = "rustix@=0.38.44", wrappers = ["calloop", "calloop-wayland-source", "smithay-client-toolkit", "winit"] },
-    { crate = "thiserror@=1.0.69", wrappers = ["calloop", "jni", "llm_json", "ndk", "oauth2", "smithay-client-toolkit"] },
+    { crate = "bitflags@=1.3.2", wrappers = ["symphonia-core"] },
+    { crate = "core-foundation@=0.9.4", wrappers = ["system-configuration"] },
+    { crate = "jni@=0.21.1", wrappers = ["cpal"] },
+    { crate = "jni-sys@=0.3.1", wrappers = ["jni", "ndk", "ndk-sys"] },
+    { crate = "rustc-hash@=1.1.0", wrappers = ["openai-harmony"] },
+    { crate = "thiserror@=1.0.69", wrappers = ["jni", "llm_json", "ndk", "oauth2"] },
     { crate = "thiserror-impl@=1.0.69", wrappers = ["thiserror"] },
     { crate = "windows-sys@=0.45.0", wrappers = ["jni"] },
     { crate = "windows-targets@=0.42.2", wrappers = ["windows-sys"] },
@@ -191,13 +177,8 @@ allow = ["BSL-1.0"]
 
 # RoomKit GUI embeds the Inter and IBM Plex Mono notices in Settings > Font licenses.
 [[licenses.exceptions]]
-crate = "rune-text@=0.0.1"
+crate = "rune-text-fonts@=0.0.1"
 allow = ["OFL-1.1"]
-
-# Rune's native spellchecker.
-[[licenses.exceptions]]
-crate = "spellbook@=0.4.2"
-allow = ["MPL-2.0"]
 
 # Pinned dependencies of the local Uzu engine.
 [[licenses.exceptions]]

@@ -189,8 +189,8 @@ See the [Zed configuration example](USER_GUIDE.md#acp-editors).
 ### Desktop window
 
 The installed release opens a window with `roomkit-code --gui`. On Linux the
-window requires a graphical session and a driver supported by Rune (software
-Vulkan works for testing). To run a development build from this checkout:
+window requires a graphical session and a Vulkan driver. Software Vulkan
+works for testing. To run a development build from this checkout:
 
 ```sh
 make gui
