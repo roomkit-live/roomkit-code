@@ -235,6 +235,10 @@ The AI reminder stays centered and voice controls stay on the right. Click the w
 you or your voice agent speak and stays still when listening or when the system
 requests reduced motion. The chevron to its left opens voice settings.
 
+Scroll up in the desktop chat to load older messages. The window adds up to
+64 entries at a time and keeps your place. A stack of tool calls or a spoken
+turn counts as one entry. Select **Back to bottom** to follow new output.
+
 Open a conversation from the sidebar to keep it in a tab above the chat.
 Use **+** after the last tab to start a conversation. It stays visible as you
 scroll through the tabs. Code may reuse an empty conversation.

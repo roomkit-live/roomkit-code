@@ -41,6 +41,14 @@ use tokio::sync::mpsc;
 
 type Kit = roomkit::RoomKit<SqliteStore>;
 
+/// Match the initial transcript's styling without feeding older messages to a live call.
+pub(crate) async fn restore_earlier(kit: &Kit, room: &RoomId, items: &mut [Item]) {
+    let local = ActorId::new(format!("person:{}", crate::names::PERSON));
+    transcript::Transcript::default()
+        .restore_items(kit, room.as_str(), Some(&local), items)
+        .await;
+}
+
 pub(crate) fn check_connection(p: &crate::profiles::model::Provider) -> Result<(), &'static str> {
     provider::Adapter::for_connection(p).map(|_| ())
 }

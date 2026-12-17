@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scroll up in desktop chat to load older messages, including history before the initial snapshot. A stack of tool calls counts as one entry, so long reviews keep the original request in view.
+
 - Shell commands, workspace changes and mode switches now finish before later calls in the same group. A read can see a file just created by a command.
 - File changes retire stale observations while keeping scoped AGENTS.md instructions. Independent reads can overlap, and the built-in guide can be queried during streaming.
 - Desktop calls share a queue per selected machine. Successful input retires earlier window observations.

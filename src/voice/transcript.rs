@@ -366,29 +366,41 @@ impl Transcript {
     }
 
     pub async fn restore(&mut self, kit: &Kit, snapshot: &mut Snapshot) {
-        let indices: BTreeSet<_> = snapshot
-            .items
+        self.restore_items(
+            kit,
+            snapshot.conversation.as_str(),
+            snapshot.local_actor.as_ref(),
+            &mut snapshot.items,
+        )
+        .await;
+    }
+
+    pub(super) async fn restore_items(
+        &mut self,
+        kit: &Kit,
+        room: &str,
+        local: Option<&ActorId>,
+        items: &mut [Item],
+    ) {
+        let indices: BTreeSet<_> = items
             .iter()
             .filter_map(Item::position)
             .map(|p| p.key().1)
             .filter(|i| *i != u64::MAX)
             .collect();
-        let people: BTreeSet<_> = snapshot
-            .items
+        let people: BTreeSet<_> = items
             .iter()
             .filter_map(|item| match item {
-                Item::Message(m) if snapshot.local_actor.as_ref() == Some(&m.actor) => {
-                    Some(m.position?.key().1)
-                }
+                Item::Message(m) if local == Some(&m.actor) => Some(m.position?.key().1),
                 _ => None,
             })
             .collect();
         self.latest = self.latest.max(indices.last().copied().unwrap_or_default());
         let mut reordered = false;
-        for item in &mut snapshot.items {
+        for item in items.iter_mut() {
             let Item::Message(msg) = item else { continue };
-            if snapshot.local_actor.as_ref() == Some(&msg.actor) {
-                style_input(kit, snapshot.conversation.as_str(), msg).await;
+            if local == Some(&msg.actor) {
+                style_input(kit, room, msg).await;
                 continue;
             }
             if !msg.id.as_str().starts_with(PREFIX) && !msg.text.starts_with("🔊 ") {
@@ -400,7 +412,7 @@ impl Transcript {
             let Ok(Some(row)) = kit.store().get_event(&key).await else {
                 continue;
             };
-            if row.room_id.as_str() != snapshot.conversation.as_str() {
+            if row.room_id.as_str() != room {
                 continue;
             }
             let Some(provider) = speech_provider(&row) else {
@@ -448,7 +460,7 @@ impl Transcript {
             reordered = true;
         }
         if reordered {
-            order_captions(&mut snapshot.items);
+            order_captions(items);
         }
     }
 }

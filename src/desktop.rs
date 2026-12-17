@@ -2,6 +2,7 @@
 //! the engine's command channel, which also carries live permission decisions.
 
 mod removal;
+pub(crate) mod timeline;
 pub(crate) use removal::for_app as history_removal;
 
 use crate::application::Application;
@@ -66,7 +67,9 @@ impl Desktop {
         observer: SessionObserver,
     ) -> io::Result<()> {
         let tools = crate::tool_views::desktop(workspace);
-        let client = client.with_image_reader(app.profiles.images.clone());
+        let client = client
+            .with_image_reader(app.profiles.images.clone())
+            .with_timeline_reader(timeline::for_app(app));
         match self {
             Self::Project(view) => {
                 let removal = history_removal(app, workspace, observer.clone());

@@ -344,3 +344,76 @@ async fn resume_skips_empty_named_sessions_before_applying_the_catalogue_limit()
     assert_eq!(mock.requests.lock().unwrap().len(), 1);
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn reopening_a_long_review_can_load_the_prompt_before_the_latest_five_hundred_events() {
+    use roomkit::model::{
+        ChannelType, EventContent, EventSource, EventType, ParticipantId, RoomEvent, TextContent,
+        ToolCallContent, ToolCallOutcome, ToolCallStatus,
+    };
+    let project = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let mock = Mock::start(vec![]).await;
+    let mut settings = settings(project.path(), state.path(), &mock.base_url);
+    settings.session = Some("review".into());
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let room = &app.view.room;
+    let mut user = EventSource::new(app.channel.id().clone(), ChannelType::SYSTEM);
+    user.participant_id = Some(ParticipantId::new(crate::names::PERSON).unwrap());
+    let prompt = RoomEvent::new(room.clone(), user, TextContent::new("Review this project"));
+    let prompt = app
+        .kit
+        .commit_event(room, prompt, Default::default())
+        .await
+        .unwrap();
+    let agent = EventSource::new(app.view.agent.clone(), ChannelType::AI);
+    for i in 0..271 {
+        let mut call = ToolCallContent::new("read", format!("read{i}"));
+        for kind in [EventType::ToolCallStart, EventType::ToolCallEnd] {
+            if kind == EventType::ToolCallEnd {
+                call.status = ToolCallStatus::Completed;
+                call.outcome = Some(ToolCallOutcome::Served);
+            }
+            let mut row = RoomEvent::new(
+                room.clone(),
+                agent.clone(),
+                EventContent::ToolCall(call.clone()),
+            );
+            row.r#type = kind;
+            row.responds_to = Some(prompt.id.clone());
+            app.kit
+                .commit_event(room, row, Default::default())
+                .await
+                .unwrap();
+        }
+    }
+    app.close().await.unwrap();
+    drop(app);
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let snap = app.session().snapshot().await.unwrap();
+    assert_eq!(snap.items.len(), 250);
+    let room = snap.conversation.clone();
+    let before = snap.history_before.unwrap();
+    let rx = crate::desktop::timeline::for_app(&app).earlier(room.as_str(), before);
+    let page = tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(15)))
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let mut session = Session::default();
+    session.apply(Event::Snapshot(snap));
+    assert!(session.prepend_history(&room, before, page));
+    let snapshot = session.snapshot().unwrap();
+    assert!(snapshot.history_before.is_none());
+    assert!(
+        matches!(&snapshot.items[0], Item::Message(m) if m.text == "Review this project" && Some(&m.actor) == snapshot.local_actor.as_ref())
+    );
+    assert_eq!(snapshot.items.len(), 272);
+    assert!(
+        snapshot.items[1..]
+            .iter()
+            .all(|i| matches!(i, Item::Tool{call,..} if call.state == ToolState::Succeeded))
+    );
+    assert!(mock.requests.lock().unwrap().is_empty());
+    app.close().await.unwrap();
+}

@@ -43,8 +43,8 @@ roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github
 roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "6ba64ee5dc7f5f9d67f960161177f9bd8948d695", features = ["live"] }
 roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "6ba64ee5dc7f5f9d67f960161177f9bd8948d695" }
 roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "6ba64ee5dc7f5f9d67f960161177f9bd8948d695" }
-roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "842fc5d2334186d4c4ab55a4da1ec94041b54b9d", features = ["attachments"] }
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "842fc5d2334186d4c4ab55a4da1ec94041b54b9d" }
+roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "dadeb1a5d8fac28ced3bbba0c692517da408a5b0", features = ["attachments"] }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "dadeb1a5d8fac28ced3bbba0c692517da408a5b0" }
 roomkit-tools-memory = { version = "0.6.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "7b77d64e488283b08ad725db79b862e681c09548" }
 roomkit-tools-code = { version = "0.6.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "7b77d64e488283b08ad725db79b862e681c09548" }
 roomkit-tools-coding-agent = { version = "0.6.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "7b77d64e488283b08ad725db79b862e681c09548" }
