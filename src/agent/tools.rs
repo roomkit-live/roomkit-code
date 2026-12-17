@@ -135,6 +135,11 @@ pub(crate) fn asks_intent(name: &str) -> bool {
 pub(super) fn scheduling() -> AiChannelOptions {
     AiChannelOptions {
         tool_concurrency: tool_concurrency(),
+        tool_barriers: [(
+            "shell".to_owned(),
+            shell::barrier as fn(&roomkit::model::Metadata) -> bool,
+        )]
+        .into(),
         tool_invalidation: [(
             crate::names::COMPUTER_ACT.into(),
             [
@@ -166,7 +171,6 @@ fn tool_concurrency() -> std::collections::BTreeMap<String, roomkit_ai::ToolConc
         "copy",
         "make_directory",
         "trash",
-        "shell",
         crate::names::COMPUTER_ACT,
     ]
     .into_iter()
@@ -178,11 +182,12 @@ fn tool_concurrency() -> std::collections::BTreeMap<String, roomkit_ai::ToolConc
 /// Bind native implementations and the definitions served by the MCP tool handler.
 pub(super) fn tool_entries(
     native: Vec<(AiTool, Arc<dyn Tool>)>,
+    performance: &Arc<crate::diagnostics::Performance>,
     mcp: &[crate::profiles::McpTools],
 ) -> Vec<ToolEntry> {
     let mut entries: Vec<_> = native
         .into_iter()
-        .map(|(_, tool)| ToolEntry::Tool(tool))
+        .map(|(definition, tool)| ToolEntry::Tool(performance.wrap(definition.name, tool)))
         .collect();
     entries.extend(
         mcp.iter()

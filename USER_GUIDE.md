@@ -1526,10 +1526,6 @@ New agents start with these workspace tools.
 Choose each participant’s tools in **/agents**. See [File access and conversation
 scratchpad](#file-access-and-conversation-scratchpad) for file approvals and optional tools.
 
-In the terminal, an agent is told when a job it started in the background
-ends (a process, or `server &` in `shell`), in a turn of its own or the one it
-is running. A stopped job is not told.
-
 `docs_search`, `docs_read` and `docs_list` give agents this guide, for the
 installed version. The user guide is embedded in the binary, split into one document
 per `##` section and written once per content revision under
@@ -1676,11 +1672,27 @@ Project files never implicitly select a mode.
 
 ## Execution order and stale tool results
 
-Independent reads can run together. Within one group of calls, file mutations,
-shell commands, desktop actions and mode changes wait for preceding calls and
-finish before later ones start. Background jobs may continue running. A refusal
-or failure does not cancel the rest of the group. A streaming model can start
-queries of the built-in guide as soon as it finishes specifying them.
+The agent can request independent tools in one response. Simple shell inspections
+such as `cat README.md`, `ls -la` and `sed -n '1,40p' src/lib.rs` can run alongside
+other reads. Commands with redirects, pipelines, substitutions or unrecognized
+options run in order. Approvals still apply to each call.
+
+Within one group of calls, file mutations, other shell commands, desktop actions
+and mode changes wait for preceding calls and finish before later ones start.
+Background jobs may continue running. A refusal or failure does not cancel the
+rest of the group. A streaming model can start queries of the built-in guide
+as soon as it finishes specifying them.
+
+When calls overlap, **Tools** in the sidebar shows the number currently running.
+Afterward it shows the peak count and elapsed time of the last parallel group,
+from the first tool starting to the last finishing. Select it to open diagnostics.
+
+In the terminal, an agent is told when a job it started in the background
+ends (a process, or `server &` in `shell`), in a turn of its own or the one it
+is running. A stopped job sends no notification. In an interactive session,
+`process_read` waits at most five seconds per call. The job keeps running and
+the agent can continue other work. Unattended runs can wait up to 120 seconds
+per read.
 
 When a file tool reports a change, the next model request marks affected
 observations from this turn as stale. Scoped project instructions stay visible.
@@ -2283,8 +2295,17 @@ says. Changing effort keeps the current session. For a new project,
 `--reasoning-effort` or `[provider] reasoning_effort` sets the first agent's
 effort, as `--model` sets its model; an unattended run uses it to pin the effort.
 
-`/diagnostics` shows recent operational records and the exact log location. Each
-project's private state directory contains `diagnostics.jsonl` and, after rotation,
+`/diagnostics` shows recent operational records and the exact log location.
+The overview includes the latest recorded turn for the current agent.
+`turn_timing` reports total time and time spent waiting for model responses,
+including streaming and retries. Both `turn_timing` and `tool_round_timing`
+measure native and MCP tools after approval. Overlapping tools count once
+toward execution time. Time spent solely in `process_read` calls that requested
+a wait appears separately. Some tools can start while the model is still
+streaming, so these durations can overlap. The timing records omit arguments
+and results.
+
+Each project's private state directory contains `diagnostics.jsonl` and, after rotation,
 `diagnostics.previous.jsonl` (at most 1 MiB each). Records include an instance ID;
 concurrent writers coordinate append and rotation. Startup records identify the
 version, target and managed binary digest. Anthropic requests record start and end,

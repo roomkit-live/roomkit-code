@@ -4,7 +4,9 @@
 
 - Scroll up in desktop chat to load older messages, including history before the initial snapshot. A stack of tool calls counts as one entry, so long reviews keep the original request in view.
 
-- Shell commands, workspace changes and mode switches now finish before later calls in the same group. A read can see a file just created by a command.
+- Independent file reads and simple shell inspections can run together. Other shell commands, workspace changes and mode switches finish before later calls in the same group. A read can see a file just created by a command.
+- Uzu agents get examples of grouping native file tools for reviews. Interactive process reads wait up to five seconds per call and background jobs keep running.
+- The Tools sidebar shows simultaneous calls and the duration of the last parallel batch. Open `/diagnostics` for model generation, tool execution and process wait times.
 - File changes retire stale observations while keeping scoped AGENTS.md instructions. Independent reads can overlap, and the built-in guide can be queried during streaming.
 - Desktop calls share a queue per selected machine. Successful input retires earlier window observations.
 - MCP supports cancellation over stdio and HTTP, checks declared output schemas and retains long text for paging.

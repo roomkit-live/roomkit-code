@@ -34,6 +34,7 @@ use crate::{Result, profiles::model::Agent};
 use roomkit_tools_coding_agent::computer;
 mod preamble;
 mod resources;
+mod shell;
 mod tools;
 pub(crate) use resources::*;
 pub(crate) use tools::*;
@@ -196,8 +197,8 @@ pub(crate) async fn create(
     let options = AiChannelOptions {
         system_prompt: Some(preamble.prompt),
         capability_prompt: preamble.capability_prompt,
-        tools: tool_entries(tools, &mcp),
-        tool_handler: mcp_handler(&mcp)?,
+        tools: tool_entries(tools, &resources.performance, &mcp),
+        tool_handler: mcp_handler(&mcp)?.map(|handler| resources.performance.wrap_mcp(handler)),
         server_instructions: mcp
             .iter()
             .map(|server| (server.label.clone(), server.instructions.clone()))

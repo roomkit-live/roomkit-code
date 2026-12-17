@@ -372,3 +372,54 @@ async fn a_change_only_retires_earlier_observations_of_its_path_and_keeps_rules(
     assert!(results[0].to_string().contains("[stale_tool_result]"));
     assert!(results[4].to_string().contains("after_marker"));
 }
+
+#[tokio::test]
+async fn shell_inspections_overlap_and_a_mutation_separates_the_next_read() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    write(root.path(), "left", "before_marker");
+    write(root.path(), "right", "private_file_contents");
+    let mock = Mock::start(vec![(
+        "!batch",
+        json!([
+            ["shell", {"command":"cat left"}],
+            ["shell", {"command":"cat right"}],
+            ["shell", {"command":"printf after_marker > left"}],
+            ["shell", {"command":"cat left"}]
+        ]),
+    )])
+    .await;
+    let mut settings = settings(root.path(), state.path(), &mock.base_url);
+    settings.mode = crate::permissions::Mode::Yolo;
+    let app = Application::open(&settings, String::new()).await.unwrap();
+    let path = app._storage.database.with_file_name("diagnostics.jsonl");
+    turn(&app).await;
+    let section = app.profiles.resources.performance.sidebar(&app.view);
+    app.close().await.unwrap();
+    let results = tools(&mock.requests.lock().unwrap()[1]);
+    assert_eq!(results.len(), 4);
+    assert!(results[0].to_string().contains("before_marker"));
+    assert!(results[1].to_string().contains("private_file_contents"));
+    assert!(results[3].to_string().contains("after_marker"));
+    let log = std::fs::read_to_string(path).unwrap();
+    let timings: Vec<Value> = log
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .filter(|v| v["event"].as_str().is_some_and(|s| s.ends_with("_timing")))
+        .collect();
+    for kind in ["tool_round_timing", "turn_timing"] {
+        let t = timings.iter().find(|t| t["event"] == kind);
+        assert!(t.is_some(), "{timings:?}");
+        let t = t.unwrap();
+        assert_eq!(t["peak_tools"], 2, "{timings:?}");
+        assert_eq!(t["handlers"], 4, "{timings:?}");
+        assert!(!t.to_string().contains("private_file_contents"));
+        assert!(!t.to_string().contains("cat left"));
+        if kind == "turn_timing" {
+            assert!(t["generation_ms"].is_u64());
+            assert!(t["turn_ms"].as_u64() >= t["generation_ms"].as_u64());
+        }
+    }
+    let section = serde_json::to_value(section).unwrap().to_string();
+    assert!(section.contains("Peak 2 in parallel"), "{section}");
+}

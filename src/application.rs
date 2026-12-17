@@ -182,6 +182,9 @@ async fn setup(
     resources
         .instructions
         .install(kit, profiles.diagnostics.clone());
+    resources
+        .performance
+        .install(kit, profiles.diagnostics.clone())?;
     resources.turn_ends.install(kit)?;
     crate::delegation::install(kit, resources.tasks.clone(), resources.roster.clone())?;
     // A conversation that is resumed opens with the agent it designates, a

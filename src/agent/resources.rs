@@ -14,6 +14,7 @@ pub(crate) struct Resources {
     pub plans: Arc<crate::plans::Plans>,
     /// Files each conversation's agents changed or read.
     pub files: Arc<crate::files::Files>,
+    pub performance: Arc<crate::diagnostics::Performance>,
     /// The application's own guide, shared by every agent.
     pub docs: Arc<dyn DocsBackend>,
     pub file_access: Arc<crate::file_access::FileAccess>,
@@ -52,7 +53,7 @@ impl Resources {
         let outputs = OutputStore::new(Some(state), output_limits).await?;
         let processes = ProcessSession::new(root)
             .await?
-            .with_limits(process_limits())?
+            .with_limits(process_limits(settings.unattended))?
             .with_env(command_env.clone())?
             .with_output_store(outputs.clone())?;
         // Its background commands are processes: listed, read and told.
@@ -83,6 +84,7 @@ impl Resources {
         Ok(Self {
             instructions: crate::instructions::Instructions::new(root, global),
             compactions,
+            performance: Arc::default(),
             plans,
             files,
             docs: crate::docs::guide(global)?,
@@ -143,14 +145,18 @@ impl Resources {
     }
 }
 
-/// The limits of every agent's processes: 4 KiB read pages, as for the
-/// output archives, and reads that wait as long as a terminal shell command
-/// may run, within a tool call's timeout. The system prompt states their
-/// maximum `timeout_ms`.
-pub(crate) fn process_limits() -> ProcessLimits {
+/// Interactive agents receive completion messages. Keep a long read from
+/// blocking all the other work a model could request in its next round.
+pub(crate) const INTERACTIVE_WAIT_MS: u64 = 5_000;
+
+pub(crate) fn process_limits(unattended: bool) -> ProcessLimits {
     ProcessLimits {
         max_read_bytes: 4096,
-        max_wait_ms: crate::timeouts::shell_max_seconds(false) * 1000,
+        max_wait_ms: if unattended {
+            crate::timeouts::shell_max_seconds(false) * 1000
+        } else {
+            INTERACTIVE_WAIT_MS
+        },
         ..ProcessLimits::default()
     }
 }

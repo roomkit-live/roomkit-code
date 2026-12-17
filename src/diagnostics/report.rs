@@ -77,6 +77,13 @@ fn detail(record: &Value, now: u64, room: &str) -> Section {
         ("request_tokens", "Request tokens"),
         ("context_capacity", "Context capacity"),
         ("timeout_seconds", "Timeout (seconds)"),
+        ("turn_ms", "Turn (ms)"),
+        ("generation_ms", "Model generation (ms)"),
+        ("handlers", "Measured calls"),
+        ("peak_tools", "Peak concurrent tools"),
+        ("batch_ms", "First tool to last (ms)"),
+        ("tool_active_ms", "Tool execution (ms)"),
+        ("process_wait_ms", "Process wait only (ms)"),
     ] {
         let value = &record[key];
         if let Some(v) = value.as_str() {
@@ -231,6 +238,12 @@ fn overview(
     }
     if let Some(note) = log.panic_notice() {
         sections.push(Section::new("Internal errors", note).with_tone(Tone::Error));
+    }
+    if let Some(record) = records
+        .iter()
+        .find(|r| r["event"] == "turn_timing" && r["agent"] == current.agent.as_str())
+    {
+        sections.push(detail(record, now, room));
     }
     sections.push(storage(log, lost));
     sections.push(session(current));

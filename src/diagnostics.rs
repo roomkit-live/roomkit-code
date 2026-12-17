@@ -383,6 +383,8 @@ fn log_file(path: &Path) -> std::io::Result<File> {
 mod checks;
 mod local;
 mod panics;
+mod performance;
+pub(crate) use performance::Performance;
 mod report;
 
 pub(crate) use panics::report as report_panics;

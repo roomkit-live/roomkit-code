@@ -169,7 +169,18 @@ const MOVED_AT_TIMEOUT: &str = "A command still running after 10 seconds, or the
 const SHELL_JOB_ENDS: &str = " A job a command leaves running in the background (&) runs on; once every such job has ended, the application tells you in a message.";
 
 /// What the agent reads of its processes, when it is told of their end.
-const PROCESS_ENDS: &str = " When a process ends, the application tells you in a message: you need not poll it to learn that.";
+const PROCESS_ENDS: &str = " When a process ends, the application tells you in a message. Start long builds and tests in the background when there is independent work. Keep reviewing while they run. Read output without waiting when useful, and check the final status before reporting success. Avoid repeated status checks.";
+
+/// Uzu retains a stable operator prompt. Put examples with the current tools
+/// so a profile change also updates which actions the model sees.
+fn inspection_hint(tools: &[AiTool]) -> &'static str {
+    let has = |name: &str| tools.iter().any(|tool| tool.name == name);
+    if ["list", "glob", "grep", "read"].into_iter().all(has) {
+        "For a code review, use list and glob to locate files, grep to find references and read for contents. For example, request three known files with three separate read calls in the same response. Wait for a search result before reading paths it reveals.\n\n"
+    } else {
+        ""
+    }
+}
 
 pub(super) struct ToolOptions {
     pub ceiling: Option<u64>,
@@ -257,7 +268,8 @@ pub(super) fn preamble(
         (
             format!("{fixed}\n{}\n{ACTIVITY_INSTRUCTIONS}", identity(profile)),
             Some(format!(
-                "{guidance}\n\n{}\n\n{context}",
+                "{}{guidance}\n\n{}\n\n{context}",
+                inspection_hint(&listed),
                 available(&listed, listing)
             )),
         )
@@ -389,6 +401,13 @@ fn render_instructions<'a>(
             1,
         )
         .replacen("{shell_maximum}", &shell.maximum_ms.to_string(), 1)
+        .replacen(
+            "{read_wait}",
+            &crate::agent::process_limits(!shell.told_ends)
+                .max_wait_ms
+                .to_string(),
+            1,
+        )
         .replacen(
             "{shell_job_ends}",
             if shell.told_ends { SHELL_JOB_ENDS } else { "" },

@@ -589,7 +589,7 @@ async fn a_timeout_above_the_host_maximum_names_the_maximum() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let shell = crate::timeouts::shell_max_seconds(false) * 1000;
-    let process = crate::agent::process_limits().max_timeout_ms;
+    let process = crate::agent::process_limits(false).max_timeout_ms;
     let mock = Mock::start(vec![
         ("shell", json!({"command":"true","timeout_ms":shell + 1})),
         (

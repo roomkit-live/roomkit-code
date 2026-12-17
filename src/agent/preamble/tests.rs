@@ -158,7 +158,7 @@ fn a_paragraph_s_tag_names_tools_an_agent_can_have() {
     let tagged: Vec<(&str, &str)> = INSTRUCTIONS.split("\n\n").filter_map(tagged).collect();
     // Only a paragraph's opening is read as its tag.
     assert_eq!(tagged.len(), INSTRUCTIONS.matches("{with ").count());
-    assert_eq!(tagged.len(), 17);
+    assert_eq!(tagged.len(), 18);
     for name in tagged.iter().flat_map(|(names, _)| names.split(' ')) {
         assert!(known.contains(&name) || name == "mcp__*", "{name}");
     }
@@ -180,7 +180,7 @@ fn the_prompt_states_the_shell_default_the_tool_applies() {
 #[test]
 fn the_prompt_states_the_process_maximum_the_tool_enforces() {
     // A larger timeout_ms is refused, not capped.
-    let maximum = crate::agent::process_limits().max_timeout_ms;
+    let maximum = crate::agent::process_limits(false).max_timeout_ms;
     assert!(INSTRUCTIONS.contains(&format!("up to one hour (maximum {maximum})")));
 }
 
@@ -431,4 +431,22 @@ fn a_light_catalogue_uses_discovery_only_when_it_exceeds_the_tool_limit() {
             .any(|name| name.starts_with("mcp__") || name == "trash")
     );
     assert!(over.prompt.contains("find_tools") && over.prompt.contains("mcp__demo__t0"));
+}
+
+#[test]
+fn interactive_process_reads_and_uzu_inspection_examples_follow_the_inventory() {
+    let read = AiTool::new("process_read", "Read output").unwrap();
+    let asked = instructions(std::slice::from_ref(&read), false, facts(120_000));
+    assert!(asked.contains("capped at 5000 ms"));
+    let unattended = ShellFacts {
+        told_ends: false,
+        moves_on_timeout: false,
+        ..facts(3_600_000)
+    };
+    let prompt = instructions(&[read], false, unattended);
+    assert!(prompt.contains("capped at 120000 ms"));
+    assert!(!prompt.contains("the application tells you"));
+    let tools = ["read", "grep", "list", "glob"].map(|id| AiTool::new(id, id).unwrap());
+    assert!(inspection_hint(&tools).contains("same response"));
+    assert_eq!(inspection_hint(&tools[..3]), "");
 }

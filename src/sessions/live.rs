@@ -36,6 +36,7 @@ struct Sources {
     opened: std::time::Instant,
     local_issues: watch::Receiver<()>,
     hooks: watch::Receiver<()>,
+    performance: watch::Receiver<()>,
     /// A mode set by a mode tool, outside `/mode`.
     modes: watch::Receiver<()>,
     /// A conversation an agent's memory compacted.
@@ -68,6 +69,7 @@ pub(super) fn subscribe(
         opened: std::time::Instant::now(),
         local_issues: sessions.profiles.diagnostics.local.subscribe(),
         hooks: sessions.services.hooks.changes.subscribe(),
+        performance: sessions.profiles.resources.performance.changes.subscribe(),
         modes: sessions.policy.changes.subscribe(),
         compactions: sessions.profiles.resources.compactions.subscribe(),
         tasks: sessions.profiles.resources.tasks.subscribe(),
@@ -154,6 +156,9 @@ async fn events(
     // A running compaction's seconds are counted on screen.
     let poll = (poll || compactions.compacting(room)).then_some(POLL);
     let poll = poll.into_iter().chain(delegated.poll).min();
+    if let Some(section) = profiles.resources.performance.sidebar(current) {
+        sidebar.sections.insert(0, section);
+    }
     sidebar.sections.push(delegated.section);
     if let Some(section) = services.hooks.sidebar(current) {
         sidebar.sections.push(section);
@@ -183,7 +188,7 @@ impl Sources {
     /// false once a source is gone.
     async fn changed(&mut self, poll: Option<Duration>) -> bool {
         tokio::select! {
-            changed = model_or_update_changed(&mut self.downloads, &mut self.local_issues, &mut self.updates) => changed,
+            changed = activity_changed(&mut self.downloads, &mut self.local_issues, &mut self.updates, &mut self.performance) => changed,
             changed = self.messages.changed() => changed.is_ok(),
             changed = self.processes.changed() => changed.is_ok(),
             changed = self.accounts.changed() => changed.is_ok(),
@@ -202,13 +207,15 @@ impl Sources {
     }
 }
 
-/// Changes from local models or the application updater reach the live view.
-async fn model_or_update_changed(
+/// Progress from tools, local models and the application updater.
+async fn activity_changed(
     models: &mut watch::Receiver<()>,
     issues: &mut watch::Receiver<()>,
     updates: &mut watch::Receiver<()>,
+    performance: &mut watch::Receiver<()>,
 ) -> bool {
     tokio::select! {
+        change=performance.changed()=>change.is_ok(),
         change=models.changed()=>change.is_ok(),
         change=issues.changed()=>change.is_ok(),
         change=updates.changed()=>change.is_ok(),
