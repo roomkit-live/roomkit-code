@@ -2959,7 +2959,11 @@ Starting with 0.6.0, releases include both frontends in one executable per platf
 for Linux x86-64/ARM64 (glibc 2.35 or newer)
 and macOS Intel/Apple Silicon (macOS 12 or newer). Rust and Cargo are not needed
 to use them. The terminal works without a display. Start the [desktop interface](#desktop-interface)
-with `roomkit-code --gui`. To upgrade a source-built 0.5.0 desktop installation,
+with `roomkit-code --gui`. Starting with 0.12.0, the window uses Metal on macOS.
+On Linux, it requires a graphical session and a Vulkan driver. If you use Linux
+without Vulkan, run `roomkit-code` in the terminal.
+
+To upgrade a source-built 0.5.0 desktop installation,
 run the release installer once or rebuild with `make gui install`. Subsequent
 managed updates keep both interfaces.
 The release workflow validates each native platform before publishing all four

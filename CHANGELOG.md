@@ -1,22 +1,33 @@
 # Changelog
 
-## Unreleased
+## [0.12.0]
 
-- Desktop uses native Metal on macOS and requires Vulkan on Linux. The Rune update improves live window resizing, streaming Markdown lists and text input with an IME.
+### Tool execution and diagnostics
 
-- Agents can wait for a background process to finish with `process_status`. A new message wakes the agent and the job keeps running.
-- Rechecking the same process no longer blocks its third status or output request. The loop guard now compares consecutive groups of calls and their results.
+- Independent file reads and simple shell inspections can run together when the model requests them in the same response. File changes, other shell commands and mode switches keep their order. Approvals still apply to each call.
+- The **Tools** sidebar shows how many calls are running together and how long the last group took. Open `/diagnostics` to see time spent generating responses, running tools and waiting for processes.
+- An agent can use `process_status` to wait for a background job. Send a new message to wake the agent while the job keeps running. Interactive `process_read` calls wait up to five seconds.
+- Agents can keep checking a process while its output changes. Three consecutive groups of identical calls and results trigger a reminder. After eight unchanged groups the agent must finish the turn. Repeated changes to files and other state still have a separate safeguard.
+- Uzu agents get examples of grouping file reads during reviews. The built-in guide can answer queries while a model is still streaming its response.
+- File changes mark earlier reads as stale while keeping scoped `AGENTS.md` instructions in view. Desktop actions share a queue for each machine, and successful input invalidates earlier window observations.
 
-- Scroll up in desktop chat to load older messages, including history before the initial snapshot. A stack of tool calls counts as one entry, so long reviews keep the original request in view.
+### Desktop
 
-- Independent file reads and simple shell inspections can run together. Other shell commands, workspace changes and mode switches finish before later calls in the same group. A read can see a file just created by a command.
-- Uzu agents get examples of grouping native file tools for reviews. Interactive process reads wait up to five seconds per call and background jobs keep running.
-- The Tools sidebar shows simultaneous calls and the duration of the last parallel batch. Open `/diagnostics` for model generation, tool execution and process wait times.
-- File changes retire stale observations while keeping scoped AGENTS.md instructions. Independent reads can overlap, and the built-in guide can be queried during streaming.
-- Desktop calls share a queue per selected machine. Successful input retires earlier window observations.
-- MCP supports cancellation over stdio and HTTP, checks declared output schemas and retains long text for paging.
+- Scroll up to load older messages without losing your place. A stack of tool calls counts as one entry, so long reviews keep the original request visible.
+- Rune now uses Metal on macOS and Vulkan on Linux. Live window resizing, streamed Markdown lists and input with an IME work more smoothly.
+- Closing **Commands** from settings preserves your draft. Leaving settings on Linux returns you to the conversation.
+
+### Integrations
+
+- MCP supports cancellation over stdio and HTTP, checks declared output schemas and keeps long text available for paging.
 - Voice settings include Gemini Live 1 and Gemini Live Duplex 1. Duplex uses native captions and warns when typed chat cannot reach the active call.
-- Pooled workers can resolve explicitly staged PNG references for a delegated task.
+- Pooled workers can open PNG references explicitly staged for a delegated task.
+
+### Upgrading from 0.11.0
+
+**Linux desktop users need a Vulkan driver.** The terminal still works without a display. Save unsent drafts before restarting. No data migration is required. Rolling back restores the previous binary and leaves conversations in place.
+
+Binaries support Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu requires macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux, where Uzu support is experimental. macOS binaries are signed ad hoc and have not been notarized.
 
 ## [0.11.0]
 
