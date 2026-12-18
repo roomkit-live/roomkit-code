@@ -128,8 +128,8 @@ deny = [
     { crate = "hashbrown@0.15", wrappers = ["petgraph"] },
     { crate = "jiff@1", wrappers = [
         "rmcp", "trash", "roomkit-tools-agenda", "roomkit-tools-automations",
-        "roomkit-tools-clock", "roomkit-tools-schedule", "roomkit-tools-watches",
-        "roomkit-tools-weather",
+        "roomkit-tools-clock", "roomkit-tools-schedule", "roomkit-tools-ui",
+        "roomkit-tools-watches", "roomkit-tools-weather",
     ] },
     { crate = "jiff-core@1", wrappers = ["jiff"] },
     { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },
