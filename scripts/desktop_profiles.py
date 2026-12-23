@@ -93,14 +93,23 @@ def inspect_provider_layout(find, process, window):
              "expanded navigation rail", process)
 
 
+def wait_in_use(name, process):
+    """Wait for the named agent's row to say it is in use, and return it.
+
+    The page may still be changing when a control of that name first shows.
+    """
+    def row():
+        node = control(name, Atspi.Role.PUSH_BUTTON)
+        return node if node is not None and "In use" in node.get_description() else None
+    return wait_for(row, f"{name} marked as in use", process)
+
+
 def inspect_agents(find, process):
     button = Atspi.Role.PUSH_BUTTON
     select_setting(find, "Agents")
     find("Add agent", button)
     find("Project agents", Atspi.Role.LABEL)
-    active = find("Code", button)
-    assert "In use" in active.get_description()
-    click(active)
+    click(wait_in_use("Code", process))
     find("Name *", Atspi.Role.ENTRY)
     click(find("Close", button))
     select_setting(find, "Agents")
@@ -133,8 +142,7 @@ def inspect_agents(find, process):
     click(find("Save", button))
     find("Model · fixture-next", button)
     select_setting(find, "Agents")
-    assert "In use" in find("Review assistant", button).get_description()
-    click(find("Review assistant", button))
+    click(wait_in_use("Review assistant", process))
     click(find("Model", Atspi.Role.PAGE_TAB))
     click(find("Choose model", button))
     click(find("fixture-spare-0", button))
