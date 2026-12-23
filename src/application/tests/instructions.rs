@@ -373,17 +373,34 @@ async fn a_change_only_retires_earlier_observations_of_its_path_and_keeps_rules(
     assert!(results[4].to_string().contains("after_marker"));
 }
 
+/// Two named pipes in `directory` that end together, once each has a reader:
+/// the commands reading them overlap however slowly the machine starts them.
+fn pipes_read_together(directory: &std::path::Path) -> [String; 2] {
+    let pipes = ["first", "second"].map(|name| directory.join(name));
+    let made = std::process::Command::new("mkfifo").args(&pipes).status();
+    assert!(made.unwrap().success());
+    let paths = pipes.each_ref().map(|pipe| pipe.display().to_string());
+    // Opening a pipe to write returns once a reader holds it.
+    std::thread::spawn(move || {
+        let writers = pipes.map(|pipe| std::fs::File::options().write(true).open(pipe).unwrap());
+        drop(writers);
+    });
+    paths
+}
+
 #[tokio::test]
 async fn shell_inspections_overlap_and_a_mutation_separates_the_next_read() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let [first, second] = pipes_read_together(outside.path());
     write(root.path(), "left", "before_marker");
     write(root.path(), "right", "private_file_contents");
     let mock = Mock::start(vec![(
         "!batch",
         json!([
-            ["shell", {"command":"cat left"}],
-            ["shell", {"command":"cat right"}],
+            ["shell", {"command":format!("cat left {first}")}],
+            ["shell", {"command":format!("cat right {second}")}],
             ["shell", {"command":"printf after_marker > left"}],
             ["shell", {"command":"cat left"}]
         ]),
