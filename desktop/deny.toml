@@ -127,9 +127,9 @@ deny = [
     { crate = "getrandom@0.2", wrappers = ["jsonwebtoken", "rand_core", "ring"] },
     { crate = "hashbrown@0.15", wrappers = ["petgraph"] },
     { crate = "jiff@1", wrappers = [
-        "rmcp", "trash", "roomkit-tools-agenda", "roomkit-tools-automations",
-        "roomkit-tools-clock", "roomkit-tools-schedule", "roomkit-tools-ui",
-        "roomkit-tools-watches", "roomkit-tools-weather",
+        "rmcp", "trash", "roomkit-tools-accounts", "roomkit-tools-agenda",
+        "roomkit-tools-automations", "roomkit-tools-clock", "roomkit-tools-schedule",
+        "roomkit-tools-ui", "roomkit-tools-watches", "roomkit-tools-weather",
     ] },
     { crate = "jiff-core@1", wrappers = ["jiff"] },
     { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },

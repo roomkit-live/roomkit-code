@@ -668,9 +668,10 @@ fn output_budget_help(agent: &Agent, store: &ProfileStore) -> String {
             "Empty allows up to {} tokens per Uzu generation, including reasoning and tool calls",
             crate::providers::uzu::DEFAULT_OUTPUT_BUDGET
         ),
-        Some(ProviderKind::LlamaCpp) => {
-            "Empty uses the llama.cpp default of 1024 tokens per generation, including reasoning".into()
-        }
+        Some(ProviderKind::LlamaCpp) => format!(
+            "Empty uses the llama.cpp default of {} tokens per generation, including reasoning",
+            roomkit_providers_llamacpp::LlamaCppConfig::default().max_tokens
+        ),
         _ => "Leave empty to use this connection’s output policy, or enter a fixed limit for reasoning and the answer".into(),
     }
 }

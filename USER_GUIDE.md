@@ -828,11 +828,11 @@ To use a particular build, open **/providers → your local llama.cpp connection
 
 A fresh project can also start with `--provider llamacpp --model /path/to/model.gguf` or a cached quantization with `--provider llamacpp --model owner/repository:Q4_K_M`. Each local server listens on loopback. Local agents default to a 16,384-token context. If a request exceeds the window, the status names the context limit. The notice and **/diagnostics** include the requested and available tokens when both appear in the llama.cpp error message. Set **/model → Agent context capacity** (for example, `128K` or `131072`) to change the llama.cpp window for this agent. Each GGUF it uses inherits that setting, including in existing conversations. Choose a size the model and available memory support, then resend the message. **/compact** reports when its estimate still fills the local window. Choose a model that supports tool calls and a context size that fits the machine.
 
-The default llama.cpp output budget is 1,024 tokens per generation, including reasoning.
+The default llama.cpp output budget is 4,096 tokens per generation, including reasoning.
 Set **Output budget (advanced)** in **/agents** to give the model more room to answer.
 Set **Reasoning budget (advanced)** on a llama.cpp agent to limit the tokens
-spent thinking within that total. For example, use 1,024 reasoning tokens with a
-4,096-token output budget. Enter the numbers as `1024` and `4096`. The limit
+spent thinking within that total. For example, use 2,048 reasoning tokens with an
+8,192-token output budget. Enter the numbers as `2048` and `8192`. The limit
 applies per generation, including tool rounds, on templates that support reasoning
 budgets. Leave the field empty to use the server default, or enter `0` to request
 that reasoning be disabled. For a new project the same settings are available as

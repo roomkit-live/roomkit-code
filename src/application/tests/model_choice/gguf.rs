@@ -276,7 +276,7 @@ async fn local_reasoning_budget_round_trips_and_respects_the_output_limit() {
         ""
     );
     for (value, expected) in [
-        ("1024", "less than the output budget (1024"),
+        ("4096", "less than the output budget (4096"),
         ("-1", "nonnegative"),
     ] {
         let err = submit_profile(&app, "agents", "edit:code", &[("thinking_budget", value)])
