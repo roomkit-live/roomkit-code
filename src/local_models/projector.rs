@@ -44,6 +44,7 @@ fn rank(name: &str, weights: &str) -> Option<usize> {
         "bf16" => Some(1),
         "f32" => Some(3),
         "q8_0" => Some(4),
+        "int4" => Some(5),
         _ => None,
     }
 }
@@ -207,6 +208,15 @@ mod tests {
         );
         assert_eq!(
             rank("Qwen2.5-VL-7B-Q4_K_M.gguf", "Qwen2.5-VL-7B.gguf"),
+            None
+        );
+        let glimmer = "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";
+        assert_eq!(
+            rank("mmproj-Muse-Glimmer-1.5-30B-INT4.gguf", glimmer),
+            Some(5)
+        );
+        assert_eq!(
+            rank("dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf", glimmer),
             None
         );
     }
