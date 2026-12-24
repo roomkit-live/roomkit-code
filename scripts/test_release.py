@@ -38,7 +38,7 @@ class ReleaseTests(unittest.TestCase):
         directory = self.root / "dist"
         directory.mkdir()
         for target in release.TARGETS:
-            name = f"roomkit-code-v0.1.1-{target}"
+            name = release.binary_name("v0.1.1", target)
             data = target.encode()
             (directory / name).write_bytes(data)
             (directory / (name + ".sha256")).write_text(
@@ -83,6 +83,11 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.verify_assets("v0.1.1", directory, self.root)
 
+    def test_only_the_windows_binary_has_an_extension(self):
+        names = [release.binary_name("v0.1.1", target) for target in release.TARGETS]
+        self.assertEqual([name for name in names if name.endswith(".exe")],
+                         ["roomkit-code-v0.1.1-x86_64-pc-windows-msvc.exe"])
+
     def test_assets_reject_corruption_empty_binaries_and_symlinks(self):
         directory = self.assets()
         binary = next(path for path in directory.iterdir() if path.suffix not in (".sha256", ".minisig"))
@@ -109,7 +114,7 @@ class SignatureTests(unittest.TestCase):
         (self.root / "desktop").mkdir()
         (self.root / "desktop/Cargo.toml").write_text('[package]\nversion = "0.1.1"\n[dependencies]\nroomkit-code = { version = "0.1.1" }\n')
         for target in release.TARGETS:
-            name = f"roomkit-code-v0.1.1-{target}"
+            name = release.binary_name("v0.1.1", target)
             data = target.encode()
             (self.directory / name).write_bytes(data)
             (self.directory / (name + ".sha256")).write_text(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
@@ -151,10 +156,10 @@ sys.exit(0 if pathlib.Path(value("-x")).read_text().startswith("SECRET") else 1)
         os.environ["MINISIGN_PASSWORD"] = "password"
         release.sign("v0.1.1", self.directory, str(self.minisign), root=self.root)
         signatures = sorted(path.name for path in self.directory.glob("*.minisig"))
-        self.assertEqual(len(signatures), 4)
+        self.assertEqual(len(signatures), 5)
         calls = self.calls.read_text()
-        self.assertEqual(calls.count("-S "), 4)
-        self.assertEqual(calls.count("-V -H -P RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p"), 4)
+        self.assertEqual(calls.count("-S "), 5)
+        self.assertEqual(calls.count("-V -H -P RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p"), 5)
         self.assertNotIn("SECRET", calls)
         self.assertNotIn("password", calls)
 
@@ -181,9 +186,11 @@ sys.exit(0 if pathlib.Path(value("-x")).read_text().startswith("SECRET") else 1)
         with self.assertRaises(ValueError):
             release.verify_signatures("v0.1.1", self.directory, str(self.minisign))
 
-    def test_install_sh_holds_the_repository_key(self):
-        installer = (Path(__file__).resolve().parent.parent / "install.sh").read_text()
-        self.assertIn(f"release_key='{self.key.read_text().strip()}'", installer)
+    def test_the_installers_hold_the_repository_key(self):
+        root = Path(__file__).resolve().parent.parent
+        key = self.key.read_text().strip()
+        self.assertIn(f"release_key='{key}'", (root / "install.sh").read_text())
+        self.assertIn(f"$releaseKey = '{key}'", (root / "install.ps1").read_text())
 
     def test_the_guide_s_manual_check_names_the_repository_key(self):
         guide = (Path(__file__).resolve().parent.parent / "USER_GUIDE.md").read_text()

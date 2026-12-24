@@ -4,7 +4,7 @@
 
 ### Windows
 
-- The terminal interface builds and runs on Windows, as an experiment. You build it from source; there is no release binary yet. Commands and hooks run in the `sh` of Git for Windows. ChatGPT and Google sign-ins are kept in Windows Credential Manager. The desktop window, Uzu and the built-in updater are not available there. See [Windows (experimental)](USER_GUIDE.md#windows-experimental).
+- The terminal interface runs on Windows 10 and 11 (x86-64), as an experiment. Install the signed release binary with `install.ps1`, without administrator rights; `/update` and `/update rollback` work as on Linux and macOS. Commands and hooks run in the `sh` of Git for Windows. ChatGPT and Google sign-ins are kept in Windows Credential Manager. The desktop window and Uzu are not available there. See [Windows (experimental)](USER_GUIDE.md#windows-experimental).
 
 ## [0.13.1]
 

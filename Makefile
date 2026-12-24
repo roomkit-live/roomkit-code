@@ -112,10 +112,10 @@ msrv-intel:
 	rustup run $(INTEL_MSRV) cargo check --locked --workspace --all-targets --target x86_64-apple-darwin
 
 # Audit each shipped target separately. A union graph would also count
-# Uzu's Linux GPU dependencies in the macOS builds.
+# Uzu's Linux GPU dependencies in the macOS builds. Windows ships the terminal alone.
 AUDIT_TARGETS := aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
 audit:
-	@set -e; for target in $(AUDIT_TARGETS); do \
+	@set -e; for target in $(AUDIT_TARGETS) x86_64-pc-windows-msvc; do \
 		cargo deny $(DENY_FLAGS) --target "$$target" --locked check; \
 	done
 

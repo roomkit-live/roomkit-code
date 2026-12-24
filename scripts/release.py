@@ -19,7 +19,18 @@ TARGETS = (
     "aarch64-unknown-linux-gnu",
     "x86_64-apple-darwin",
     "aarch64-apple-darwin",
+    # The terminal interface alone.
+    "x86_64-pc-windows-msvc",
 )
+
+
+def extension(target):
+    return ".exe" if "-windows-" in target else ""
+
+
+def binary_name(tag, target):
+    """The file name of `target`'s binary in the release `tag`."""
+    return f"roomkit-code-{tag}-{target}{extension(target)}"
 
 
 def version(tag, root=Path(".")):
@@ -60,12 +71,12 @@ def verify_source(tag, root=Path(".")):
 def verify_assets(tag, directory, root=Path("."), *, signed=True):
     version(tag, root)
     suffixes = ("", ".sha256", SIGNATURE) if signed else ("", ".sha256")
-    expected = {f"roomkit-code-{tag}-{target}{suffix}"
+    expected = {binary_name(tag, target) + suffix
                 for target in TARGETS for suffix in suffixes}
     if {path.name for path in directory.iterdir()} != expected:
-        raise ValueError("Unexpected release assets: expected all four native targets and their matching files")
+        raise ValueError("Unexpected release assets: expected all five native targets and their matching files")
     for target in TARGETS:
-        name = f"roomkit-code-{tag}-{target}"
+        name = binary_name(tag, target)
         binary, checksum = directory / name, directory / (name + ".sha256")
         signature = directory / (name + SIGNATURE)
         files = (binary, checksum, signature) if signed else (binary, checksum)
@@ -90,7 +101,7 @@ def release_key():
 
 
 def checksums(tag, directory):
-    return [directory / f"roomkit-code-{tag}-{target}.sha256" for target in TARGETS]
+    return [directory / (binary_name(tag, target) + ".sha256") for target in TARGETS]
 
 
 def sign(tag, directory, minisign="minisign", *, root=Path(".")):

@@ -119,6 +119,50 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
 
+  build-windows:
+    needs: source
+    runs-on: windows-2025
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - name: Configure dependency access when a token is supplied
+        env:
+          ROOMKIT_DEPS_READ_CI: ${{ secrets.ROOMKIT_DEPS_READ_CI }}
+        run: bash scripts/ci-dependency-access.sh
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: rustup show active-toolchain
+      - name: Verify the terminal interface on Windows
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo test --locked --workspace
+      - name: Build the terminal distribution binary
+        env:
+          ROOMKIT_RELEASE_BUILD: '1'
+          ROOMKIT_GOOGLE_CLIENT_ID: ${{ vars.ROOMKIT_GOOGLE_CLIENT_ID }}
+          ROOMKIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ROOMKIT_GOOGLE_CLIENT_SECRET }}
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+      - name: Package and exercise the managed installer
+        run: |
+          python scripts/package-release.py x86_64-pc-windows-msvc
+          python scripts/check-windows-distribution.py "dist/roomkit-code-$RELEASE_TAG-x86_64-pc-windows-msvc.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-x86_64-pc-windows-msvc
+          path: dist/*
+          if-no-files-found: error
+      - name: Remove temporary credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
+
   audit:
     strategy:
       matrix:
@@ -129,6 +173,9 @@ jobs:
             policy: deny.toml
           - manifest: desktop/Cargo.toml
             policy: desktop/deny.toml
+          - manifest: Cargo.toml
+            target: x86_64-pc-windows-msvc
+            policy: deny.toml
     needs: source
     runs-on: ubuntu-22.04
     steps:
@@ -145,7 +192,7 @@ jobs:
           credentials: ${{ secrets.ROOMKIT_DEPS_READ_CI != '' && format('https://x-access-token:{0}@github.com', secrets.ROOMKIT_DEPS_READ_CI) || '' }}
 
   draft:
-    needs: [source, build, audit]
+    needs: [source, build, build-windows, audit]
     # Noble provides minisign. Linux binaries are built on Jammy above.
     runs-on: ubuntu-24.04
     # The signing key's secrets belong to this environment, which admits
@@ -186,7 +233,7 @@ jobs:
           python3 scripts/release.py assets "$RELEASE_TAG"
           python3 scripts/release.py signatures "$RELEASE_TAG"
           python3 scripts/release.py notes "$RELEASE_TAG" > "$RUNNER_TEMP/release-notes.md"
-          cp install.sh LICENSE README.md USER_GUIDE.md SECURITY.md dist/
+          cp install.sh install.ps1 LICENSE README.md USER_GUIDE.md SECURITY.md dist/
       - name: Create a complete draft for publication review
         env:
           GH_TOKEN: ${{ github.token }}

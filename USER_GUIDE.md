@@ -10,7 +10,7 @@ It supports Google Gemini, OpenRouter, native Anthropic Messages, OpenAI-compati
 ChatGPT through Responses, with streamed answers, tool details,
 activity timing, mouse selection, configurable appearance and SQLite history.
 Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
-installs both interfaces. Run `roomkit-code` for the terminal or `roomkit-code --gui`
+installs both interfaces. On [Windows](#windows-experimental), the terminal is available as an experiment. Run `roomkit-code` for the terminal or `roomkit-code --gui`
 for the desktop. See [Desktop interface](#desktop-interface) for window controls.
 To talk to your coding agent from either interface, see [Voice conversations](#voice-conversations).
 
@@ -2970,7 +2970,7 @@ without Vulkan, run `roomkit-code` in the terminal.
 To upgrade a source-built 0.5.0 desktop installation,
 run the release installer once or rebuild with `make gui install`. Subsequent
 managed updates keep both interfaces.
-The release workflow validates each native platform before publishing all four
+The release workflow validates each native platform before publishing all five
 binaries together. macOS builds have an ad-hoc signature, not an Apple Developer
 ID signature or notarization. Distribution builds do not contain local profiles,
 provider credentials, conversations or private planning files.
@@ -2993,9 +2993,11 @@ add the displayed directory to PATH if necessary. An existing unrelated binary
 is not overwritten. Each checksum file is signed with the project's minisign key
 (`src/updates/release-key.pub`). The installer requires `minisign` to verify the signature. On a machine without it,
 `sh install.sh --allow-unsigned` explicitly selects checksum-only installation.
+On Windows, `install.ps1` does the same with `-Version 0.14.0` and `-AllowUnsigned`,
+and downloads public releases only.
 The built-in updater always verifies the signature.
 
-`install.sh` comes from the release it installs and is not signed: who could
+The installer comes from the release it installs and is not signed: who could
 replace a binary could replace it too. To trust only the key, download the
 binary with its `.sha256` and `.sha256.minisig` files from the release, and
 check them before running anything:
@@ -3038,8 +3040,10 @@ updater, sent to providers, or forwarded to the redirected asset host. The
 shell installer requires `gh` for private downloads; it accepts the same token.
 
 The managed entry point is a symlink to `.roomkit-code/current/roomkit-code`
-inside the chosen bin directory. Version directories are immutable; activation
-uses an atomic symlink replacement and an installation lock. The previous pointer
+inside the chosen bin directory. On Windows it is a hard link to the current
+version's file, so the directory must be on a volume that supports them, such as
+NTFS. Version directories are immutable; activation
+replaces the link and holds an installation lock. The previous pointer
 allows rollback. Each update removes every version other than the current and
 previous ones, so the installation holds two binaries at most; a process still running an
 older one keeps its open binary until it exits. Do not edit managed files
@@ -3053,10 +3057,24 @@ For the release process, see [RELEASING.md](RELEASING.md).
 
 ## Windows (experimental)
 
-The terminal interface runs on Windows 10 and 11. There is no release binary for
-Windows yet: build it from source. Before you build, install:
+The terminal interface runs on Windows 10 and 11. Releases include it from 0.14.0:
+follow the [README installation instructions](README.md#install). The installer
+puts it in `%LOCALAPPDATA%\Programs\roomkit-code`, or in the folder that
+`ROOMKIT_CODE_BIN_DIR` names. It needs [Git for Windows](https://gitforwindows.org)
+to run commands.
 
-- [Git for Windows](https://gitforwindows.org). RoomKit Code also needs it to run commands.
+`/update`, `/update rollback` and the matching options work as they do on Linux
+and macOS. You can update while sessions are open: each one keeps its version
+until you leave it. The binary has no Authenticode signature. If Windows asks
+before it opens a file you downloaded with a browser, check its signature as shown
+in [Binary installation and updates](#binary-installation-and-updates), then use
+the installer.
+
+To remove the program, delete its folder and its entry in your `PATH`. Your
+profiles and conversations are elsewhere and stay.
+
+To build it from source instead, install Git, then:
+
 - [Rust with rustup](https://rustup.rs).
 - The **Desktop development with C++** workload of the Visual Studio Build Tools,
   with its CMake tools.
@@ -3093,6 +3111,5 @@ What differs from Linux and macOS:
 - Closing the console window ends the session the way Ctrl+D does, but Windows
   gives it only a few seconds.
 
-The desktop window, Uzu, the llama.cpp build for Muse Glimmer 1.5 and the
-built-in updater are not available on Windows. To update, pull the new sources
-and build again.
+The desktop window, Uzu and the llama.cpp build for Muse Glimmer 1.5 are not
+available on Windows.

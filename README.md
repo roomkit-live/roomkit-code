@@ -44,14 +44,14 @@ You can also [build from source](#desktop-window) or download a
 | --- | --- | --- |
 | Linux | x86-64, ARM64 | glibc 2.35, libstdc++ and the ALSA runtime (`libasound.so.2`) |
 | macOS | Intel, Apple Silicon | macOS 12 |
+| Windows, experimental | x86-64 | Windows 10 version 1803, [Git for Windows](https://gitforwindows.org) |
 
-On Windows, you can build the terminal interface from source. It is
-experimental: see [Windows](USER_GUIDE.md#windows-experimental).
+Windows binaries start with 0.14.0 and include the terminal interface only.
 
 Starting with 0.12.0, the [desktop window](#desktop-window) uses Metal on macOS
 and requires a Vulkan driver on Linux. The terminal works without a display.
 
-Install `minisign`, then download the latest stable release's installer:
+On Linux and macOS, install `minisign`, then download the latest stable release's installer:
 
 ```sh
 roomkit_install_dir=$(mktemp -d)
@@ -66,8 +66,26 @@ checksum's signature with `minisign`, then installs
 in `~/.local/bin`. Rust and sudo are not required. Add that directory to `PATH`
 if the installer asks. `ROOMKIT_CODE_BIN_DIR` selects another directory.
 
+On Windows, install Git and `minisign`:
+
+```powershell
+winget install --id Git.Git
+winget install --id jedisct1.minisign
+```
+
+Then open a new terminal and run the installer:
+
+```powershell
+curl.exe -fsSL https://github.com/roomkit-live/roomkit-code/releases/latest/download/install.ps1 -o "$env:TEMP\roomkit-install.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\roomkit-install.ps1" -AddToPath
+```
+
+It makes the same checks and installs in `%LOCALAPPDATA%\Programs\roomkit-code`,
+without administrator rights. `-AddToPath` adds that folder to your own `PATH`.
+See [Windows](USER_GUIDE.md#windows-experimental) for what differs there.
+
 macOS binaries have an ad-hoc signature; they are not yet signed with an Apple
-Developer ID or notarized. The downloads include individual checksums and the
+Developer ID or notarized. Windows binaries have no Authenticode signature. The downloads include individual checksums and the
 MIT license. See [installation and updates](USER_GUIDE.md#binary-installation-and-updates)
 for manual downloads, private releases and installation details.
 

@@ -5,3 +5,7 @@ RUST_TEST_THREADS = "4"
 # On Windows, aws-lc-sys assembles with NASM where it is installed, and else
 # uses the objects it carries only when told to. Without effect elsewhere.
 AWS_LC_SYS_PREBUILT_NASM = "1"
+
+# A Windows binary carries the C runtime: a new Windows has no redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

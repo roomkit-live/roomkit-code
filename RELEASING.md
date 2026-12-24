@@ -1,6 +1,6 @@
 # Releasing RoomKit Code
 
-An annotated `vX.Y.Z` tag starts the **Release** workflow. All four native builds
+An annotated `vX.Y.Z` tag starts the **Release** workflow. All five native builds
 and the dependency audit must pass before it creates a GitHub **draft release**.
 Review that draft, then publish it. Published stable releases are discovered by
 the installer and updater; drafts and prereleases are not.
@@ -15,7 +15,7 @@ the installer and updater; drafts and prereleases are not.
 3. Update the README and user guide when behavior or installation changes.
 4. Run `make check`, `make msrv`, `make audit`, `make gui-check` and
    `make gui-audit`, review the changes and push
-   the tested commit to `main`. Wait for Linux and macOS CI to pass before
+   the tested commit to `main`. Wait for Linux, macOS and Windows CI to pass before
    tagging. Tests use local fixtures, never model accounts.
 
 The first public binary release uses **v0.1.3**. The existing v0.1.0,
@@ -45,8 +45,9 @@ the tag is checked again before the draft is created.
 | Ubuntu 22.04 ARM64 | `aarch64-unknown-linux-gnu` | glibc 2.35 |
 | macOS Intel | `x86_64-apple-darwin` | macOS 12 |
 | macOS Apple Silicon | `aarch64-apple-darwin` | macOS 12 |
+| Windows Server 2025 x86-64 | `x86_64-pc-windows-msvc` | Windows 10 version 1803 |
 
-Each platform runs `make check` and `make msrv`, then builds the desktop
+Each Unix platform runs `make check` and `make msrv`, then builds the desktop
 workspace with `ROOMKIT_RELEASE_BUILD=1`. Its single executable contains both
 frontends. The workflow installs each packaged binary, opens the terminal
 without a display and checks that `--gui` opens a native window. Both
@@ -54,17 +55,22 @@ workspaces must pass the dependency audit. macOS builds receive
 an ad-hoc signature before checksums are calculated. Developer ID signing and
 notarization are not configured; do not describe these binaries as notarized.
 
-Assets are named `roomkit-code-vX.Y.Z-<target>`, with one `.sha256` file per binary
+Windows ships the terminal interface alone. Its job runs Clippy and the tests,
+builds the terminal with the same distribution marker and exercises
+`install.ps1`. The binary links the C runtime, so it needs no Visual C++
+redistributable. It has no Authenticode signature.
+
+Assets are named `roomkit-code-vX.Y.Z-<target>`, with `.exe` for Windows, one `.sha256` file per binary
 and one `.sha256.minisig` signature per checksum file.
-The draft also includes `install.sh`, `LICENSE`, `README.md`, `USER_GUIDE.md` and
+The draft also includes `install.sh`, `install.ps1`, `LICENSE`, `README.md`, `USER_GUIDE.md` and
 `SECURITY.md`. Extra files, missing targets, empty binaries or invalid checksums
 prevent draft creation. No local configuration or build directory is uploaded.
 
 ## Publish
 
-Review the workflow results, notes and all four binaries with their checksum and
+Review the workflow results, notes and all five binaries with their checksum and
 signature. Check
-installation on Linux and macOS and confirm that the documented minimum systems
+installation on Linux, macOS and Windows and confirm that the documented minimum systems
 and signing limitations still apply. Publish the draft in GitHub, or explicitly:
 
 ```sh
@@ -77,7 +83,7 @@ undo application-data migrations.
 
 ## The release key
 
-The draft job validates all four binaries against their checksums, signs each checksum file with [minisign](https://jedisct1.github.io/minisign/)
+The draft job validates all five binaries against their checksums, signs each checksum file with [minisign](https://jedisct1.github.io/minisign/)
 and verifies the prehashed signatures against `src/updates/release-key.pub` before it creates
 the draft. Without the key's secrets the job fails: a release is not published
 unsigned.
@@ -90,7 +96,8 @@ minisign -G -p release-key.pub -s release-key.minisign
 ```
 
 - Put the second line of `release-key.pub` in `src/updates/release-key.pub`, and
-  the same line in `install.sh` as `release_key='…'`. A test compares the two.
+  the same line in `install.sh` as `release_key='…'` and in `install.ps1` as
+  `$releaseKey = '…'`. A test compares them.
 - Store the whole content of `release-key.minisign` as the secret
   `MINISIGN_SECRET_KEY` of the `release` environment (**Settings →
   Environments**), and its password as `MINISIGN_PASSWORD`. Restrict the
@@ -101,7 +108,7 @@ minisign -G -p release-key.pub -s release-key.minisign
 - Keep an offline copy of the secret key. Replacing the key means shipping a
   release, signed with the previous key, whose updater embeds the new one:
   installed versions accept only the key they were built with, and one that
-  skips that release must be installed again with `install.sh`.
+  skips that release must be installed again with the installer.
 
 ## Failures and retries
 
