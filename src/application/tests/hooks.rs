@@ -3,13 +3,17 @@ use roomkit_tui::protocol::PanelSpec;
 use roomkit_tui_engine::CommandResult;
 use std::path::Path;
 
+/// Seconds a fixture's hook may take. A busy Windows machine can need more
+/// than two to start a shell, then Python.
+pub(super) const HOOK_SECONDS: u64 = if cfg!(windows) { 10 } else { 2 };
+
 pub(super) fn configure(root: &Path, events: &[&str], body: &str, plan: bool) {
     std::fs::create_dir_all(root.join(".roomkit")).unwrap();
     std::fs::write(root.join("hook.py"), format!(
         "import json, sys\nfrom pathlib import Path\ne = json.load(sys.stdin)\nwith open('hook-events.jsonl', 'a') as f:\n    f.write(json.dumps(e) + '\\n')\n{body}\n"
     )).unwrap();
     let hooks: serde_json::Map<String, Value> = events.iter().map(|event| ((*event).into(), json!([{
-        "hooks":[{"type":"command","command":"python3 hook.py","timeout":2,"statusMessage":format!("Fixture {event}"),"roomkit":{"run_in_plan":plan}}]
+        "hooks":[{"type":"command","command":"python3 hook.py","timeout":HOOK_SECONDS,"statusMessage":format!("Fixture {event}"),"roomkit":{"run_in_plan":plan}}]
     }]))).collect();
     std::fs::write(
         root.join(".roomkit/hooks.json"),
@@ -436,8 +440,9 @@ async fn interrupted_tool_hook_is_cleaned_up_and_emits_one_cancelled_turn_end() 
 
 #[tokio::test]
 async fn timeout_refuses_tool_but_post_hook_error_cannot_undo_a_successful_write() {
+    let slow = format!("import time\ntime.sleep({})", HOOK_SECONDS + 1);
     for (event, script, written) in [
-        ("PreToolUse", "import time\ntime.sleep(3)", false),
+        ("PreToolUse", slow.as_str(), false),
         (
             "PostToolUse",
             "print(json.dumps({'decision':'block','reason':'Cannot undo'}))",
@@ -491,7 +496,7 @@ async fn global_and_project_hooks_are_additive_and_invalid_config_is_visible_bef
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     configure(root.path(), &["TurnStart"], "", false);
-    std::fs::write(state.path().join("hooks.json"), json!({"hooks":{"TurnStart":[{"hooks":[{"type":"command","command":"python3 hook.py","timeout":2}]}]}}).to_string()).unwrap();
+    std::fs::write(state.path().join("hooks.json"), json!({"hooks":{"TurnStart":[{"hooks":[{"type":"command","command":"python3 hook.py","timeout":HOOK_SECONDS}]}]}}).to_string()).unwrap();
     let mock = Mock::start(vec![]).await;
     let app = Application::open(
         &settings(root.path(), state.path(), &mock.base_url),

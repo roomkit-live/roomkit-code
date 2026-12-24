@@ -274,7 +274,8 @@ async fn turn_operation(app: &Application, operation: &str) -> Session {
 async fn submit_prompt(app: &Application, operation: &str, prompt: &str) -> Session {
     let (client, host) = connection(NonZeroUsize::new(256).unwrap());
     let task = tokio::spawn(app.session().run(host));
-    let session = tokio::time::timeout(Duration::from_secs(15), async {
+    let limit = Duration::from_secs(13 + hooks::HOOK_SECONDS);
+    let session = tokio::time::timeout(limit, async {
         let mut session = Session::default();
         let mut submitted = false;
         loop {
@@ -330,8 +331,11 @@ async fn submit_prompt(app: &Application, operation: &str, prompt: &str) -> Sess
     session
 }
 
+/// Windows takes seconds to refuse a connection to a closed port, and the
+/// provider tries several times: its next event can be that far away.
 async fn event(client: &roomkit_tui::Client) -> Event {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    let limit = Duration::from_secs(if cfg!(windows) { 30 } else { 5 });
+    tokio::time::timeout(limit, async {
         loop {
             match client.try_recv() {
                 Ok(event) => return event,

@@ -1,5 +1,11 @@
 use super::*;
 
+/// Brings the log to its limit. Windows does not let a file opened only to
+/// append change its length.
+fn fill(path: &Path) -> std::io::Result<()> {
+    OpenOptions::new().write(true).open(path)?.set_len(LIMIT)
+}
+
 #[test]
 fn independent_loggers_serialize_records_and_follow_rotation() -> crate::Result<()> {
     let directory = tempfile::tempdir()?;
@@ -34,7 +40,7 @@ fn independent_loggers_serialize_records_and_follow_rotation() -> crate::Result<
     assert_ne!(first.instance, second.instance);
     assert!(!first.state.lock().map_err(|_| "poisoned")?.write_failed);
     assert!(!second.state.lock().map_err(|_| "poisoned")?.write_failed);
-    log_file(&path)?.set_len(LIMIT)?;
+    fill(&path)?;
     first.record("rotated_by_first", json!({}), None);
     second.record("second_follows_rotation", json!({}), None);
     let current = std::fs::read_to_string(&path)?;
@@ -82,7 +88,7 @@ fn write_failures_remain_visible_in_the_diagnostic_panel() -> crate::Result<()> 
     let log = Diagnostics::open(directory.path().join("diagnostics.jsonl"), false)?;
     // Force a rotation failure while retaining the open current file.
     std::fs::create_dir(log.path.with_extension("previous.jsonl"))?;
-    log_file(&log.path)?.set_len(LIMIT)?;
+    fill(&log.path)?;
     log.record("engine_error", json!({}), Some("HTTP 429 secret"));
     let current = SessionConfig::new(
         roomkit::model::RoomId::new("test")?,
@@ -189,7 +195,7 @@ fn panics_are_recorded_and_counted_without_waiting_on_the_log() -> crate::Result
     assert!(
         probe["location"]
             .as_str()
-            .is_some_and(|at| at.contains("diagnostics/tests.rs")),
+            .is_some_and(|at| at.replace('\\', "/").contains("diagnostics/tests.rs")),
         "{probe}"
     );
     assert!(

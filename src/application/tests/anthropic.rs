@@ -340,7 +340,7 @@ async fn a_complete_guide_query_starts_before_the_rest_of_the_message() {
                     let wait = async {
                         while !marker.exists() { tokio::time::sleep(Duration::from_millis(10)).await; }
                     };
-                    seen.store(tokio::time::timeout(Duration::from_secs(4), wait).await.is_ok(), Ordering::Relaxed);
+                    seen.store(tokio::time::timeout(Duration::from_secs(2 + super::hooks::HOOK_SECONDS), wait).await.is_ok(), Ordering::Relaxed);
                 }
                 yield Ok::<_, std::convert::Infallible>(format!("event: {}\ndata: {e}\n\n",e["type"].as_str().unwrap()));
             }

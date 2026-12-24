@@ -163,13 +163,23 @@ async fn connect(root: &Path, url: String) -> (StdioAcpTransport, Wire, Arc<Edit
     (transport, wire, editor, reviews)
 }
 
+/// The absolute path of `python3`: an editor gives its MCP commands so.
+fn python() -> String {
+    let name = format!("python3{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|directory| directory.join(&name))
+        .find(|path| path.is_file())
+        .unwrap()
+        .display()
+        .to_string()
+}
+
 async fn new_rooms(wire: &Wire, root: &Path, project: &Path) -> (SessionId, SessionId) {
     let invalid = NewSessionRequest::new(root.join("missing"));
     assert!(wire.new_session(invalid).await.is_err());
     let trace = root.join("mcp.trace");
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/application/tests/mcp_server.py");
-    let mcp = McpServerStdio::new("fixture", "/usr/bin/env").args(vec![
-        "python3".into(),
+    let mcp = McpServerStdio::new("fixture", python()).args(vec![
         script.display().to_string(),
         "ok".into(),
         root.join("mcp.pid").display().to_string(),
