@@ -4919,7 +4919,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "agent-client-protocol",
  "async-stream",
@@ -4987,7 +4987,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code-desktop"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "roomkit-code",
  "roomkit-gui",

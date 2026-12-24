@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.13.0]
+## [0.13.1]
 
 ### Local models
 
@@ -32,6 +32,10 @@ No data migration is required. Save unsent drafts before restarting. The first t
 The desktop window still needs a Vulkan driver on Linux. The terminal works without a display.
 
 Binaries support Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu requires macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux, where Uzu support is experimental. macOS binaries are signed ad hoc and have not been notarized.
+
+## [0.13.0]
+
+The source was tagged, but the release build failed on Intel Macs. The fix and the features introduced by this tag are included in 0.13.1. [Tagged source](https://github.com/roomkit-live/roomkit-code/tree/v0.13.0)
 
 ## [0.12.0]
 
