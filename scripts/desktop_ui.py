@@ -85,10 +85,18 @@ def click(node):
         xdo("mousemove", str(x + width // 2), str(y + height // 2), "click", "1")
         if not entry:
             return
-        # Typing follows: the click must have given the field the keyboard.
+        # Typing follows: the click must leave the keyboard with the field. A
+        # page can focus its field as it opens and still report the bounds of
+        # its first frame. The click then lands beside the field and takes the
+        # focus away a moment later, so the focus has to last.
         deadline = time.monotonic() + 3
+        since = None
         while time.monotonic() < deadline:
-            if focused(node):
+            if not focused(node):
+                since = None
+            elif since is None:
+                since = time.monotonic()
+            elif time.monotonic() - since >= 0.5:
                 return
             time.sleep(0.1)
     raise AssertionError(f"Clicking {node.get_name()!r} did not focus it")
