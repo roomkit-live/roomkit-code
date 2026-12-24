@@ -74,11 +74,19 @@ impl Release {
     /// The one asset of this platform's binary with `suffix`, of at most
     /// `most` bytes.
     fn named(&self, suffix: &str, most: u64) -> Option<&Asset> {
-        let name = format!("roomkit-code-{}-{TARGET}{suffix}", self.tag_name);
+        let name = binary_name(&self.tag_name) + suffix;
         let mut found = self.assets.iter().filter(|a| a.name == name);
         let asset = found.next().filter(|_| found.next().is_none())?;
         (asset.id != 0 && asset.size != 0 && asset.size <= most).then_some(asset)
     }
+}
+
+/// The file name of this platform's binary in the release `tag`.
+fn binary_name(tag: &str) -> String {
+    format!(
+        "roomkit-code-{tag}-{TARGET}{}",
+        std::env::consts::EXE_SUFFIX
+    )
 }
 
 /// The most bytes of a signature file read.

@@ -1,6 +1,14 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
+use install::COMMAND;
 use std::fs;
+
+/// The file of the installed version, as a program started now finds it.
+fn started(installation: &Installation) -> PathBuf {
+    Installation::detect(&installation.bin.join(COMMAND))
+        .unwrap()
+        .1
+}
 
 #[cfg(unix)]
 #[test]
@@ -18,11 +26,7 @@ fn a_managed_installation_accepts_an_aliased_parent_directory() {
     installation
         .activate(&source, "0.1.0", &install::digest(&source).unwrap(), None)
         .unwrap();
-    let running = installation
-        .bin
-        .join("roomkit-code")
-        .canonicalize()
-        .unwrap();
+    let running = started(&installation);
     installation.ensure_current(&running).unwrap();
     fs::write(&source, "second binary").unwrap();
     installation
@@ -34,16 +38,11 @@ fn a_managed_installation_accepts_an_aliased_parent_directory() {
         )
         .unwrap();
     assert!(installation.ensure_current(&running).is_err());
-    let current = installation
-        .bin
-        .join("roomkit-code")
-        .canonicalize()
-        .unwrap();
+    let current = started(&installation);
     installation.rollback(&current, "0.1.0").unwrap();
     assert_eq!(fs::read(&running).unwrap(), b"first binary");
 }
 
-#[cfg(unix)]
 #[test]
 fn managed_install_update_rollback_and_stale_running_process() {
     let temp = tempfile::tempdir().unwrap();
@@ -56,8 +55,7 @@ fn managed_install_update_rollback_and_stale_running_process() {
     installation
         .activate(&first, "0.1.0", &install::digest(&first).unwrap(), None)
         .unwrap();
-    let running = bin.join("roomkit-code").canonicalize().unwrap();
-    assert!(Installation::detect(&running).is_some());
+    let running = started(&installation);
     installation
         .activate(
             &second,
@@ -66,10 +64,7 @@ fn managed_install_update_rollback_and_stale_running_process() {
             Some(&running),
         )
         .unwrap();
-    assert_eq!(
-        fs::read(bin.join("roomkit-code")).unwrap(),
-        b"second binary"
-    );
+    assert_eq!(fs::read(bin.join(COMMAND)).unwrap(), b"second binary");
     assert_eq!(
         fs::read(&running).unwrap(),
         b"first binary",
@@ -79,14 +74,13 @@ fn managed_install_update_rollback_and_stale_running_process() {
         installation.ensure_current(&running).is_err(),
         "stale process must not reactivate its state"
     );
-    let next = bin.join("roomkit-code").canonicalize().unwrap();
+    let next = started(&installation);
     assert_eq!(installation.previous().unwrap(), "0.1.0");
     installation.rollback(&next, "0.1.0").unwrap();
-    assert_eq!(fs::read(bin.join("roomkit-code")).unwrap(), b"first binary");
+    assert_eq!(fs::read(bin.join(COMMAND)).unwrap(), b"first binary");
     assert_eq!(installation.previous().unwrap(), "0.2.0");
 }
 
-#[cfg(unix)]
 #[test]
 fn integrity_conflicts_and_concurrent_installations_leave_current_intact() {
     use fs2::FileExt;
@@ -98,11 +92,7 @@ fn integrity_conflicts_and_concurrent_installations_leave_current_intact() {
     fs::write(&first, "first").unwrap();
     let hash = install::digest(&first).unwrap();
     installation.activate(&first, CURRENT, &hash, None).unwrap();
-    let original = installation
-        .bin
-        .join("roomkit-code")
-        .canonicalize()
-        .unwrap();
+    let original = started(&installation);
     let second = temp.path().join("second");
     fs::write(&second, "second").unwrap();
     assert!(
@@ -124,14 +114,7 @@ fn integrity_conflicts_and_concurrent_installations_leave_current_intact() {
     );
     drop(lock);
     assert_eq!(fs::read(&original).unwrap(), b"first");
-    assert_eq!(
-        installation
-            .bin
-            .join("roomkit-code")
-            .canonicalize()
-            .unwrap(),
-        original
-    );
+    assert_eq!(started(&installation), original);
     assert!(
         installation
             .activate(&second, "../../bad", &hash, None)
@@ -139,17 +122,14 @@ fn integrity_conflicts_and_concurrent_installations_leave_current_intact() {
     );
     fs::write(&original, b"tampered").unwrap();
     assert!(installation.ensure_current(&original).is_err());
-    assert!(Installation::detect(&original).is_none());
+    assert!(Installation::detect(&installation.bin.join(COMMAND)).is_none());
     let other = Installation {
         bin: temp.path().join("external"),
     };
     fs::create_dir(&other.bin).unwrap();
-    fs::write(other.bin.join("roomkit-code"), "unmanaged").unwrap();
+    fs::write(other.bin.join(COMMAND), "unmanaged").unwrap();
     assert!(other.activate(&first, CURRENT, &hash, None).is_err());
-    assert_eq!(
-        fs::read(other.bin.join("roomkit-code")).unwrap(),
-        b"unmanaged"
-    );
+    assert_eq!(fs::read(other.bin.join(COMMAND)).unwrap(), b"unmanaged");
 }
 
 #[test]
@@ -239,7 +219,6 @@ fn a_failed_check_saves_the_last_release_without_blocking_readers_and_close_wait
     });
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
     use roomkit_tui::protocol::Event;
@@ -258,11 +237,7 @@ async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
     installation
         .activate(&second, CURRENT, &install::digest(&second).unwrap(), None)
         .unwrap();
-    let exe = installation
-        .bin
-        .join("roomkit-code")
-        .canonicalize()
-        .unwrap();
+    let exe = started(&installation);
     let updates = managed_updates(temp.path(), installation.clone(), exe.clone());
     let view = SessionConfig::new(
         roomkit::model::RoomId::new("a").unwrap(),
@@ -280,11 +255,7 @@ async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
         .unwrap();
     let token = updates.state().pending.as_ref().unwrap().1.clone();
     assert_eq!(
-        installation
-            .bin
-            .join("roomkit-code")
-            .canonicalize()
-            .unwrap(),
+        started(&installation),
         exe,
         "review must not activate rollback"
     );
@@ -302,17 +273,13 @@ async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
     assert!(updates.handle(&other, &format!("confirm {token}")).is_err());
     updates.handle(&view, &format!("confirm {token}")).unwrap();
     changes.changed().await.unwrap();
-    assert_eq!(
-        fs::read(installation.bin.join("roomkit-code")).unwrap(),
-        b"first"
-    );
+    assert_eq!(fs::read(installation.bin.join(COMMAND)).unwrap(), b"first");
     assert!(updates.label().contains("restart"));
     assert!(updates.sidebar(true).title.contains("restart"));
     assert!(updates.handle(&view, &format!("confirm {token}")).is_err());
     updates.close().await;
 }
 
-#[cfg(unix)]
 #[test]
 fn updates_keep_only_the_current_and_previous_versions() {
     let temp = tempfile::tempdir().unwrap();
@@ -330,7 +297,7 @@ fn updates_keep_only_the_current_and_previous_versions() {
     let mut first_running = None;
     for (index, release) in ["0.1.0", "0.2.0", "0.3.0"].into_iter().enumerate() {
         if index == 1 {
-            first_running = Some(bin.join("roomkit-code").canonicalize().unwrap());
+            first_running = Some(started(&installation));
         }
         let binary = temp.path().join(release);
         fs::write(&binary, format!("binary {index}")).unwrap();
@@ -357,8 +324,59 @@ fn updates_keep_only_the_current_and_previous_versions() {
             .contains("Restart RoomKit Code")
     );
     // The kept previous version still rolls back.
-    let current = bin.join("roomkit-code").canonicalize().unwrap();
+    let current = started(&installation);
     assert_eq!(installation.previous().unwrap(), "0.2.0");
     installation.rollback(&current, "0.2.0").unwrap();
-    assert_eq!(fs::read(bin.join("roomkit-code")).unwrap(), b"binary 1");
+    assert_eq!(fs::read(bin.join(COMMAND)).unwrap(), b"binary 1");
+}
+
+/// Windows neither rewrites nor removes the file of a running program.
+#[cfg(windows)]
+#[test]
+fn a_running_program_is_updated_twice_and_its_version_installs_again() {
+    let temp = tempfile::tempdir().unwrap();
+    let installation = Installation {
+        bin: temp.path().join("bin"),
+    };
+    let install = |source: &std::path::Path, version: &str| {
+        installation.activate(source, version, &install::digest(source).unwrap(), None)
+    };
+    // It waits for its input, as a session does.
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+    let first = system.join("findstr.exe");
+    install(&first, "0.1.0").unwrap();
+    let mut running = std::process::Command::new(installation.bin.join(COMMAND))
+        .arg("text")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    for version in ["0.2.0", "0.3.0"] {
+        let next = temp.path().join(version);
+        fs::write(&next, version).unwrap();
+        install(&next, version).unwrap();
+        assert_eq!(
+            fs::read(installation.bin.join(COMMAND)).unwrap(),
+            version.as_bytes()
+        );
+    }
+    let versions = || {
+        fs::read_dir(installation.root().join("versions"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| !name.starts_with('.'))
+            .count()
+    };
+    assert_eq!(versions(), 2, "what is left of 0.1.0 passes for a version");
+    install(&first, "0.1.0").unwrap();
+    assert_eq!(installation.previous().unwrap(), "0.3.0");
+    assert!(running.try_wait().unwrap().is_none());
+    drop(running.stdin.take());
+    running.wait().unwrap();
+    // Once it ended, the next update removes what it kept.
+    let last = temp.path().join("0.4.0");
+    fs::write(&last, "0.4.0").unwrap();
+    install(&last, "0.4.0").unwrap();
+    let left = fs::read_dir(installation.root().join("versions")).unwrap();
+    assert_eq!(left.count(), 2);
 }

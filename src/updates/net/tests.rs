@@ -136,27 +136,31 @@ async fn an_asset_slower_in_all_than_its_idle_limit_still_comes_whole() {
 
 /// A key made for these tests alone, whose secret half was not kept: the
 /// fixtures below were signed once with it.
-const FIXTURE_KEY: &str = "RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p";
+const FIXTURE_KEY: &str = "RWRrEvKJ+rdp03dwZrZtWREQjtI8zF6bBTwRCtH5UGZ6UE6fr0gmRh1N";
 
 /// The fixture key's signature of the checksum file the fixture serves for
 /// each platform, whose name the file holds.
 fn fixture_signature() -> String {
     let (signature, global) = match TARGET {
         "x86_64-unknown-linux-gnu" => (
-            "RUQqrgpISR+AevRPsntdnj1yhgFfETFnMN2kIUem1+bCtuei5vwA4qbu0iMAaYnb57yPhFpvzcPX41R3iylinyBZ3G3hFaRTWgM=",
-            "tc7D8x31A2/IOjyZqz4vwojLXsWWE100gOWE1Ecx5TqQ56wUee1Qj/QRg0sHjYY61l/AW/eZsBLSSvpxEzQ6Bw==",
+            "RURrEvKJ+rdp0/V/RUxySiiOGhYpvpU7tik/CrfC0aS4S3f/d7agXn7iX0RcsuWceGNOt/knpV6v3IY3oXdaSG6GnbQbQPYSDgs=",
+            "3C+qrAnHTwIiIz9Z1UThd0LdUMRv4FzeHJcIIPThd+Kmirl3SsU2wJlzV6+CRFJNoqLM+IhPm+QrrLHttthYBQ==",
         ),
         "aarch64-unknown-linux-gnu" => (
-            "RUQqrgpISR+AehN+jegkRdnm+6NNN+nXh/0GIyeUGu1LF78V7AaP0E5r05ucNT+E649M3voZ0X40dv0/zCC6688l3423b1ljCQI=",
-            "jTSsFFkzOwDSFih1asvq/88NxtDR4ZOwL8HCdEyH2aCx1+DK+gf5ryLTuVa1lP299yl+pWuxn6R57YJCAtRGBA==",
+            "RURrEvKJ+rdp0yT2piMiH3RxJqVoEJJ/h2sVbZVkD7jYFESw5+pfUlMRaMp+Smt+XPsYBKbaYV+SwbdPVUUMuqgMDg7wFNerbgE=",
+            "RWtAviCtSdmaDa0aKvnOu9276loC0m7UQf52iEXAs1SdqS2iTwbvV7dBlIkJl7//e1/S1jmheRFP48KlC9s3Dg==",
         ),
         "x86_64-apple-darwin" => (
-            "RUQqrgpISR+AejVFHotc6OviANXh1kAoAnyfDDlWBw6ttnR9X7Lx23VFmin8SoapiPFNZ0Uch5zAw9k3UXj4dBQ5jJQMqxY5lQs=",
-            "XZdjIqTi0vCOg5tdxlGlzgJENjzmj1/LCTFtlVMQIuZ9PP+4aNl3CuZ/haiAoJLAxom9UO9V5ltSZY7OiZQRCw==",
+            "RURrEvKJ+rdp0/bcH/IjHZ5pqsmBXwRwG4+MxqcCCfBI/C9EdypZKNaq0j1HvzAOBq0vcYUwa7LYIqNwgFHQPAzUDs/akNaZsAo=",
+            "1Cc4NT+JjDVumvcUGC0mLiZiUaX8kZkiFrMEwLt4LqtHFolcrzRyCC5hRMeKjMiyt0jh8uSpLIRrrRUozbttBg==",
+        ),
+        "x86_64-pc-windows-msvc" => (
+            "RURrEvKJ+rdp00l1+ALXJRxAjQIp8Tq/09ryrRjNqgrTGNyQc1w4rIhgB8CsDvKd7Up5hmnM4P9Q4tKKZ0onu+4KZu3975SGgQM=",
+            "LdKPXhUTmpIwHRjuADA19DrEG3gfYmA8lrGizX5HxVRoQndzXjnkbtQwqicQGJnOBl9frDGWdmMOlJXoie6CCw==",
         ),
         _ => (
-            "RUQqrgpISR+AehIjgapwkIcqvHGdPiT76mRuj2dkGzXtZPXkIc9FD/pnPzDLXzdyMNJt7q1n0euWvqS6BHkhNgnBXVuIC3d22Ac=",
-            "dW+y55e9MurAscbMGwW7/YWwzqppiiR0v4Q//EcKtZYd/6lGSra2bpfnK2Joc1pv/Bp56EjO+dWUtxsjRFFJCA==",
+            "RURrEvKJ+rdp04dRQ/zt7Cxfvp4Swy6Y6L6d8JoObrEStCT5MJUyfWLIKAFey1F9p24oEkwHrSK96TVnqSBVzPuOLL22T80xhAo=",
+            "1sEzb9Yx3q/eCZXVMEJNuXbtvZPiuf9LXWeKNkgUPMyrJuhjKVoHdWhVDxJzKFskUIajguFvPD5sGEOb7++8Cg==",
         ),
     };
     format!("untrusted comment: fixture\n{signature}\ntrusted comment: fixture\n{global}\n")
@@ -164,15 +168,14 @@ fn fixture_signature() -> String {
 
 /// A release is installed only when the release key signed its checksum:
 /// one that comes with the binary, from the same place, vouches for nothing.
-#[cfg(unix)]
 #[test]
 fn a_checksum_is_believed_only_when_the_release_key_signed_it() {
     let hash = crate::digest::sha256_hex(b"fixture release binary");
-    let checksum = format!("{hash}  roomkit-code-v0.2.0-{TARGET}\n");
+    let checksum = format!("{hash}  {}\n", binary_name("v0.2.0"));
     let signature = fixture_signature();
     verify(FIXTURE_KEY, checksum.as_bytes(), &signature).unwrap();
     // Another binary's checksum, signed by nobody.
-    let forged = format!("{}  roomkit-code-v0.2.0-{TARGET}\n", "0".repeat(64));
+    let forged = format!("{}  {}\n", "0".repeat(64), binary_name("v0.2.0"));
     let refused = verify(FIXTURE_KEY, forged.as_bytes(), &signature).unwrap_err();
     assert!(
         refused
@@ -202,7 +205,7 @@ fn a_signature_written_by_the_minisign_command_is_accepted() {
 /// A release without its signature is no release to install.
 #[test]
 fn a_release_without_a_signature_is_not_valid() {
-    let name = format!("roomkit-code-v0.2.0-{TARGET}");
+    let name = binary_name("v0.2.0");
     let asset = |id, suffix: &str, size| Asset {
         id,
         name: format!("{name}{suffix}"),
@@ -236,12 +239,11 @@ fn the_embedded_release_key_is_a_minisign_public_key() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn github_fixture_checks_pair_size_integrity_and_never_follows_untrusted_redirects() {
     let data = b"fixture release binary";
     let hash = crate::digest::sha256_hex(data);
-    let name = format!("roomkit-code-v0.2.0-{TARGET}");
+    let name = binary_name("v0.2.0");
     let release = Release {
         tag_name: "v0.2.0".into(),
         draft: false,
@@ -353,7 +355,7 @@ const OTHER_SIGNATURE: &str = "untrusted comment: fixture\nRUQDL1d+eln49W6nocLnc
 async fn a_download_needs_a_checksum_its_signature_covers_naming_this_binary() {
     let data = b"fixture release binary";
     let forged = b"forged release binary";
-    let name = format!("roomkit-code-v0.2.0-{TARGET}");
+    let name = binary_name("v0.2.0");
     let checksum =
         |binary: &[u8], named: &str| format!("{}  {named}\n", crate::digest::sha256_hex(binary));
     let (unsigned, other) = (
@@ -434,7 +436,7 @@ async fn a_download_needs_a_checksum_its_signature_covers_naming_this_binary() {
 #[tokio::test]
 async fn only_a_release_that_would_update_this_build_must_be_signed() {
     for (tag, newer) in [("v0.0.1", false), ("v999.0.0", true)] {
-        let name = format!("roomkit-code-{tag}-{TARGET}");
+        let name = binary_name(tag);
         let release = Release {
             tag_name: tag.into(),
             draft: false,

@@ -1,10 +1,6 @@
 //! Application distribution policy. No model, provider, or tool participates in updates.
 #[cfg(target_os = "linux")]
 mod desktop_icon;
-#[cfg(unix)]
-mod install;
-#[cfg(windows)]
-#[path = "install_windows.rs"]
 mod install;
 mod net;
 #[cfg(test)]
@@ -70,6 +66,7 @@ enum Action {
 
 pub struct Updates {
     diagnostics: Arc<crate::diagnostics::Diagnostics>,
+    /// This program: in a managed installation, the file of its version.
     exe: PathBuf,
     installation: Option<Installation>,
     state: Mutex<State>,
@@ -114,7 +111,10 @@ impl Updates {
 
     pub fn new(diagnostics: Arc<crate::diagnostics::Diagnostics>) -> Arc<Self> {
         let exe = std::env::current_exe().unwrap_or_default();
-        let installation = crate::sync::blocking(|| Installation::detect(&exe));
+        let (installation, exe) = match crate::sync::blocking(|| Installation::detect(&exe)) {
+            Some((installation, version)) => (Some(installation), version),
+            None => (None, exe),
+        };
         Arc::new(Self {
             diagnostics,
             exe,
@@ -289,7 +289,7 @@ pub async fn cli(args: &crate::config::Cli, desktop: bool) -> Result<bool> {
     }
     let (exe, installation) = blocking(|| {
         let exe = std::env::current_exe()?;
-        let installation = Installation::detect(&exe).ok_or("This executable is not a managed installation. Use the release installer; Cargo and package-manager binaries are never replaced")?;
+        let (installation, exe) = Installation::detect(&exe).ok_or("This executable is not a managed installation. Use the release installer; Cargo and package-manager binaries are never replaced")?;
         installation.ensure_current(&exe)?;
         Ok((exe, installation))
     }).await?;
