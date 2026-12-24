@@ -2373,8 +2373,8 @@ the provider menu and revoke account access with **Sign out** in the account men
 ### Sending images
 
 In `/agents`, edit the agent and enable **Image input** only when its model
-supports vision. Press **Ctrl+V** with a screenshot/image in the desktop
-clipboard. Attachment labels appear above the input; **Alt+Backspace** removes
+supports vision. Press **Ctrl+V** (**Alt+V** on Windows) with a screenshot/image in the
+desktop clipboard. Attachment labels appear above the input; **Alt+Backspace** removes
 the last image and **Ctrl+C** clears the draft. Add a prompt or send an image
 alone with Enter. Text in the clipboard continues to paste as text.
 
@@ -2387,7 +2387,7 @@ unavailable-image marker. This applies to Gemini, vision-capable OpenRouter mode
 OpenAI-compatible Chat Completions, ChatGPT Responses, and local llama.cpp models with a vision projector.
 
 Image paste requires the native clipboard of the machine running the terminal
-(X11, a supported Wayland data-control compositor, or macOS). A remote SSH
+(X11, a supported Wayland data-control compositor, macOS or Windows). A remote SSH
 process cannot read your local desktop clipboard through terminal text paste.
 Images are sent only when the message is submitted. Slash commands and `!`
 commands cannot be submitted with images attached.
@@ -3069,7 +3069,10 @@ cargo build --release --locked
 ```
 
 Use Windows Terminal. A pasted text keeps its line breaks and is not sent until
-you press Enter.
+you press Enter. To attach an image from the clipboard, press Alt+V: Windows
+Terminal keeps Ctrl+V for its own paste, which ignores images. For a copied file,
+Ctrl+V sends the path. When the agent has **Image input**, the path of a PNG file
+attaches the image.
 
 The agent's commands, your `!` commands and command hooks run in the `sh` of Git
 for Windows, not in cmd or PowerShell. They take paths with `/`, such as

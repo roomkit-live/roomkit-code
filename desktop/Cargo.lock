@@ -5217,7 +5217,7 @@ dependencies = [
 [[package]]
 name = "roomkit-gui"
 version = "0.1.0"
-source = "git+https://github.com/roomkit-live/roomkit-gui?rev=4501d268370477a4efbce78f34fa1be4115c85da#4501d268370477a4efbce78f34fa1be4115c85da"
+source = "git+https://github.com/roomkit-live/roomkit-gui?rev=9f8a821e955c3345dda5bf42f3e93c7678a1c6e9#9f8a821e955c3345dda5bf42f3e93c7678a1c6e9"
 dependencies = [
  "base64 0.23.1",
  "cap-std",
@@ -5953,7 +5953,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5b09faa90c0d33a2f9605d52243967d3445c7109#5b09faa90c0d33a2f9605d52243967d3445c7109"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=7ec76f902ffa76975f45716644503c61db54f316#7ec76f902ffa76975f45716644503c61db54f316"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -5973,7 +5973,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-engine"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5b09faa90c0d33a2f9605d52243967d3445c7109#5b09faa90c0d33a2f9605d52243967d3445c7109"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=7ec76f902ffa76975f45716644503c61db54f316#7ec76f902ffa76975f45716644503c61db54f316"
 dependencies = [
  "base64 0.23.1",
  "png",
@@ -5994,7 +5994,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5b09faa90c0d33a2f9605d52243967d3445c7109#5b09faa90c0d33a2f9605d52243967d3445c7109"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=7ec76f902ffa76975f45716644503c61db54f316#7ec76f902ffa76975f45716644503c61db54f316"
 dependencies = [
  "serde",
  "serde_json",
@@ -6003,7 +6003,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=5b09faa90c0d33a2f9605d52243967d3445c7109#5b09faa90c0d33a2f9605d52243967d3445c7109"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=7ec76f902ffa76975f45716644503c61db54f316#7ec76f902ffa76975f45716644503c61db54f316"
 dependencies = [
  "roomkit-tui-protocol",
 ]

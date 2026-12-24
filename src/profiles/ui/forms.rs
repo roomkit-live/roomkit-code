@@ -585,6 +585,8 @@ fn agent_settings_fields(a: &Agent, scope: Scope, llama_cpp: bool) -> [FormField
             if a.vision { "enabled" } else { "disabled" },
             if llama_cpp {
                 "Requires a vision-capable GGUF. Its matching Hub projector downloads on first use. For a local file, place mmproj-F16.gguf beside the weights."
+            } else if cfg!(windows) {
+                "Enable only for models that accept images; Alt+V attaches a clipboard image"
             } else {
                 "Enable only for models that accept images; Ctrl+V attaches a clipboard image"
             },
