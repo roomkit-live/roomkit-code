@@ -154,6 +154,7 @@ def inspect_agents(find, process):
     assert find("List guides", Atspi.Role.CHECK_BOX).get_state_set().contains(Atspi.StateType.CHECKED)
     click(find("Close", button))
     select_setting(find, "Agents")
+    find("Add agent", button)
     original = find("Code", button)
     assert "In use" not in original.get_description()
     click(find("Activate Code", button))
@@ -211,6 +212,8 @@ def edit_connection(find):
     select_setting(find, "Agents")
     find("Add agent", button)
     select_setting(find, "Providers")
+    # The Agents page has a search field of the same name until it goes.
+    find("API and account connections", Atspi.Role.LABEL)
     click(find("Filter choices"))
     xdo("type", "absent fixture provider")
     find("No matching choices")
