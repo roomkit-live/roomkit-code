@@ -65,6 +65,9 @@ jobs:
           python3 scripts/check-session-key.py
           python3 scripts/check-session-titles.py --network
       - run: make msrv
+      - name: Check the minimum Rust version of Intel Macs
+        if: runner.os == 'macOS'
+        run: make msrv-intel
       - name: Remove temporary credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"

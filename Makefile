@@ -100,9 +100,16 @@ terminal-check:
 	python3 scripts/check-selection.py
 
 # Uzu requires Rust 1.98; builds for Intel Macs omit it.
-MSRV = $(if $(filter Darwin-x86_64,$(shell uname -s)-$(shell uname -m)),1.94.0,1.98.0)
+INTEL_MSRV = 1.94.1
+MSRV = $(if $(filter Darwin-x86_64,$(shell uname -s)-$(shell uname -m)),$(INTEL_MSRV),1.98.0)
 msrv:
 	rustup run --install $(MSRV) cargo test --locked --workspace
+
+# From an Apple Silicon Mac: only a release runs on an Intel one.
+.PHONY: msrv-intel
+msrv-intel:
+	rustup toolchain install $(INTEL_MSRV) --profile minimal --target x86_64-apple-darwin --no-self-update
+	rustup run $(INTEL_MSRV) cargo check --locked --workspace --all-targets --target x86_64-apple-darwin
 
 # Audit each shipped target separately. A union graph would also count
 # Uzu's Linux GPU dependencies in the macOS builds.

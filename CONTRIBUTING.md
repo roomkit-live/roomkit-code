@@ -1,6 +1,6 @@
 # Contributing
 
-Use the toolchain pinned in `rust-toolchain.toml`. The terminal requires Rust 1.98, or Rust 1.94 on Intel Macs.
+Use the toolchain pinned in `rust-toolchain.toml`. The terminal requires Rust 1.98, or Rust 1.94.1 on Intel Macs.
 On Linux, `make` installs the pinned Slang compiler for Uzu's Vulkan shaders. Before running `cargo` directly, run `export $(bash scripts/install-slang.sh)`.
 Apple Silicon builds require Xcode 27 or later with the Metal compiler. Install it with `xcodebuild -downloadComponent MetalToolchain`. Run `make check`, `make msrv` and `make audit` before delivery,
 and on Linux with Docker `make redis-check`: the executor pool and session group

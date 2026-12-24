@@ -249,7 +249,7 @@ Source builds and unrelated binaries are never overwritten by the updater.
 On Debian and Ubuntu, install `libasound2-dev`, `libclang-dev` and `pkg-config` before building. `make` downloads [Slang](https://shader-slang.org), which compiles Uzu's Vulkan shaders, into `~/.cache/roomkit-code`. To run `cargo` directly on Linux, first run `export $(bash scripts/install-slang.sh)`.
 
 Install [Rust with rustup](https://rustup.rs/). The repository selects its pinned
-toolchain. The terminal build requires Rust 1.98, or Rust 1.94 on Intel Macs. On Apple Silicon, install Xcode 27 or later and its Metal compiler with `xcodebuild -downloadComponent MetalToolchain` before building.
+toolchain. The terminal build requires Rust 1.98, or Rust 1.94.1 on Intel Macs. On Apple Silicon, install Xcode 27 or later and its Metal compiler with `xcodebuild -downloadComponent MetalToolchain` before building.
 
 ```sh
 git clone https://github.com/roomkit-live/roomkit-code.git
