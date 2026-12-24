@@ -37,7 +37,15 @@ async fn opening_account_menus_does_not_start_login_or_change_existing_connectio
         let serialized = serde_json::to_string(&events).unwrap();
         assert!(!serialized.contains("fixture-key"));
     }
-    assert!(app.profiles.accounts.auth.accounts().unwrap().is_empty());
+    assert!(
+        app.profiles
+            .accounts
+            .chatgpt()
+            .unwrap()
+            .accounts()
+            .unwrap()
+            .is_empty()
+    );
     assert!(!settings.state_dir.join("auth/accounts.json").exists());
     assert_eq!(
         std::fs::read(settings.state_dir.join("connections.json")).unwrap(),
@@ -96,7 +104,7 @@ fn oauth_accounts_cannot_forward_credentials_to_a_custom_endpoint_or_static_key_
 async fn missing_account_credentials_fail_safely_without_anonymous_fallback() {
     use roomkit_providers_openai::TokenSource;
     let directory = tempfile::tempdir().unwrap();
-    let auth = roomkit_auth::ChatGpt::new(directory.path().join("auth"), "Fixture App").unwrap();
+    let auth = crate::accounts::open_chatgpt(&directory.path().join("auth")).unwrap();
     let source = crate::accounts::Credential::ChatGpt(auth, uuid::Uuid::new_v4().to_string());
     assert_eq!(
         source.token().await.unwrap_err(),
@@ -133,7 +141,15 @@ async fn stale_callback_forms_are_refused_without_saving_their_secret() {
     .to_string();
     assert!(error.contains("sign-in form"));
     assert!(!error.contains("PRIVATE_CALLBACK"));
-    assert!(app.profiles.accounts.auth.accounts().unwrap().is_empty());
+    assert!(
+        app.profiles
+            .accounts
+            .chatgpt()
+            .unwrap()
+            .accounts()
+            .unwrap()
+            .is_empty()
+    );
     app.close().await.unwrap();
     let history = std::fs::read(&app._storage.database).unwrap();
     assert!(
@@ -143,6 +159,7 @@ async fn stale_callback_forms_are_refused_without_saving_their_secret() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn google_account_form_saves_only_the_reference_and_lists_models_with_its_token() {
     let root = tempfile::tempdir().unwrap();

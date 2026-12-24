@@ -34,9 +34,11 @@ impl WorkerArgs {
         if let Some(name) = &self.worker_name {
             return Ok(name.clone());
         }
-        Ok(super::identifier(
-            rustix::system::uname().nodename().to_str()?,
-        )?)
+        #[cfg(unix)]
+        let host = rustix::system::uname().nodename().to_str()?.to_owned();
+        #[cfg(windows)]
+        let host = std::env::var("COMPUTERNAME")?;
+        Ok(super::identifier(&host)?)
     }
     pub(crate) fn instance(&self) -> crate::Result<String> {
         Ok(format!(

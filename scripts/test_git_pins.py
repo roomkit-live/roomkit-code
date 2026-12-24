@@ -61,6 +61,21 @@ class RevisionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "conflicting revision"):
             pins.check(files)
 
+    def test_only_the_windows_accounts_take_a_second_revision(self):
+        auth = 'git = "https://example.org/roomkit-auth", rev = "' + OLD + '"'
+        files = example()
+        files[pins.CLI] += (f"[target.'cfg(unix)'.dependencies]\nroomkit-auth = {{ {auth} }}\n"
+                            f"[target.'cfg(windows)'.dependencies]\n{pins.WINDOWS_AUTH} = "
+                            f'{{ package = "roomkit-auth", {auth.replace(OLD, NEW)} }}\n')
+        both = package("roomkit-auth", "roomkit-auth")
+        both += both.replace(OLD, NEW)
+        for lock in pins.LOCKS:
+            files[lock] += both
+        pins.check(files)
+        files[pins.LOCKS[1]] += both.replace(NEW, "c" * 40)
+        with self.assertRaisesRegex(ValueError, "conflicting revision"):
+            pins.check(files)
+
     def test_rejects_unknown_ambiguous_and_partial_updates(self):
         for args in [[f"other={NEW}"], ["roomkit-rs=main"], [f"roomkit-rs={NEW}"] * 2]:
             with self.subTest(args=args), self.assertRaises(ValueError):

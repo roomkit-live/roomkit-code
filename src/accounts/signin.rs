@@ -17,7 +17,7 @@ impl Accounts {
         self.close().await;
         match service {
             Service::ChatGpt => {
-                self.open(room, service, self.auth.sign_in(account).await)
+                self.open(room, service, self.chatgpt()?.sign_in(account).await)
                     .await
             }
             Service::Google => {

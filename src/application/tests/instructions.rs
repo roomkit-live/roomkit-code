@@ -375,6 +375,7 @@ async fn a_change_only_retires_earlier_observations_of_its_path_and_keeps_rules(
 
 /// Two named pipes in `directory` that end together, once each has a reader:
 /// the commands reading them overlap however slowly the machine starts them.
+#[cfg(unix)]
 fn pipes_read_together(directory: &std::path::Path) -> [String; 2] {
     let pipes = ["first", "second"].map(|name| directory.join(name));
     let made = std::process::Command::new("mkfifo").args(&pipes).status();
@@ -388,6 +389,7 @@ fn pipes_read_together(directory: &std::path::Path) -> [String; 2] {
     paths
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn shell_inspections_overlap_and_a_mutation_separates_the_next_read() {
     let root = tempfile::tempdir().unwrap();

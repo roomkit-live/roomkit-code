@@ -107,6 +107,7 @@ fn an_incomplete_inventory_only_prevents_comparison_when_ignore_rules_change() {
     assert!(compare(root, &before, &after).is_none());
 }
 
+#[cfg(unix)]
 #[test]
 fn an_inventory_excludes_metadata_staging_and_symlinked_trees() {
     let root = tempfile::tempdir().unwrap();
@@ -123,7 +124,9 @@ fn an_inventory_excludes_metadata_staging_and_symlinked_trees() {
 /// Review finding: a command that rewrote a file with as many bytes and put
 /// its modification time back was reported as changing nothing. A digest was
 /// reused on the file's size and time alone, and a file past the digest limit
-/// was compared on them alone; its inode change time moved all the same.
+/// was compared on them alone; its inode change time moved all the same. The
+/// standard library reads no such time on Windows, where it is still missed.
+#[cfg(unix)]
 #[test]
 fn a_rewrite_restoring_size_and_modification_time_is_still_a_change() {
     let root = tempfile::tempdir().unwrap();

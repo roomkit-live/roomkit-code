@@ -160,6 +160,12 @@ pub(super) struct ShellFacts {
 const STOPPED_AT_TIMEOUT: &str =
     "A command is stopped after 10 seconds unless timeout_ms asks for more.";
 
+/// The shell commands run in, as the agent reads it.
+#[cfg(not(windows))]
+const SH: &str = "/bin/sh";
+#[cfg(windows)]
+const SH: &str = "the sh of Git for Windows (this machine runs Windows; cmd and PowerShell are programs to call by name, and paths take /, as in C:/Users)";
+
 /// What the agent reads of a command that reaches its timeout and moves to
 /// the background.
 const MOVED_AT_TIMEOUT: &str = "A command still running after 10 seconds, or the timeout_ms it asks for, is not stopped: it moves to the background as a process, and its result gives the process_id.";
@@ -391,6 +397,7 @@ fn render_instructions<'a>(
         .collect::<Vec<_>>()
         .join("\n\n")
         .replacen("{permissions}", &crate::permissions::summary(served), 1)
+        .replacen("{sh}", SH, 1)
         .replacen(
             "{shell_timeout}",
             if shell.moves_on_timeout {

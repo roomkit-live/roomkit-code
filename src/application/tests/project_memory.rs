@@ -1,5 +1,6 @@
 //! Persist an explicitly requested preference and recall it in another conversation.
 use super::*;
+use crate::resolve::Resolve as _;
 
 #[tokio::test]
 async fn an_explicit_preference_reaches_a_fresh_session_through_project_memory() {
@@ -23,9 +24,8 @@ async fn an_explicit_preference_reaches_a_fresh_session_through_project_memory()
     first.close().await.unwrap();
     drop(first);
 
-    let note =
-        crate::storage::project_directory(state.path(), &root.path().canonicalize().unwrap())
-            .join("memory/fruit.md");
+    let note = crate::storage::project_directory(state.path(), &root.path().resolved().unwrap())
+        .join("memory/fruit.md");
     assert!(
         std::fs::read_to_string(note)
             .unwrap()

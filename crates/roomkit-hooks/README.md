@@ -9,10 +9,10 @@ handler types and fields are rejected. `run` receives a validated `CommandHook`,
 working directory and JSON object. `interpret` returns `Continue`, `Deny` or `Ask`.
 `Continue` means continue the host's permission checks, never bypass them.
 
-Commands run through `/bin/sh -c` on Linux/macOS with JSON on stdin. Both output
+Commands run through `/bin/sh -c`, or the `sh` of Git for Windows, with JSON on stdin. Both output
 streams are drained concurrently and bounded to 32 KiB each. Inputs are bounded
 to 1 MiB. Timeouts are 1–30 seconds; configurations permit at most 60 seconds per
-event per source. Dropping execution kills its process group. Normal exit and
+event per source. Dropping execution kills its process group, or its job object on Windows. Normal exit and
 timeout also clean up background members of that group. Commands inherit the
 host's environment and user permissions; this is not a filesystem/network sandbox.
 Processes deliberately escaping their process group are outside this cleanup.

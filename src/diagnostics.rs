@@ -369,14 +369,14 @@ fn append(path: &Path, line: &str) -> std::io::Result<()> {
 /// when missing. `storage::private_file` opens a state file to read and
 /// replace; a log is only ever added to.
 fn log_file(path: &Path) -> std::io::Result<File> {
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     let file = crate::storage::open_regular(path, OpenOptions::new().append(true).create(true))?;
-    if file.metadata()?.nlink() != 1 {
+    if !crate::storage::directory::single_link(&file)? {
         return Err(std::io::Error::other(
             "Diagnostic log must have a single link",
         ));
     }
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     Ok(file)
 }
 

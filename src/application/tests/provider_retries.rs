@@ -34,7 +34,7 @@ async fn provider_timeouts_and_refusals_have_actionable_private_diagnostics() {
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         let router = Router::new().route(
             "/v1/chat/completions",
-            post(move || {
+            post(move |_request: axum::body::Bytes| {
                 let seen = seen.clone();
                 async move {
                     seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -124,7 +124,7 @@ async fn a_transient_provider_failure_is_tried_again_and_the_turn_completes() {
     let base = format!("http://{}/v1", listener.local_addr().unwrap());
     let router = Router::new().route(
         "/v1/chat/completions",
-        post(move || {
+        post(move |_request: axum::body::Bytes| {
             let seen = seen.clone();
             async move {
                 if seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {

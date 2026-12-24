@@ -160,6 +160,7 @@ fn simultaneous_trust_edits_preserve_both_choices() -> crate::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn a_review_rechecks_the_invoked_script_and_its_directory() -> crate::Result<()> {
     use std::{fs, os::unix::fs::symlink};
@@ -211,6 +212,7 @@ fn a_script_created_after_review_requires_a_new_approval() -> crate::Result<()> 
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn a_native_source_path_identifies_each_definition() -> crate::Result<()> {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};

@@ -19,7 +19,9 @@ impl ProviderFailure {
         let state = healthy.clone();
         let router = Router::new().route(
             "/v1/messages",
-            post(move || {
+            // A request left unread resets the connection, and Windows then
+            // loses the answer.
+            post(move |_request: axum::body::Bytes| {
                 let healthy = state.load(Ordering::SeqCst);
                 async move { response(status, message, streamed, healthy) }
             }),
@@ -219,7 +221,7 @@ async fn a_provider_s_refusal_reaches_the_view_in_its_own_words() {
         Select Global at https://opencode.ai/console/org_01ABC/settings/privacy#regions to use it.";
     let router = Router::new().route(
         "/v1/chat/completions",
-        post(|| async {
+        post(|_request: axum::body::Bytes| async {
             (
                 axum::http::StatusCode::BAD_REQUEST,
                 Json(json!({"error": {"type": "invalid_request_error", "message": WORDS}})),
@@ -337,7 +339,7 @@ async fn anthropic_thinking_without_an_answer_is_explained_and_can_be_retried() 
 async fn an_answer_the_provider_cannot_read_is_told_as_an_invalid_response() {
     let router = Router::new().route(
         "/v1/chat/completions",
-        post(|| async {
+        post(|_request: axum::body::Bytes| async {
             (
                 [("content-type", "text/event-stream")],
                 "data: {\"choices\": \"none\"}\n\ndata: [DONE]\n\n",
@@ -374,7 +376,7 @@ async fn an_answer_the_provider_cannot_read_is_told_as_an_invalid_response() {
 
 #[tokio::test]
 async fn llama_context_refusal_names_the_limits_in_the_view_and_diagnostics() {
-    let router = Router::new().route("/v1/chat/completions", post(|| async {
+    let router = Router::new().route("/v1/chat/completions", post(|_request: axum::body::Bytes| async {
         (axum::http::StatusCode::BAD_REQUEST, Json(json!({"error":{
             "type":"exceed_context_size_error", "code":400, "n_prompt_tokens":17969, "n_ctx":16384,
             "message":"request (17969 tokens) exceeds the available context size (16384 tokens), try increasing it"

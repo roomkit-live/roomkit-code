@@ -1,5 +1,9 @@
 //! RoomKit's development application: configuration and assembly live here.
 
+/// The accounts of [`accounts`], under one name on every system.
+#[cfg(windows)]
+extern crate roomkit_auth_windows as roomkit_auth;
+
 mod accounts;
 mod agent;
 mod application;
@@ -29,6 +33,7 @@ mod machines;
 mod messages;
 pub use messages::is_session_correspondence;
 mod names;
+mod opener;
 mod panel_action;
 mod permissions;
 pub use permissions::{PermissionSections, permission_sections};
@@ -39,6 +44,7 @@ mod project_memory;
 pub use tool_catalog::agent_profile_tools;
 mod providers;
 mod remote;
+mod resolve;
 mod services;
 mod sessions;
 mod shell;

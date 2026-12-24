@@ -207,7 +207,7 @@ impl Local {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "fixture failures should stop the test")]
     use super::*;

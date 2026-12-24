@@ -63,7 +63,7 @@ impl Service {
     pub(super) fn entries(self, accounts: &Accounts) -> Result<Vec<Entry>, String> {
         match self {
             Self::ChatGpt => accounts
-                .auth
+                .chatgpt()?
                 .accounts()
                 .map(|v| v.into_iter().map(Entry::from).collect()),
             Self::Google => accounts
@@ -76,7 +76,7 @@ impl Service {
 
     pub(super) async fn sign_out(self, accounts: &Accounts, id: &str) -> Result<SignOut, String> {
         match self {
-            Self::ChatGpt => accounts.auth.sign_out(id).await,
+            Self::ChatGpt => accounts.chatgpt()?.sign_out(id).await,
             Self::Google => accounts.google()?.sign_out(id).await,
         }
         .map_err(|e| e.to_string())
@@ -105,5 +105,9 @@ pub(super) fn google_client(path: &Path) -> Result<Google, String> {
     ) else {
         return Err("Google sign-in requires the publisher's Google OAuth client. Configure ROOMKIT_GOOGLE_CLIENT_ID and ROOMKIT_GOOGLE_CLIENT_SECRET or use a Gemini API key in /providers.".into());
     };
-    Google::new(path, id, secret).map_err(|e| e.to_string())
+    #[cfg(unix)]
+    let google = Google::new(path, id, secret);
+    #[cfg(windows)]
+    let google = Google::with_storage(path, id, secret, super::keychain());
+    google.map_err(super::unopened)
 }

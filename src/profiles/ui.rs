@@ -591,7 +591,7 @@ impl Profiles {
     ) -> Result<CommandResult, String> {
         let account = self
             .accounts
-            .auth
+            .chatgpt()?
             .accounts()
             .map_err(|e| e.to_string())?
             .into_iter()
@@ -599,7 +599,7 @@ impl Profiles {
             .ok_or("Unknown ChatGPT account")?;
         let models = self
             .accounts
-            .auth
+            .chatgpt()?
             .models(id)
             .await
             .map_err(|e| e.to_string())?;

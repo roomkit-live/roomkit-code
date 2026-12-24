@@ -51,8 +51,9 @@ pub struct Report {
 /// No user text is interpolated into the command. The command starts with
 /// the host variables named in `inherit_env` that are set, and no other:
 /// the host's credentials stay out of it unless the host lists them. Both
-/// streams are drained concurrently. Unix process groups are killed on timeout, normal exit and
-/// future cancellation; this is cleanup, not a sandbox against escaping children.
+/// streams are drained concurrently. The command's process group, or its job object on Windows,
+/// is stopped on timeout, normal exit and future cancellation; this is cleanup, not a sandbox
+/// against escaping children. Windows runs commands in the shell of Git for Windows.
 pub async fn run(
     hook: &CommandHook,
     cwd: &Path,
@@ -103,12 +104,8 @@ mod unix;
 #[cfg(unix)]
 use unix::execute;
 
-#[cfg(not(unix))]
-async fn execute(
-    _: &CommandHook,
-    _: &Path,
-    _: &[String],
-    _: &[u8],
-) -> (RunStatus, Vec<u8>, Vec<u8>) {
-    (RunStatus::Failed, Vec::new(), Vec::new())
-}
+#[cfg(windows)]
+mod windows;
+
+#[cfg(windows)]
+use windows::execute;

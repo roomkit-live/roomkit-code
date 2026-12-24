@@ -22,6 +22,7 @@ use roomkit::{ConversationStore, RoomKit, WeakRoomKit, model::RoomId};
 use roomkit_providers_sqlite::SqliteStore;
 use tokio::sync::{Mutex, OnceCell, broadcast, watch};
 
+use crate::resolve::slashed;
 use record::Record;
 pub(crate) use record::{Change, Effect};
 use snapshot::{Digests, Snapshot};
@@ -191,7 +192,7 @@ impl Files {
         std::iter::once(self.root.as_path())
             .chain(self.resolved.as_deref())
             .find_map(|root| path.strip_prefix(root).ok())
-            .map_or_else(|| path.to_string_lossy().into_owned(), snapshot::display)
+            .map_or_else(|| path.to_string_lossy().into_owned(), slashed)
     }
 
     fn slot(&self, room: &str) -> Slot {

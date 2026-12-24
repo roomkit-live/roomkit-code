@@ -28,7 +28,6 @@ roomkit-providers-local-audio = { version = "0.1.0-alpha.1", git = "https://gith
 # Match the ACP v1 schema of the RoomKit client used for interoperability tests.
 agent-client-protocol = { version = "~5.0.0", features = ["stdio"] }
 roomkit-hooks = { path = "crates/roomkit-hooks", version = "0.1.0" }
-roomkit-auth = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-auth", rev = "b275cb19aa8da0df181e7556df02c4745b69c236" }
 # Keep the engine source identical to the CLI and tools adapters.
 roomkit = { version = "0.5.0", git = "https://github.com/roomkit-live/roomkit-rs", rev = "ed3f142f2fc3da66251974d44c822520dee9302c" }
 # An event's plain text and the transcript's image references, which roomkit
@@ -43,22 +42,22 @@ roomkit-providers-anthropic = { version = "0.1.0-alpha.1", git = "https://github
 roomkit-providers-gemini = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "2f3402b5037245df6d51ff06419565510dafb56d", features = ["live"] }
 roomkit-providers-redis = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "2f3402b5037245df6d51ff06419565510dafb56d" }
 roomkit-providers-sqlite = { version = "0.1.0-alpha.1", git = "https://github.com/roomkit-live/roomkit-providers", rev = "2f3402b5037245df6d51ff06419565510dafb56d" }
-roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "713e2ede8fe86692d56da836ab2d067a9c351552", features = ["attachments"] }
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "713e2ede8fe86692d56da836ab2d067a9c351552" }
-roomkit-tools-memory = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-code = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-coding-agent = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-computer-use = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-fs = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-process = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-roomkit = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0", features = ["plans", "docs", "memory", "computer-use"] }
-roomkit-tools-plans = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
+roomkit-tui-engine = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "f6af4c777701d2b61acdd120af9f136cfd019bcf", features = ["attachments"] }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "f6af4c777701d2b61acdd120af9f136cfd019bcf" }
+roomkit-tools-memory = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-code = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-coding-agent = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-computer-use = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-fs = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-process = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-roomkit = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32", features = ["plans", "docs", "memory", "computer-use"] }
+roomkit-tools-plans = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
 # The application's own guide is served from local files only.
-roomkit-tools-docs = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0", features = ["files"] }
-roomkit-tools-core = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-agents = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-web = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0" }
-roomkit-tools-search = { version = "0.7.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "d076715c65271e3c8e8cd0722c05ba0c00037da0", default-features = false, features = ["exa"] }
+roomkit-tools-docs = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32", features = ["files"] }
+roomkit-tools-core = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-agents = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-web = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+roomkit-tools-search = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32", default-features = false, features = ["exa"] }
 redis = { version = "1.8.2", default-features = false, features = ["connection-manager", "tokio-rustls-comp"] }
 clap = { version = "4", features = ["derive", "env"] }
 serde = { version = "1", features = ["derive"] }
@@ -67,6 +66,8 @@ toml = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "signal", "fs", "net", "io-util"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 fs2 = "0.4"
+# Resolved paths as people write them on Windows, without `\\?\` first.
+dunce = "1"
 # PNG validation and encoding of private image attachments.
 base64 = "0.23"
 jiff = { version = "0.2", default-features = false, features = ["alloc"] }
@@ -88,8 +89,20 @@ futures-core = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
-rustix = { version = "1", features = ["fs", "system", "process"] }
 ignore = "0.4.34"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs", "system", "process"] }
+# The revision roomkit-providers uses.
+roomkit-auth = { version = "0.1.0", git = "https://github.com/roomkit-live/roomkit-auth", rev = "b275cb19aa8da0df181e7556df02c4745b69c236" }
+
+[target.'cfg(windows)'.dependencies]
+# Account tokens in Windows Credential Manager: 0.1.0, which keeps them in a
+# file, refuses Windows. One revision for every system, once roomkit-providers
+# moves to it.
+roomkit-auth-windows = { package = "roomkit-auth", version = "0.2.0", git = "https://github.com/roomkit-live/roomkit-auth", rev = "2937aa6e86a175e84866a941c106f5e5e1e9b8a9", features = ["keychain"] }
+# A file's identity and its number of names, which std does not tell.
+winapi-util = "0.1"
 
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 # RoomKit's Rust JSON representation of provider requests and streaming events.

@@ -208,14 +208,13 @@ async fn run(
             ..Default::default()
         },
     )?;
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    use crate::application::Signal;
+    let mut terminate = Signal::Terminate.listen()?;
     // A worker started under `nohup` keeps serving when its terminal closes.
     let mut hangup = if crate::application::hangup_ignored() {
         None
     } else {
-        Some(tokio::signal::unix::signal(
-            tokio::signal::unix::SignalKind::hangup(),
-        )?)
+        Some(Signal::Hangup.listen()?)
     };
     backend.serve(executor.clone()).await?;
     let mut presence = match args {
@@ -249,7 +248,7 @@ async fn run(
 }
 
 /// Waits for SIGHUP on `signals`; for ever when it is not listened for.
-async fn hung_up(signals: &mut Option<tokio::signal::unix::Signal>) {
+async fn hung_up(signals: &mut Option<crate::application::Listener>) {
     match signals {
         Some(signals) => {
             signals.recv().await;

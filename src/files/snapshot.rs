@@ -6,6 +6,8 @@ use ignore::WalkBuilder;
 use sha2::{Digest, Sha256};
 
 use super::Change;
+use crate::resolve::slashed;
+use crate::storage::directory::{self, Dir, Open};
 
 /// Files compared around one command. A larger project is not compared at all,
 /// rather than reporting a partial difference as complete.
@@ -101,7 +103,7 @@ fn inventory(root: &Path, limit: usize) -> Option<HashMap<String, File>> {
         let entry = entry.ok()?;
         if entry.file_type()?.is_file() {
             paths.insert(
-                display(entry.path().strip_prefix(root).ok()?),
+                slashed(entry.path().strip_prefix(root).ok()?),
                 File::from_metadata(&entry.metadata().ok()?),
             );
         }
@@ -120,7 +122,7 @@ impl Digests {
         &mut self,
         path: &str,
         stat: Stat,
-        root: &std::fs::File,
+        root: &Dir,
         relative: &Path,
         budget: &mut u64,
     ) -> Option<[u8; 32]> {
@@ -137,13 +139,8 @@ impl Digests {
         }
         // Reserve the extra byte that detects growth before opening the path.
         let remaining = budget.checked_sub(stat.len + 1)?;
-        let parent = crate::storage::directory::descend(root, relative.parent()?, false).ok()?;
-        let file = crate::storage::directory::file(
-            &parent,
-            relative.file_name()?,
-            rustix::fs::OFlags::RDONLY,
-        )
-        .ok()?;
+        let parent = root.descend(relative.parent()?, false).ok()?;
+        let file = parent.file(relative.file_name()?, Open::Read).ok()?;
         if File::from_metadata(&file.metadata().ok()?).stat != stat {
             return None;
         }
@@ -181,12 +178,12 @@ pub(super) fn take(root: &Path, digests: &mut Digests) -> Option<Snapshot> {
         else {
             continue;
         };
-        found.push((display(relative), metadata, entry.into_path()));
+        found.push((slashed(relative), metadata, entry.into_path()));
         if found.len() > LIMIT {
             return None;
         }
     }
-    let directory = crate::storage::directory::root(root).ok()?;
+    let directory = directory::root(root).ok()?;
     let mut budget = BUDGET;
     let files: HashMap<_, _> = found
         .into_iter()
@@ -200,14 +197,6 @@ pub(super) fn take(root: &Path, digests: &mut Digests) -> Option<Snapshot> {
         .collect();
     digests.0.retain(|path, _| files.contains_key(path));
     Some(Snapshot { files, known })
-}
-
-/// Workspace-relative, `/`-separated, as the file tools report paths.
-pub(super) fn display(path: &Path) -> String {
-    path.components()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/")
 }
 
 /// A changed rule can hide or reveal files that the command did not touch.

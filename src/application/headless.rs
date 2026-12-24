@@ -291,17 +291,17 @@ struct Signals {
 }
 
 fn listen() -> Result<Signals> {
-    use tokio::signal::unix::{SignalKind, signal};
+    use super::signals::Signal;
     let pending = Arc::new(AtomicBool::new(false));
     let received = Arc::new(AtomicU32::new(0));
     let exit = Arc::new(AtomicU8::new(INTERRUPTED));
     // Under `nohup` the launch goes on when its terminal closes.
-    let hangup = (!super::hangup_ignored()).then(SignalKind::hangup);
-    let kinds = [SignalKind::interrupt(), SignalKind::terminate()];
-    for kind in kinds.into_iter().chain(hangup) {
-        let code = 128 + kind.as_raw_value() as u8;
+    let hangup = (!super::hangup_ignored()).then_some(Signal::Hangup);
+    let kinds = [Signal::Interrupt, Signal::Terminate];
+    for signal in kinds.into_iter().chain(hangup) {
+        let code = 128 + signal.number();
         let first_exit = exit.clone();
-        let mut signals = signal(kind)?;
+        let mut signals = signal.listen()?;
         let (pending, received) = (pending.clone(), received.clone());
         tokio::spawn(async move {
             while signals.recv().await.is_some() {

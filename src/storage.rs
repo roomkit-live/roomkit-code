@@ -13,9 +13,9 @@ use std::{
 };
 
 use fs2::FileExt;
-use rustix::fs::{Mode, OFlags};
 
 use crate::Result;
+use directory::{Access, Dir, Open};
 
 pub(crate) struct Storage {
     pub database: PathBuf,
@@ -26,14 +26,32 @@ pub(crate) struct Storage {
 /// pre-exec duplicate must not keep the parent's open-file-description locked.
 pub(crate) struct FileLease(File);
 
+/// `WouldBlock` when another holds the lock: Windows has an error of its own
+/// for it, of no kind.
+fn contended(error: io::Error) -> io::Error {
+    if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
+        io::ErrorKind::WouldBlock.into()
+    } else {
+        error
+    }
+}
+
+pub(crate) fn try_lock_shared(file: &File) -> io::Result<()> {
+    FileExt::try_lock_shared(file).map_err(contended)
+}
+
+pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<()> {
+    FileExt::try_lock_exclusive(file).map_err(contended)
+}
+
 impl FileLease {
     pub fn shared(file: File) -> io::Result<Self> {
-        FileExt::try_lock_shared(&file)?;
+        try_lock_shared(&file)?;
         Ok(Self(file))
     }
 
     pub fn exclusive(file: File) -> std::io::Result<Self> {
-        FileExt::try_lock_exclusive(&file)?;
+        try_lock_exclusive(&file)?;
         Ok(Self(file))
     }
 
@@ -45,7 +63,7 @@ impl FileLease {
     fn wait_for_file(file: File) -> io::Result<Self> {
         let deadline = Instant::now() + Duration::from_millis(250);
         loop {
-            match FileExt::try_lock_exclusive(&file) {
+            match try_lock_exclusive(&file) {
                 Ok(()) => return Ok(Self(file)),
                 Err(error)
                     if error.kind() == io::ErrorKind::WouldBlock && Instant::now() < deadline =>
@@ -61,7 +79,7 @@ impl FileLease {
     pub async fn exclusive_async(file: File) -> io::Result<Self> {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            match FileExt::try_lock_exclusive(&file) {
+            match try_lock_exclusive(&file) {
                 Ok(()) => return Ok(Self(file)),
                 Err(error)
                     if error.kind() == io::ErrorKind::WouldBlock && Instant::now() < deadline =>
@@ -89,29 +107,19 @@ pub(crate) fn project_directory(state_dir: &Path, workspace: &Path) -> PathBuf {
 impl Storage {
     pub fn open(state_dir: &Path, workspace: &Path) -> Result<Self> {
         let directory = project_directory(state_dir, workspace);
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(state_dir)?;
+        directory::create_private(state_dir)?;
         let state = directory::root(state_dir)?;
-        let mode = Some(Mode::from_raw_mode(0o700));
-        let projects = directory::child(&state, "projects".as_ref(), mode)?;
-        let project = directory::child(
-            &projects,
+        let private = Some(Access::Private);
+        let projects = state.child("projects".as_ref(), private)?;
+        let project = projects.child(
             directory.file_name().ok_or("Missing project directory")?,
-            mode,
+            private,
         )?;
-        project.set_permissions(std::fs::Permissions::from_mode(0o700))?;
-        let sessions = directory::child(&project, "session-locks".as_ref(), mode)?;
-        sessions.set_permissions(std::fs::Permissions::from_mode(0o700))?;
+        project.make_private()?;
+        let sessions = project.child("session-locks".as_ref(), private)?;
+        sessions.make_private()?;
         let database = directory.join("history.sqlite3");
-        directory::file_with_mode(
-            &project,
-            "history.sqlite3".as_ref(),
-            OFlags::RDWR | OFlags::CREATE,
-            Mode::from_raw_mode(0o600),
-        )?;
+        project.private_file("history.sqlite3".as_ref(), Open::Write)?;
         Ok(Self {
             database,
             sessions: Arc::new(SessionLeases {
@@ -139,7 +147,7 @@ impl Storage {
 pub(crate) const SESSION_BUSY: &str = "This conversation is open in another RoomKit Code instance. Choose another session or close that instance";
 
 pub(crate) struct SessionLeases {
-    directory: File,
+    directory: Dir,
     // Sessions remain open across view changes, including their hooks and jobs.
     // None means shutdown finished: no stale handler may reclaim a session.
     leases: Mutex<Option<HashMap<String, FileLease>>>,
@@ -165,12 +173,12 @@ impl SessionLeases {
     fn reserve(&self, id: &str, removal: bool) -> io::Result<Option<SessionClaim>> {
         let admission = self.open_lock(
             &format!("admit-{}.lock", crate::digest::sha256_hex(id)),
-            OFlags::RDWR | OFlags::CREATE,
+            Open::Write,
         )?;
         let locked = if removal {
-            FileExt::try_lock_exclusive(&admission)
+            try_lock_exclusive(&admission)
         } else {
-            FileExt::try_lock_shared(&admission)
+            try_lock_shared(&admission)
         };
         if let Err(error) = locked {
             return if error.kind() == io::ErrorKind::WouldBlock {
@@ -195,7 +203,7 @@ impl SessionLeases {
             }));
         }
         let name = format!("{}.lock", crate::digest::sha256_hex(id));
-        match FileLease::exclusive(self.open_lock(&name, OFlags::RDWR | OFlags::CREATE)?) {
+        match FileLease::exclusive(self.open_lock(&name, Open::Write)?) {
             Ok(lease) => Ok(Some(SessionClaim {
                 id: id.into(),
                 lease: Some(lease),
@@ -226,20 +234,15 @@ impl SessionLeases {
         Ok(())
     }
 
-    fn open_lock(&self, name: &str, flags: OFlags) -> io::Result<File> {
-        directory::file_with_mode(
-            &self.directory,
-            name.as_ref(),
-            flags,
-            Mode::from_raw_mode(0o600),
-        )
+    fn open_lock(&self, name: &str, open: Open) -> io::Result<File> {
+        self.directory.private_file(name.as_ref(), open)
     }
 
     /// A live interactive receiver holds this for its lifetime. Older binaries and
     /// unattended launches can own a session without accepting correspondence.
     pub fn listen(&self, id: &str) -> io::Result<FileLease> {
         let name = format!("messages-{}.lock", crate::digest::sha256_hex(id));
-        FileLease::exclusive_wait(self.open_lock(&name, OFlags::RDWR | OFlags::CREATE)?)
+        FileLease::exclusive_wait(self.open_lock(&name, Open::Write)?)
     }
 
     pub fn accepts_messages(&self, id: &str) -> io::Result<bool> {
@@ -247,12 +250,12 @@ impl SessionLeases {
     }
 
     fn lock_held(&self, name: &str) -> io::Result<bool> {
-        let file = match self.open_lock(name, OFlags::RDONLY) {
+        let file = match self.open_lock(name, Open::Read) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
             Err(e) => return Err(e),
         };
-        match FileExt::try_lock_shared(&file) {
+        match try_lock_shared(&file) {
             Ok(()) => FileExt::unlock(&file).map(|()| false),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(true),
             Err(e) => Err(e),
@@ -330,11 +333,7 @@ pub(crate) fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
 
 /// Apply the file type check to the descriptor that the caller will use.
 pub(crate) fn open_regular(path: &Path, options: &mut OpenOptions) -> io::Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    options
-        .mode(0o600)
-        .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32);
-    let file = options.open(path)?;
+    let file = directory::no_follow(options).open(path)?;
     if !file.metadata()?.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

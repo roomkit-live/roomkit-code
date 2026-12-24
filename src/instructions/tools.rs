@@ -1,4 +1,5 @@
 use super::*;
+use crate::resolve::slashed;
 use roomkit_ai::Tool;
 use roomkit_tools_coding_agent::middleware::{self, WorkspaceInstructions};
 
@@ -19,7 +20,7 @@ impl Instructions {
         }
         match path.strip_prefix(&self.workspace) {
             Ok(inside) if inside.as_os_str().is_empty() => ".".to_owned(),
-            Ok(inside) => inside.to_string_lossy().into_owned(),
+            Ok(inside) => slashed(inside),
             Err(_) => target.to_owned(),
         }
     }

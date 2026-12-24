@@ -12,14 +12,13 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 
 use crate::Result;
 
 /// A signal that ends the launch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Signal {
+pub(crate) enum Signal {
     Terminate = 1,
     /// The terminal is gone: nothing can be written to it any more, and
     /// the view that reads it may never return.
@@ -27,9 +26,83 @@ pub(super) enum Signal {
     Interrupt = 3,
 }
 
+/// What the system sends for a [`Signal`].
+pub(crate) struct Listener {
+    #[cfg(unix)]
+    signal: tokio::signal::unix::Signal,
+    #[cfg(windows)]
+    event: windows::Event,
+}
+
+impl Listener {
+    /// Waits for the next one; `None` once the runtime listens no more.
+    pub(crate) async fn recv(&mut self) -> Option<()> {
+        #[cfg(unix)]
+        return self.signal.recv().await;
+        #[cfg(windows)]
+        return self.event.recv().await;
+    }
+}
+
+/// Windows has no signals, but tells a program in a console what happens to
+/// it. Ctrl+Break and the end of the session ask it to end, as SIGTERM does.
+#[cfg(windows)]
+mod windows {
+    use tokio::signal::windows as console;
+
+    pub(super) enum Event {
+        Interrupt(console::CtrlC),
+        Closed(console::CtrlClose),
+        End(console::CtrlBreak, console::CtrlShutdown),
+    }
+
+    impl Event {
+        pub(super) fn of(signal: super::Signal) -> std::io::Result<Self> {
+            Ok(match signal {
+                super::Signal::Interrupt => Self::Interrupt(console::ctrl_c()?),
+                super::Signal::Hangup => Self::Closed(console::ctrl_close()?),
+                super::Signal::Terminate => {
+                    Self::End(console::ctrl_break()?, console::ctrl_shutdown()?)
+                }
+            })
+        }
+
+        pub(super) async fn recv(&mut self) -> Option<()> {
+            match self {
+                Self::Interrupt(event) => event.recv().await,
+                Self::Closed(event) => event.recv().await,
+                Self::End(broken, shutdown) => tokio::select! {
+                    event = broken.recv() => event,
+                    event = shutdown.recv() => event,
+                },
+            }
+        }
+    }
+}
+
 impl Signal {
+    /// Listens for this signal, which then no longer ends the process.
+    pub(crate) fn listen(self) -> std::io::Result<Listener> {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            let kind = match self {
+                Self::Terminate => SignalKind::terminate(),
+                Self::Hangup => SignalKind::hangup(),
+                Self::Interrupt => SignalKind::interrupt(),
+            };
+            let signal = signal(kind)?;
+            Ok(Listener { signal })
+        }
+        #[cfg(windows)]
+        {
+            let event = windows::Event::of(self)?;
+            Ok(Listener { event })
+        }
+    }
+
     /// The signal's number.
-    fn number(self) -> u8 {
+    pub(super) fn number(self) -> u8 {
         match self {
             Self::Terminate => 15,
             Self::Hangup => 1,
@@ -97,13 +170,8 @@ pub(super) fn listen() -> Result<Signals> {
     let (first, received) = watch::channel(0);
     let first = Arc::new(first);
     let count = Arc::new(AtomicU8::new(0));
-    let kinds = [
-        (SignalKind::terminate(), Signal::Terminate),
-        (SignalKind::hangup(), Signal::Hangup),
-        (SignalKind::interrupt(), Signal::Interrupt),
-    ];
-    for (kind, signalled) in kinds {
-        let mut signals = signal(kind)?;
+    for signalled in [Signal::Terminate, Signal::Hangup, Signal::Interrupt] {
+        let mut signals = signalled.listen()?;
         let (first, count) = (first.clone(), count.clone());
         tokio::spawn(async move {
             while signals.recv().await.is_some() {
@@ -132,6 +200,9 @@ pub(super) fn listen() -> Result<Signals> {
 /// forbids unsafe code. A child inherits an ignored signal, and only that:
 /// a shell that sends itself SIGHUP lives to answer when it is ignored.
 pub(crate) fn hangup_ignored() -> bool {
+    if cfg!(windows) {
+        return false;
+    }
     let probe = std::process::Command::new("/bin/sh")
         .args(["-c", "kill -HUP $$; echo ignored"])
         .stdin(std::process::Stdio::null())

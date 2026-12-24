@@ -153,6 +153,8 @@ async fn gguf_search_download_retry_select_and_offline_resume() {
             app.view = *view;
             let path = cache_dir.join("models--example--coder/snapshots").join(REV);
             assert_eq!(std::fs::read(path.join(LAST)).unwrap(), b"two");
+            // Windows lets few users create a link: it may be another name of the blob.
+            #[cfg(unix)]
             assert_eq!(
                 std::fs::read_link(path.join(LAST)).unwrap(),
                 std::path::Path::new("../../../blobs").join(crate::digest::sha256_hex(b"two"))
@@ -415,6 +417,7 @@ async fn hub_vision_profile_can_be_saved_and_reopened_offline_without_a_projecto
         .await;
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn llama_server_path_can_be_saved_corrected_and_cleared_on_the_connection() {
     use std::os::unix::fs::PermissionsExt;

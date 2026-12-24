@@ -90,6 +90,17 @@ skip = [
     { crate = "windows_x86_64_gnu@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
     { crate = "windows_x86_64_gnullvm@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
     { crate = "windows_x86_64_msvc@=0.52.6", reason = "windows-targets 0.42 uses its matching architecture crate" },
+    # Windows only.
+    { crate = "roomkit-auth@=0.2.0", reason = "Windows keeps account tokens in Credential Manager; roomkit-providers still uses 0.1" },
+    { crate = "windows@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-collections@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-core@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-future@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-link@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-numerics@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-result@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-strings@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-threading@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
 ]
 deny = [
     { crate = "rand@=0.8.8", wrappers = ["oauth2"] },
@@ -136,7 +147,8 @@ deny = [
     { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },
     { crate = "nix@0.31", wrappers = ["roomkit-mcp", "roomkit-acp", "zip"] },
     { crate = "untrusted@0.7", wrappers = ["aws-lc-rs"] },
-    { crate = "windows-sys@0.52", wrappers = ["ring"] },
+    { crate = "windows-sys@0.52", wrappers = ["arboard", "fs_at", "ring", "rustls-platform-verifier", "tempfile", "winapi-util"] },
+    { crate = "windows@0.62", wrappers = ["cpal", "trash"] },
     { crate = "jni@=0.21.1", wrappers = ["cpal"] },
     { crate = "jni-sys@=0.3.1", wrappers = ["jni", "ndk", "ndk-sys"] },
     { crate = "thiserror@=1.0.69", wrappers = ["jni", "llm_json", "ndk", "oauth2"] },

@@ -71,6 +71,7 @@ async fn refreshed_snapshots_report_changes_removals_and_empty_override_fallback
     assert!(removed.scoped().contains("including removals"));
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn invalid_oversize_and_symlink_files_are_visible_without_disclosure_or_fallback() {
     let root = tempfile::tempdir().unwrap();

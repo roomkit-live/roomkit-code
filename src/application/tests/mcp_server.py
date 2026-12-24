@@ -21,13 +21,13 @@ for line in sys.stdin:
         # updated, it stops on a handshake that no discovery precedes.
         updated = Path(pid_path).with_suffix(".updated").exists()
         if method == "server/discover":
-            with open(trace_path, "a") as trace:
+            with open(trace_path, "a", newline="\n") as trace:
                 trace.write("discover\n")
             discovered = True
         if method == ("initialize" if updated else "server/discover") and discovered != updated:
             sys.exit(1)
     if method == "notifications/cancelled":
-        with open(trace_path, "a") as trace:
+        with open(trace_path, "a", newline="\n") as trace:
             trace.write("cancelled\n")
         continue
     if "id" not in request:
@@ -60,7 +60,7 @@ for line in sys.stdin:
             result["tools"][0]["outputSchema"] = {"type": "object", "required": ["value"]}
     elif method == "tools/call":
         name = request["params"]["name"]
-        with open(trace_path, "a") as trace:
+        with open(trace_path, "a", newline="\n") as trace:
             trace.write(name + "\n")
         if name == "slow":
             continue
@@ -90,7 +90,7 @@ for line in sys.stdin:
             assert set(args) == {"scope", "max_bytes", "input"} and args["max_bytes"] == 262144
             assert len(args["scope"]) == 64
             action = args["input"]["action"]
-            with open(trace_path, "a") as trace:
+            with open(trace_path, "a", newline="\n") as trace:
                 trace.write(action + "\n")
             note = {"id": "ci", "title": "CI runner", "revision": "r1"}
             if action == "read":

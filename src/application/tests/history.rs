@@ -1,5 +1,6 @@
 //! Durable session history, attachment ownership and automatic drafts.
 use super::*;
+use crate::resolve::Resolve as _;
 
 #[tokio::test]
 async fn histories_are_scoped_to_project_and_session_and_storage_has_one_owner() {
@@ -18,7 +19,7 @@ async fn histories_are_scoped_to_project_and_session_and_storage_has_one_owner()
     assert!(app.session().snapshot().await.unwrap().items.is_empty());
     app.close().await.unwrap();
     drop(app);
-    settings.workspace = second.path().canonicalize().unwrap();
+    settings.workspace = second.path().resolved().unwrap();
     settings.session = Some("main".into());
     let app = Application::open(&settings, String::new()).await.unwrap();
     assert!(app.session().snapshot().await.unwrap().items.is_empty());

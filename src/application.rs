@@ -17,7 +17,7 @@ mod gate;
 pub(crate) mod headless;
 mod integrations;
 mod signals;
-pub(crate) use signals::hangup_ignored;
+pub(crate) use signals::{Listener, Signal, hangup_ignored};
 
 use crate::names::TERMINAL;
 

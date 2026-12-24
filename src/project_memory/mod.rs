@@ -9,6 +9,7 @@ pub(crate) use history::History;
 pub(crate) use provider::AgentProvider;
 pub(crate) use view::View;
 
+use crate::resolve::Resolve;
 use crate::{config::Settings, profiles::mcp::Service};
 use roomkit_tools_core::ToolError;
 use roomkit_tools_memory::{FileMemory, MemoryBackend, MemoryFuture, MemoryInput, MemoryTool};
@@ -50,10 +51,10 @@ impl Config {
 
 async fn project_root(workspace: &Path) -> Result<PathBuf, String> {
     let workspace = workspace
-        .canonicalize()
+        .resolved()
         .map_err(|_| "Cannot resolve workspace for memory")?;
     tokio::task::spawn_blocking(move || {
-        let home = std::env::home_dir().and_then(|p| p.canonicalize().ok());
+        let home = std::env::home_dir().and_then(|p| p.resolved().ok());
         repository_scope(&workspace, home.as_deref()).unwrap_or(workspace)
     })
     .await
@@ -75,7 +76,7 @@ fn repository_scope(workspace: &Path, home: Option<&Path>) -> Option<PathBuf> {
             Err(_) => return None,
         };
         if metadata.is_dir() {
-            return (marker.join("HEAD").is_file() && marker.canonicalize().ok()? == marker)
+            return (marker.join("HEAD").is_file() && marker.resolved().ok()? == marker)
                 .then_some(marker);
         }
         if !metadata.is_file() {
@@ -83,28 +84,34 @@ fn repository_scope(workspace: &Path, home: Option<&Path>) -> Option<PathBuf> {
         }
         let admin = directory
             .join(git_path(&marker, b"gitdir: ")?)
-            .canonicalize()
+            .resolved()
             .ok()?;
         let common = admin
             .join(git_path(&admin.join("commondir"), b"")?)
-            .canonicalize()
+            .resolved()
             .ok()?;
         if admin.parent()? != common.join("worktrees") {
             return None;
         }
         let backlink = admin.join(git_path(&admin.join("gitdir"), b"")?);
-        return (backlink.canonicalize().ok()? == marker).then_some(common);
+        return (backlink.resolved().ok()? == marker).then_some(common);
     }
     None
 }
 
 fn git_path(file: &Path, prefix: &[u8]) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStrExt;
     let bytes = crate::storage::read_regular(file, 16 * 1024).ok()?;
     let path = bytes.strip_prefix(prefix)?;
     let path = path.strip_suffix(b"\n").unwrap_or(path);
     let path = path.strip_suffix(b"\r").unwrap_or(path);
-    (!path.is_empty()).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(path)))
+    if path.is_empty() {
+        return None;
+    }
+    #[cfg(unix)]
+    let path: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(path);
+    #[cfg(windows)]
+    let path = std::str::from_utf8(path).ok()?;
+    Some(PathBuf::from(path))
 }
 
 pub(crate) async fn bind(

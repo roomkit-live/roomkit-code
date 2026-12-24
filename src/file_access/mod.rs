@@ -6,6 +6,7 @@ mod scratch;
 mod tests;
 mod tools;
 
+use crate::resolve::Resolve;
 use crate::storage::{FileLease, document::Document};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -55,16 +56,20 @@ pub(crate) struct FileAccess {
 
 impl FileAccess {
     pub fn new(root: &Path, state: &Path, private: &Path) -> std::io::Result<Self> {
-        Self::with_temp(root, state, private, Path::new("/tmp"))
+        if cfg!(windows) {
+            Self::with_temp(root, state, private, &std::env::temp_dir())
+        } else {
+            Self::with_temp(root, state, private, Path::new("/tmp"))
+        }
     }
 
     fn with_temp(root: &Path, state: &Path, private: &Path, temp: &Path) -> std::io::Result<Self> {
         Ok(Self {
-            temp_parent: temp.canonicalize()?,
+            temp_parent: temp.resolved()?,
             temp_display: temp.join("roomkit-code"),
-            root: root.canonicalize()?,
-            state: state.canonicalize()?,
-            private: private.canonicalize()?,
+            root: root.resolved()?,
+            state: state.resolved()?,
+            private: private.resolved()?,
             forms: Mutex::default(),
         })
     }
@@ -82,9 +87,7 @@ impl FileAccess {
         {
             return Err("Enter an absolute folder path without '..'.".into());
         }
-        let path = given
-            .canonicalize()
-            .map_err(|_| "Cannot open that folder.")?;
+        let path = given.resolved().map_err(|_| "Cannot open that folder.")?;
         if !path.is_dir() {
             return Err("Choose an existing folder.".into());
         }
@@ -165,7 +168,7 @@ impl FileAccess {
                 }
                 if let Some(current) = current.filter(|r| r.scratch) {
                     let scratch = self.scratch(id, current.temporary_scratch);
-                    lease = Some(scratch.open_current().and_then(FileLease::shared).map_err(
+                    lease = Some(scratch.open_current().and_then(|dir| dir.share()).map_err(
                         |e| format!("Cannot use the conversation scratchpad: {e}. Check /access."),
                     )?);
                     let root = (scratch.path(true), scratch.path(false));

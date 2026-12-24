@@ -45,6 +45,9 @@ You can also [build from source](#desktop-window) or download a
 | Linux | x86-64, ARM64 | glibc 2.35, libstdc++ and the ALSA runtime (`libasound.so.2`) |
 | macOS | Intel, Apple Silicon | macOS 12 |
 
+On Windows, you can build the terminal interface from source. It is
+experimental: see [Windows](USER_GUIDE.md#windows-experimental).
+
 Starting with 0.12.0, the [desktop window](#desktop-window) uses Metal on macOS
 and requires a Vulkan driver on Linux. The terminal works without a display.
 

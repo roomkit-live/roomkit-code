@@ -269,9 +269,22 @@ async fn execute_command(
 }
 
 fn alive(root: &std::path::Path, id: &str) -> bool {
-    let pid = std::fs::read_to_string(root.join(format!("{id}.pid"))).unwrap();
+    running(&std::fs::read_to_string(root.join(format!("{id}.pid"))).unwrap())
+}
+
+fn running(pid: &str) -> bool {
+    if cfg!(windows) {
+        let filter = format!("PID eq {pid}");
+        let listed = std::process::Command::new("tasklist")
+            .args(["/NH", "/FI", &filter])
+            .output()
+            .unwrap();
+        return String::from_utf8_lossy(&listed.stdout)
+            .split_whitespace()
+            .any(|word| word == pid);
+    }
     std::process::Command::new("kill")
-        .args(["-0", &pid])
+        .args(["-0", pid])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
@@ -1177,14 +1190,7 @@ async fn editing_a_live_mcp_server_reconnects_and_preserves_custom_or_disabled_t
         previous,
         std::fs::read_to_string(root.path().join("demo.pid")).unwrap()
     );
-    assert!(
-        !std::process::Command::new("kill")
-            .args(["-0", &previous])
-            .stderr(std::process::Stdio::null())
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(!running(&previous));
     let selected = app.profiles.tools("code").await;
     assert!(selected.iter().any(|t| t.name == "mcp__demo__read"));
     assert!(!selected.iter().any(|t| t.name == "mcp__demo__danger"));

@@ -1,6 +1,10 @@
 //! Application distribution policy. No model, provider, or tool participates in updates.
 #[cfg(target_os = "linux")]
 mod desktop_icon;
+#[cfg(unix)]
+mod install;
+#[cfg(windows)]
+#[path = "install_windows.rs"]
 mod install;
 mod net;
 #[cfg(test)]
@@ -8,6 +12,7 @@ mod tests;
 mod ui;
 
 use crate::Result;
+use crate::resolve::Resolve;
 use install::Installation;
 use net::{GitHub, Release};
 use serde::{Deserialize, Serialize};
@@ -262,7 +267,7 @@ pub async fn cli(args: &crate::config::Cli, desktop: bool) -> Result<bool> {
             }
             std::fs::create_dir_all(&bin)?;
             let installation = Installation {
-                bin: bin.canonicalize()?,
+                bin: bin.resolved()?,
             };
             let exe = std::env::current_exe()?;
             let hash = install::digest(&exe)?;

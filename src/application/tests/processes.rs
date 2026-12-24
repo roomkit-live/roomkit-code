@@ -482,9 +482,15 @@ async fn a_shell_command_in_the_background_is_a_listed_process_of_its_agent() {
         .unwrap();
     assert_eq!(started.data.process_id.as_deref(), Some("p1"));
     // Moved there, still running at its timeout, rather than stopped.
+    // Git's `sh` starts slowly on Windows.
+    let (timeout, command) = if cfg!(windows) {
+        (3000, "echo compiling; sleep 5; echo built")
+    } else {
+        (100, "echo compiling; sleep 0.5; echo built")
+    };
     let build = roomkit_tools_process::ShellInput {
-        timeout_ms: std::num::NonZeroU64::new(100),
-        ..roomkit_tools_process::ShellInput::new("echo compiling; sleep 0.5; echo built")
+        timeout_ms: std::num::NonZeroU64::new(timeout),
+        ..roomkit_tools_process::ShellInput::new(command)
     };
     let moved = resources
         .shell
@@ -496,13 +502,7 @@ async fn a_shell_command_in_the_background_is_a_listed_process_of_its_agent() {
     // Listed with the agent's own processes, as /processes shows them.
     let listed = resources.processes.observe().await;
     let commands: Vec<_> = listed.iter().map(|job| job.command.as_str()).collect();
-    assert_eq!(
-        commands,
-        [
-            "sleep 0.3; echo served",
-            "echo compiling; sleep 0.5; echo built"
-        ]
-    );
+    assert_eq!(commands, ["sleep 0.3; echo served", command]);
     assert!(
         listed
             .iter()
@@ -510,12 +510,13 @@ async fn a_shell_command_in_the_background_is_a_listed_process_of_its_agent() {
     );
     asked_about(
         &mock,
-        "Background process p2 (`echo compiling; sleep 0.5; echo built`) exited with code 0 after",
+        &format!("Background process p2 (`{command}`) exited with code 0 after"),
     )
     .await;
     app.close().await.unwrap();
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn closing_the_application_stops_what_a_shell_command_left_running() {
     let root = tempfile::tempdir().unwrap();

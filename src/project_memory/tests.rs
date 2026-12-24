@@ -3,6 +3,7 @@
     reason = "Failures on temporary repositories and memory calls fail the test"
 )]
 use super::*;
+use crate::resolve::Resolve as _;
 use roomkit_ai::{
     AiContentPart, AiContext, AiMessage, AiMessageContent, AiRole, AiToolResultPart, Tool,
     memory::estimate_context_tokens,
@@ -270,7 +271,7 @@ async fn a_note_fitted_again_still_says_what_it_leaves_out() {
 #[tokio::test]
 async fn only_registered_checkouts_share_the_primary_memory_scope() {
     let temp = tempfile::tempdir().unwrap();
-    let home = temp.path().canonicalize().unwrap();
+    let home = temp.path().resolved().unwrap();
     git(&home, &["init", "-q"]);
     let child = home.join("independent");
     std::fs::create_dir(&child).unwrap();

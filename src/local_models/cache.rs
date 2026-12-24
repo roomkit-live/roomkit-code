@@ -2,8 +2,8 @@
 mod locks;
 mod remove;
 use super::hub::{Asset, Hub, ModelFile, Variant, shard};
-use crate::storage::directory;
-use rustix::fs::{self as at, AtFlags, OFlags};
+use crate::resolve::{Resolve, slashed};
+use crate::storage::directory::{self, Dir, Open};
 use std::io::Write;
 use std::{
     fs,
@@ -140,7 +140,7 @@ impl Cache {
                 if rel.components().count() < 8 {
                     self.scan(repo, rev, root, &path, found);
                 }
-            } else if let Some(file) = rel.to_str().and_then(|n| ModelFile::new(repo, rev, n))
+            } else if let Some(file) = ModelFile::new(repo, rev, &slashed(rel))
                 && !file.name.to_ascii_lowercase().contains("mmproj")
                 && self.installed(&file)
                 && file.id().len() <= 256
@@ -161,10 +161,10 @@ impl Cache {
         progress: impl Fn(u64),
     ) -> Result<(), String> {
         fs::create_dir_all(&self.0).map_err(io)?;
-        let cache = directory::open(&self.0.canonicalize().map_err(io)?).map_err(io)?;
+        let cache = directory::open(&self.0.resolved().map_err(io)?).map_err(io)?;
         let repo = format!("models--{}", model.first.repo.replace('/', "--"));
-        let root = directory::descend(&cache, Path::new(&repo), true).map_err(io)?;
-        let blobs = directory::descend(&root, Path::new("blobs"), true).map_err(io)?;
+        let root = cache.descend(Path::new(&repo), true).map_err(io)?;
+        let blobs = root.descend(Path::new("blobs"), true).map_err(io)?;
         let _locks = self.reserve_blobs(model, cancel).await?;
         tokio::select! {
             biased;
@@ -180,8 +180,8 @@ impl Cache {
         &self,
         hub: &Hub,
         model: &Variant,
-        root: &fs::File,
-        blobs: &fs::File,
+        root: &Dir,
+        blobs: &Dir,
         progress: impl Fn(u64),
     ) -> Result<(), String> {
         let mut done = 0;
@@ -196,13 +196,9 @@ impl Cache {
             publish_link(root, file)?;
         }
         if main {
-            let refs = directory::descend(root, Path::new("refs"), true).map_err(io)?;
+            let refs = root.descend(Path::new("refs"), true).map_err(io)?;
             publish_entry(&refs, "main".as_ref(), |temp| {
-                let mut file = directory::file(
-                    &refs,
-                    temp.as_ref(),
-                    OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY,
-                )?;
+                let mut file = refs.file(temp.as_ref(), Open::New)?;
                 file.write_all(model.first.revision.as_bytes())
             })?;
         }
@@ -211,32 +207,31 @@ impl Cache {
 }
 
 fn publish_entry(
-    parent: &fs::File,
+    parent: &Dir,
     name: &std::ffi::OsStr,
     write: impl FnOnce(&str) -> std::io::Result<()>,
 ) -> Result<(), String> {
     let temp = format!(".roomkit-{}", uuid::Uuid::new_v4());
-    let result = write(&temp).and_then(|()| Ok(at::renameat(parent, &temp, parent, name)?));
+    let result = write(&temp).and_then(|()| parent.rename(temp.as_ref(), name));
     if result.is_err() {
-        let _ = at::unlinkat(parent, &temp, AtFlags::empty());
+        let _ = parent.remove_file(temp.as_ref());
     }
     result.map_err(io)
 }
 
-fn publish_link(root: &fs::File, asset: &Asset) -> Result<(), String> {
+fn publish_link(root: &Dir, asset: &Asset) -> Result<(), String> {
     let path = Path::new("snapshots")
         .join(&asset.file.revision)
         .join(&asset.file.name);
-    let parent = directory::descend(root, path.parent().ok_or("Invalid snapshot path")?, true)
+    let parent = root
+        .descend(path.parent().ok_or("Invalid snapshot path")?, true)
         .map_err(io)?;
     let name = path.file_name().ok_or("Invalid model name")?;
     let depth = Path::new(&asset.file.name).components().count() + 1;
     let target: PathBuf = std::iter::repeat_n("..", depth)
         .chain(["blobs", asset.sha.as_str()])
         .collect();
-    publish_entry(&parent, name, |temp| {
-        Ok(at::symlinkat(&target, &parent, temp)?)
-    })
+    publish_entry(&parent, name, |temp| parent.symlink(&target, temp.as_ref()))
 }
 
 fn directories(path: &Path) -> impl Iterator<Item = PathBuf> {
@@ -251,7 +246,7 @@ pub(super) fn io(error: std::io::Error) -> String {
     format!("Hugging Face cache: {error}")
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod download_tests {
     use super::*;
     use std::os::unix::fs::symlink;

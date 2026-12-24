@@ -124,7 +124,10 @@ impl Files {
             .ok();
         match relative {
             Some(path) if path.as_os_str().is_empty() => ".".into(),
-            Some(path) => path.display().to_string(),
+            Some(path) => path
+                .display()
+                .to_string()
+                .replace(std::path::MAIN_SEPARATOR, "/"),
             None => path.into(),
         }
     }

@@ -19,7 +19,7 @@ use tokio::{
 };
 
 pub(crate) struct Accounts {
-    pub auth: ChatGpt,
+    chatgpt: Result<ChatGpt, String>,
     google: Result<Google, String>,
     pending: Mutex<Option<Pending>>,
     events: watch::Sender<Option<Event>>,
@@ -38,14 +38,49 @@ impl Drop for Pending {
     }
 }
 
+/// The ChatGPT accounts below `path`. Their tokens are in a file only its
+/// owner can read or, on Windows, in Credential Manager.
+pub(crate) fn open_chatgpt(path: &Path) -> Result<ChatGpt, String> {
+    #[cfg(unix)]
+    let auth = ChatGpt::new(path, "RoomKit Code");
+    #[cfg(windows)]
+    let auth = ChatGpt::with_storage(path, "RoomKit Code", keychain());
+    auth.map_err(unopened)
+}
+
+/// Why the accounts could not be opened.
+fn unopened(error: roomkit_auth::Error) -> String {
+    #[cfg(windows)]
+    if matches!(error, roomkit_auth::Error::KeychainUnavailable) {
+        return "Windows Credential Manager, which keeps this account, is not available in this session. Over SSH, use a connection with an API key, or open RoomKit Code on the computer itself".into();
+    }
+    error.to_string()
+}
+
+#[cfg(windows)]
+fn keychain() -> roomkit_auth::Storage {
+    roomkit_auth::Storage::keychain("live.roomkit.Code")
+}
+
 impl Accounts {
+    /// Windows gives a session opened over SSH no Credential Manager: Code
+    /// then starts without accounts, and says why where one is used.
     pub fn new(path: &Path) -> Result<Arc<Self>, String> {
+        let chatgpt = open_chatgpt(path);
+        if cfg!(unix)
+            && let Err(error) = &chatgpt
+        {
+            return Err(error.clone());
+        }
         Ok(Arc::new(Self {
-            auth: ChatGpt::new(path, "RoomKit Code").map_err(|e| e.to_string())?,
+            chatgpt,
             google: service::google_client(path),
             pending: Mutex::new(None),
             events: watch::channel(None).0,
         }))
+    }
+    pub fn chatgpt(&self) -> Result<&ChatGpt, String> {
+        self.chatgpt.as_ref().map_err(Clone::clone)
     }
     pub fn google(&self) -> Result<&Google, String> {
         self.google.as_ref().map_err(Clone::clone)
@@ -57,8 +92,8 @@ impl Accounts {
         &self,
         account: &str,
     ) -> Result<Arc<dyn roomkit_providers_openai::TokenSource>, String> {
-        let saved = self
-            .auth
+        let auth = self.chatgpt()?;
+        let saved = auth
             .accounts()
             .map_err(|e| e.to_string())?
             .into_iter()
@@ -70,10 +105,7 @@ impl Accounts {
         if !saved.plan_usage {
             return Err("Authorize ChatGPT plan usage with /providers".into());
         }
-        Ok(Arc::new(Credential::ChatGpt(
-            self.auth.clone(),
-            account.into(),
-        )))
+        Ok(Arc::new(Credential::ChatGpt(auth.clone(), account.into())))
     }
     pub fn subscribe(&self) -> watch::Receiver<Option<Event>> {
         self.events.subscribe()

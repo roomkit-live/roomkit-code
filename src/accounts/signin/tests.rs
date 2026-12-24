@@ -174,3 +174,23 @@ fn sign_in_renders_the_exact_browser_destination_as_a_native_terminal_link() {
         assert!(frame.lines.join("\n").contains("Paste the return URL"));
     }
 }
+
+#[tokio::test]
+async fn accounts_that_cannot_be_opened_say_why_where_they_are_used() {
+    let accounts = Arc::new(Accounts {
+        chatgpt: Err("No store".into()),
+        google: Err("No client".into()),
+        pending: Mutex::new(None),
+        events: watch::channel(None).0,
+    });
+    for (service, why) in [
+        (Service::ChatGpt, "No store"),
+        (Service::Google, "No client"),
+    ] {
+        for action in [Action::Menu, Action::Connect, Action::Logout("id")] {
+            let refused = accounts.handle("room", service, action).await;
+            assert_eq!(refused.err().as_deref(), Some(why));
+        }
+    }
+    assert!(accounts.token_source("id").is_err_and(|e| e == "No store"));
+}

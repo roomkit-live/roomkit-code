@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, reason = "Invalid fixtures fail the test")]
 
 use super::*;
+use crate::resolve::Resolve as _;
 use clap::Parser;
 use roomkit_tui::{Session, protocol::*};
 
@@ -55,7 +56,7 @@ fn resume_follows_the_displayed_session_and_confirmed_mode_with_explicit_options
             "roomkit-code",
             root.path()
                 .join("project with spaces")
-                .canonicalize()
+                .resolved()
                 .unwrap()
                 .to_str()
                 .unwrap(),
@@ -182,7 +183,7 @@ fn a_person_reads_the_command_without_the_default_storage() {
     assert!(named.iter().any(|arg| arg == "--state-dir"), "{named:?}");
     settings.default_storage = true;
     let default = Resume::shown(&settings).command("room", "ask").unwrap();
-    let workspace = root.path().canonicalize().unwrap();
+    let workspace = root.path().resolved().unwrap();
     assert_eq!(
         default,
         [

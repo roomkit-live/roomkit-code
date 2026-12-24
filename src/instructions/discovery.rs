@@ -1,21 +1,20 @@
 use super::*;
-use rustix::{
-    fd::OwnedFd,
-    fs::{self, Mode, OFlags},
+use crate::resolve::{Resolve, slashed};
+use crate::storage::directory::{self, Dir, Kind, Open};
+use std::{
+    collections::BTreeSet,
+    io::{ErrorKind, Read},
+    path::Component,
 };
-use std::{collections::BTreeSet, io::Read, path::Component};
 
 const FILE_LIMIT: usize = 16 * 1024;
 const TOTAL_LIMIT: usize = 32 * 1024;
 
-fn directory(base: &Path) -> Result<Option<OwnedFd>, String> {
-    match fs::open(
-        base,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    ) {
-        Ok(fd) => Ok(Some(fd)),
-        Err(rustix::io::Errno::NOENT) => Ok(None),
+/// The folder at `base`, which can be reached through a link.
+fn folder(base: &Path) -> Result<Option<Dir>, String> {
+    match base.resolved().and_then(|base| directory::root(&base)) {
+        Ok(dir) => Ok(Some(dir)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(_) => Err(format!(
             "Cannot open instruction directory {}",
             base.display()
@@ -23,24 +22,23 @@ fn directory(base: &Path) -> Result<Option<OwnedFd>, String> {
     }
 }
 
-fn read(dir: &OwnedFd, name: &str) -> Result<Option<String>, &'static str> {
-    let fd = match fs::openat(
-        dir,
-        name,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    ) {
-        Ok(fd) => fd,
-        Err(rustix::io::Errno::NOENT) => return Ok(None),
+fn read(dir: &Dir, name: &str) -> Result<Option<String>, &'static str> {
+    match dir.kind(name.as_ref()) {
+        Ok(Kind::File) => {}
+        Ok(Kind::Directory | Kind::Other) => return Err("Instructions must be a regular file"),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Ok(Kind::Link) | Err(_) => {
+            return Err("Cannot read instructions (symlinks are not followed)");
+        }
+    }
+    let mut file = match dir.file(name.as_ref(), Open::Read) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err("Cannot read instructions (symlinks are not followed)"),
     };
-    let mut file = std::fs::File::from(fd);
     let metadata = file
         .metadata()
         .map_err(|_| "Cannot inspect instruction file")?;
-    if !metadata.is_file() {
-        return Err("Instructions must be a regular file");
-    }
     if metadata.len() > FILE_LIMIT as u64 {
         return Err("Instructions exceed 16 KiB; shorten or split by directory");
     }
@@ -58,7 +56,7 @@ fn read(dir: &OwnedFd, name: &str) -> Result<Option<String>, &'static str> {
 }
 
 impl Report {
-    fn collect(&mut self, dir: &OwnedFd, path: &Path, scope: &str, seen: &mut BTreeSet<PathBuf>) {
+    fn collect(&mut self, dir: &Dir, path: &Path, scope: &str, seen: &mut BTreeSet<PathBuf>) {
         // A failed override is visible and never silently replaced by weaker rules.
         for name in ["AGENTS.override.md", "AGENTS.md"] {
             let path = path.join(name);
@@ -102,7 +100,7 @@ impl Instructions {
         let mut report = Report::default();
         let mut seen = BTreeSet::new();
         if base {
-            match directory(&self.global) {
+            match folder(&self.global) {
                 Ok(Some(fd)) => {
                     report.collect(&fd, &self.global, "global (this workspace)", &mut seen)
                 }
@@ -110,7 +108,7 @@ impl Instructions {
                 _ => {}
             }
         }
-        let root = match directory(&self.workspace) {
+        let root = match folder(&self.workspace) {
             Ok(Some(fd)) => fd,
             _ => {
                 report
@@ -142,37 +140,22 @@ impl Instructions {
                 let Component::Normal(name) = component else {
                     continue;
                 };
-                let next = fs::openat(
-                    current,
-                    Path::new(name),
-                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                    Mode::empty(),
-                );
-                match next {
+                match current.child(name, None) {
                     Ok(fd) => {
                         owned.push(fd);
                         current = &owned[owned.len() - 1];
                         relative.push(name);
-                        let scope = relative.to_string_lossy().into_owned();
+                        let scope = slashed(&relative);
                         if !report.checked_scopes.contains(&scope) {
-                            report.checked_scopes.push(scope);
+                            report.checked_scopes.push(scope.clone());
                         }
-                        report.collect(
-                            current,
-                            &self.workspace.join(&relative),
-                            &relative.to_string_lossy(),
-                            &mut seen,
-                        );
+                        report.collect(current, &self.workspace.join(&relative), &scope, &mut seen);
                     }
-                    Err(rustix::io::Errno::NOENT) => break,
-                    Err(rustix::io::Errno::NOTDIR) if index + 1 == parts.len() => {
+                    Err(e) if e.kind() == ErrorKind::NotFound => break,
+                    Err(e) if e.kind() == ErrorKind::NotADirectory && index + 1 == parts.len() => {
                         // A final regular file contributes only its parent scope.
                         // A symlink is not an excuse to load rules from its target.
-                        if fs::statat(current, Path::new(name), fs::AtFlags::SYMLINK_NOFOLLOW)
-                            .is_ok_and(|s| {
-                                fs::FileType::from_raw_mode(s.st_mode) == fs::FileType::RegularFile
-                            })
-                        {
+                        if current.kind(name).is_ok_and(|kind| kind == Kind::File) {
                             break;
                         }
                         report.problems.push(format!("{}: target is not a regular file or directory; symlinks are not followed", target));

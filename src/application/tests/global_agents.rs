@@ -733,7 +733,7 @@ async fn an_unreadable_project_file_refuses_sharing_and_names_it() {
     let mut app = Application::open(&settings, String::new()).await.unwrap();
     let provider = saved_provider_id(&settings);
     // Another project's file is damaged: a conflict there cannot be ruled out.
-    let other = state.path().join("projects/damaged");
+    let other = state.path().join("projects").join("damaged");
     std::fs::create_dir_all(&other).unwrap();
     let damaged = other.join("agents.json");
     std::fs::write(&damaged, b"{ not json").unwrap();
@@ -746,7 +746,12 @@ async fn an_unreadable_project_file_refuses_sharing_and_names_it() {
     let message = refused.unwrap_err();
     assert!(message.contains("Cannot read"), "{message}");
     assert!(
-        message.contains("projects/damaged/agents.json"),
+        message.contains(
+            &*damaged
+                .strip_prefix(state.path())
+                .unwrap()
+                .to_string_lossy()
+        ),
         "{message}"
     );
     assert!(!state.path().join("agents.json").exists());

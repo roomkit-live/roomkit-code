@@ -164,6 +164,7 @@ fn fixture_signature() -> String {
 
 /// A release is installed only when the release key signed its checksum:
 /// one that comes with the binary, from the same place, vouches for nothing.
+#[cfg(unix)]
 #[test]
 fn a_checksum_is_believed_only_when_the_release_key_signed_it() {
     let hash = crate::digest::sha256_hex(b"fixture release binary");
@@ -235,6 +236,7 @@ fn the_embedded_release_key_is_a_minisign_public_key() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn github_fixture_checks_pair_size_integrity_and_never_follows_untrusted_redirects() {
     let data = b"fixture release binary";

@@ -299,12 +299,7 @@ impl Models {
         };
         let remove = || -> std::io::Result<()> {
             let dir = crate::storage::directory::root(path)?;
-            rustix::fs::unlinkat(
-                dir,
-                Uzu::checkpoint_filename(room),
-                rustix::fs::AtFlags::empty(),
-            )?;
-            Ok(())
+            dir.remove_file(Uzu::checkpoint_filename(room).as_ref())
         };
         match remove() {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),

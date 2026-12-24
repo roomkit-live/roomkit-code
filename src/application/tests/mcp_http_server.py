@@ -45,7 +45,7 @@ def start(portfile, trace, token_variable="MCP_FIXTURE_TOKEN"):
 
         def do_DELETE(self):
             if self.authorized():
-                with trace.open("a") as out:
+                with trace.open("a", newline="\n") as out:
                     out.write("delete\n")
                 self.respond(204)
 
@@ -58,7 +58,7 @@ def start(portfile, trace, token_variable="MCP_FIXTURE_TOKEN"):
                 if method == "notifications/cancelled":
                     assert self.headers.get("Mcp-Session-Id") == "fixture-session"
                     pending.remove(request["params"]["requestId"])
-                    with trace.open("a") as out:
+                    with trace.open("a", newline="\n") as out:
                         out.write("cancelled\n")
                     cancelled.set()
                 self.respond(202)
@@ -77,11 +77,11 @@ def start(portfile, trace, token_variable="MCP_FIXTURE_TOKEN"):
                 assert self.headers.get("Mcp-Session-Id") == "fixture-session"
                 if request["params"]["arguments"].get("wait"):
                     pending.add(request["id"])
-                    with trace.open("a") as out:
+                    with trace.open("a", newline="\n") as out:
                         out.write("waiting\n")
                     cancelled.wait(10)
                     return
-                with trace.open("a") as out:
+                with trace.open("a", newline="\n") as out:
                     out.write(request["params"]["name"] + "\n")
                 result = {"content": [{"type": "text", "text": "HTTP fixture read"}]}
             else:

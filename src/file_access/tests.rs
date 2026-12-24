@@ -5,9 +5,12 @@
 )]
 
 use super::*;
+use crate::resolve::Resolve as _;
 use roomkit_tools_fs::{ReadTool, Workspace, WriteTool};
 use serde_json::json;
-use std::{fs, os::unix::fs::symlink, sync::Arc};
+#[cfg(unix)]
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::{fs, sync::Arc};
 
 struct Fixture {
     _temp: tempfile::TempDir,
@@ -19,7 +22,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let base = temp.path().canonicalize().unwrap();
+        let base = temp.path().resolved().unwrap();
         let project = base.join("project");
         let state = project.join("private-state");
         let external = base.join("shared notes");
@@ -105,6 +108,7 @@ async fn the_same_tool_observes_grants_revocation_and_room_identity_on_every_cal
     assert_eq!(fs::read_to_string(path).unwrap(), "saved");
 }
 
+#[cfg(unix)]
 #[test]
 fn scratch_survives_resume_and_deleting_the_room_only_removes_its_own_files() {
     let f = Fixture::new();
@@ -119,7 +123,7 @@ fn scratch_survives_resume_and_deleting_the_room_only_removes_its_own_files() {
     symlink(&other, first.join("link")).unwrap();
     symlink(&f.external, first.join("outside")).unwrap();
     let access = f.access();
-    assert!(access.note("first").contains(first.to_str().unwrap()));
+    assert!(access.note("first").contains(&format!("{first:?}")));
     let granted = || {
         let (scope, _) = access.scope(Some("first"), true).unwrap();
         roomkit_tools_core::WorkspaceRoot::new(f.project.clone(), &f.project)
@@ -156,7 +160,6 @@ fn scratch_survives_resume_and_deleting_the_room_only_removes_its_own_files() {
 
 #[test]
 fn temporary_scratch_is_private_even_with_a_grant_to_its_parent_and_recovers_after_cleanup() {
-    use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
     let access = f.access();
     let temp = f._temp.path().join("tmp");
@@ -171,6 +174,7 @@ fn temporary_scratch_is_private_even_with_a_grant_to_its_parent_and_recovers_aft
         scratch.path(false).parent().unwrap(),
         temp.join("roomkit-code")
     );
+    #[cfg(unix)]
     for path in [temp.join("roomkit-code"), scratch.path(false)] {
         assert_eq!(
             fs::metadata(path).unwrap().permissions().mode() & 0o777,
@@ -211,7 +215,7 @@ fn nonempty_legacy_scratchpads_keep_their_files_and_location() {
     let f = Fixture::new();
     let access = f.access();
     fs::write(f.state.join("file-access.json"), r#"{"project":{},"rooms":{"enabled":{"folders":{},"scratch":true},"disabled":{"folders":{},"scratch":false}}}"#).unwrap();
-    use std::os::unix::fs::PermissionsExt;
+    #[cfg(unix)]
     fs::set_permissions(
         f.state.join("file-access.json"),
         fs::Permissions::from_mode(0o600),
@@ -256,7 +260,7 @@ fn activating_or_resuming_an_empty_legacy_scratchpad_uses_the_same_temporary_pat
         assert!(
             f.access()
                 .note(room)
-                .contains(temp.path(false).to_str().unwrap())
+                .contains(&format!("{:?}", temp.path(false)))
         );
         let (scope, _) = access.scope(Some(room), true).unwrap();
         assert_eq!(scope.roots, [(temp.path(true), temp.path(false))]);
@@ -268,7 +272,7 @@ fn an_active_tool_keeps_its_legacy_scratchpad_until_it_finishes() {
     let f = Fixture::new();
     let access = f.access();
     let legacy = access.scratch("busy", false);
-    let lease = FileLease::shared(legacy.open(true).unwrap()).unwrap();
+    let lease = legacy.open(true).unwrap().share().unwrap();
     access.enable("busy", true).unwrap();
     assert!(!access.settings().unwrap().value.rooms["busy"].temporary_scratch);
     assert!(legacy.path(false).is_dir());
@@ -278,9 +282,9 @@ fn an_active_tool_keeps_its_legacy_scratchpad_until_it_finishes() {
     assert!(!legacy.path(false).exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn unsafe_temporary_storage_is_refused_without_touching_its_contents() {
-    use std::os::unix::fs::PermissionsExt;
     let f = Fixture::new();
     let access = f.access();
     let base = &access.temp_display;

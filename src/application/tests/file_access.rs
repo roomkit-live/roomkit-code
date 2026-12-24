@@ -1,4 +1,5 @@
 use super::*;
+use crate::resolve::Resolve as _;
 use roomkit_tui::protocol::FormValues;
 use roomkit_tui_engine::{CommandHandler, CommandResult};
 
@@ -80,11 +81,13 @@ async fn folder_form_can_be_corrected_and_the_sidebar_reflects_the_new_grant() {
             after.starts_with(before),
             "changing access must preserve the previous request prefix"
         );
-        let path = folder.path().canonicalize().unwrap();
+        let path = folder.path().resolved().unwrap();
+        // Quoted by the note, then by the request.
+        let quoted = json!(format!("{path:?}")).to_string();
         assert!(
             after[before.len()..]
                 .iter()
-                .any(|msg| msg.to_string().contains(path.to_str().unwrap()))
+                .any(|msg| msg.to_string().contains(quoted.trim_matches('"')))
         );
     }
     app.close().await.unwrap();

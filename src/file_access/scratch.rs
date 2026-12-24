@@ -1,7 +1,9 @@
 use super::{FileAccess, Settings};
-use crate::storage::{FileLease, directory, document::Document};
-use rustix::fs::{AtFlags, Dir, FileType, Mode, statat, unlinkat};
-use std::{ffi::OsStr, fs::File, io, os::unix::fs::MetadataExt, path::PathBuf};
+use crate::storage::{
+    directory::{self, Access, Dir, Kind},
+    document::Document,
+};
+use std::{ffi::OsStr, io, path::PathBuf};
 
 pub(super) struct Scratchpad<'a> {
     access: &'a FileAccess,
@@ -21,35 +23,28 @@ impl Scratchpad<'_> {
         parent.join(&self.name)
     }
 
-    fn container(&self, create: bool) -> io::Result<File> {
+    fn container(&self, create: bool) -> io::Result<Dir> {
         let (base, name) = if self.temporary {
             (&self.access.temp_parent, "roomkit-code")
         } else {
             (&self.access.state, "scratchpads")
         };
-        let dir = directory::child(&directory::open(base)?, OsStr::new(name), mode(create))?;
-        if self.temporary {
-            let metadata = dir.metadata()?;
-            if metadata.uid() != rustix::process::geteuid().as_raw() || metadata.mode() & 0o077 != 0
-            {
-                return Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    format!(
-                        "{} must be a private directory owned by the current user (mode 0700)",
-                        self.access.temp_display.display()
-                    ),
-                ));
-            }
+        let dir = directory::open(base)?.child(OsStr::new(name), access(create))?;
+        if self.temporary && !(dir.is_own()? && dir.is_private()?) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "{} must be a private directory owned by the current user (mode 0700)",
+                    self.access.temp_display.display()
+                ),
+            ));
         }
         Ok(dir)
     }
 
-    pub(super) fn open(&self, create: bool) -> io::Result<File> {
-        directory::child(
-            &self.container(create)?,
-            OsStr::new(&self.name),
-            mode(create),
-        )
+    pub(super) fn open(&self, create: bool) -> io::Result<Dir> {
+        self.container(create)?
+            .child(OsStr::new(&self.name), access(create))
     }
 
     /// Retire an unused legacy directory only if the kernel confirms it is empty.
@@ -58,30 +53,33 @@ impl Scratchpad<'_> {
         let Some(parent) = existing(self.container(false))? else {
             return Ok(true);
         };
-        let Some(dir) = existing(directory::child(&parent, OsStr::new(&self.name), None))? else {
+        let Some(dir) = existing(parent.child(OsStr::new(&self.name), None))? else {
             return Ok(true);
         };
-        for entry in Dir::read_from(&dir)? {
-            if !matches!(entry?.file_name().to_bytes(), b"." | b"..") {
-                return Ok(false);
-            }
+        if !dir.entries()?.is_empty() {
+            return Ok(false);
         }
-        let _lease = match FileLease::exclusive(dir) {
+        let _lease = match dir.reserve() {
             Ok(lease) => lease,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
             Err(e) => return Err(e),
         };
         replacement.open_current()?;
-        match unlinkat(&parent, self.name.as_str(), AtFlags::REMOVEDIR) {
-            Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(true),
-            Err(rustix::io::Errno::NOTEMPTY | rustix::io::Errno::EXIST) => Ok(false),
-            Err(e) => Err(e.into()),
+        // Windows removes no directory that is still open.
+        drop(dir);
+        match parent.remove_dir(OsStr::new(&self.name)) {
+            Ok(()) => Ok(true),
+            Err(e) => match e.kind() {
+                io::ErrorKind::NotFound => Ok(true),
+                io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::AlreadyExists => Ok(false),
+                _ => Err(e),
+            },
         }
     }
 
     /// Only temporary scratchpads are recreated (the system can purge /tmp).
     /// A stale reader must never recreate a legacy path retired by another instance.
-    pub(super) fn open_current(&self) -> io::Result<File> {
+    pub(super) fn open_current(&self) -> io::Result<Dir> {
         self.open(self.temporary)
     }
 
@@ -90,20 +88,21 @@ impl Scratchpad<'_> {
             let Some(parent) = existing(self.container(false))? else {
                 return Ok(());
             };
-            let Some(dir) = existing(directory::child(&parent, OsStr::new(&self.name), None))?
-            else {
+            let Some(dir) = existing(parent.child(OsStr::new(&self.name), None))? else {
                 return Ok(());
             };
-            let _lease = crate::storage::FileLease::exclusive(dir.try_clone()?)?;
+            let _lease = dir.reserve()?;
             clear(&dir)?;
-            Ok(unlinkat(&parent, self.name.as_str(), AtFlags::REMOVEDIR)?)
+            // Windows removes no directory that is still open.
+            drop(dir);
+            parent.remove_dir(OsStr::new(&self.name))
         };
         remove().map_err(|e| format!("Cannot remove the conversation scratchpad: {e}"))
     }
 }
 
-fn mode(create: bool) -> Option<Mode> {
-    create.then(|| Mode::from_raw_mode(0o700))
+fn access(create: bool) -> Option<Access> {
+    create.then_some(Access::Private)
 }
 
 impl FileAccess {
@@ -200,16 +199,8 @@ impl FileAccess {
             .open_current()
             .map_err(|e| format!("Cannot open the scratchpad: {e}"))?;
         let path = scratch.path(false);
-        let opener = if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        };
-        let mut child = std::process::Command::new(opener)
+        let mut child = crate::opener::command()
             .arg(&path)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
             .spawn()
             .map_err(|e| format!("Cannot open the file manager: {e}"))?;
         // Some desktop openers wait for the window to close. Reap them without
@@ -234,8 +225,7 @@ impl FileAccess {
             .open_current()
             .map_err(|e| e.to_string())?;
         let _lease = dir
-            .try_clone()
-            .and_then(crate::storage::FileLease::exclusive)
+            .reserve()
             .map_err(|e| format!("Cannot empty a scratchpad in use: {e}"))?;
         clear(&dir).map_err(|e| format!("Cannot empty the scratchpad: {e}"))
     }
@@ -250,26 +240,13 @@ fn existing<T>(result: io::Result<T>) -> io::Result<Option<T>> {
 
 // Pin each directory while unlinking its children. A symlink in a scratchpad
 // is just an entry to unlink, even if it points at another conversation.
-fn clear(dir: &File) -> io::Result<()> {
-    let mut names = Vec::new();
-    for entry in Dir::read_from(dir)? {
-        let entry = entry?;
-        if !matches!(entry.file_name().to_bytes(), b"." | b"..") {
-            names.push(entry.file_name().to_owned());
-        }
-    }
-    for name in names {
-        let kind = FileType::from_raw_mode(statat(dir, &name, AtFlags::SYMLINK_NOFOLLOW)?.st_mode);
-        if kind == FileType::Directory {
-            use std::os::unix::ffi::OsStrExt;
-            clear(&directory::child(
-                dir,
-                OsStr::from_bytes(name.to_bytes()),
-                None,
-            )?)?;
-            unlinkat(dir, &name, AtFlags::REMOVEDIR)?;
+fn clear(dir: &Dir) -> io::Result<()> {
+    for (name, kind) in dir.entries()? {
+        if kind == Kind::Directory {
+            clear(&dir.child(&name, None)?)?;
+            dir.remove_dir(&name)?;
         } else {
-            unlinkat(dir, &name, AtFlags::empty())?;
+            dir.remove_file(&name)?;
         }
     }
     Ok(())

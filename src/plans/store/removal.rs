@@ -1,8 +1,8 @@
 //! Match retired agents by their stored scope and current agents by filename.
 use super::{MAX_BYTES, Plans};
-use rustix::fs::{self, AtFlags, Dir, OFlags};
+use crate::storage::directory::{self, Open};
 use serde::Deserialize;
-use std::{collections::HashSet, ffi::OsStr, io, os::unix::ffi::OsStrExt};
+use std::{collections::HashSet, io};
 
 #[derive(Deserialize)]
 struct Scope {
@@ -17,7 +17,7 @@ impl Plans {
             .lock
             .lock()
             .map_err(|_| io::Error::other("Plan storage unavailable"))?;
-        let dir = match crate::storage::directory::root(&self.root) {
+        let dir = match directory::root(&self.root) {
             Ok(dir) => dir,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
             Err(e) => return Err(e),
@@ -28,15 +28,13 @@ impl Plans {
             .collect::<Result<_, _>>()?;
         let mut owned = Vec::new();
         let mut damaged = 0;
-        for entry in Dir::read_from(&dir)? {
-            let entry = entry?;
-            let name = OsStr::from_bytes(entry.file_name().to_bytes());
-            let path = self.root.join(name);
+        for (name, _) in dir.entries()? {
+            let path = self.root.join(&name);
             if !plan_filename(&path) {
                 continue;
             }
             if !known.contains(&path) {
-                let file = match crate::storage::directory::file(&dir, name, OFlags::RDONLY) {
+                let file = match dir.file(&name, Open::Read) {
                     Ok(f) => f,
                     Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                     Err(_) => {
@@ -60,12 +58,12 @@ impl Plans {
                     continue;
                 }
             }
-            owned.push(entry.file_name().to_owned());
+            owned.push(name);
         }
         for name in owned {
-            match fs::unlinkat(&dir, name, AtFlags::empty()) {
-                Ok(()) | Err(rustix::io::Errno::NOENT) => {}
-                Err(e) => return Err(e.into()),
+            match dir.remove_file(&name) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
             }
         }
         self.changes.send_replace(());

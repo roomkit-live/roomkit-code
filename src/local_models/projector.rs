@@ -3,6 +3,7 @@ use super::{
     cache::Cache,
     hub::{Asset, Hub, ModelFile, Variant},
 };
+use crate::resolve::slashed;
 use roomkit_providers_llamacpp::LlamaCppConfig;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -74,7 +75,7 @@ fn snapshot(cache: &Cache, path: &Path) -> Option<ModelFile> {
         return None;
     }
     let revision = parts.next()?.to_str()?;
-    ModelFile::new(&repo, revision, parts.as_path().to_str()?)
+    ModelFile::new(&repo, revision, &slashed(parts.as_path()))
 }
 
 fn preferred(assets: Vec<Asset>, weights: &Path) -> Option<Asset> {

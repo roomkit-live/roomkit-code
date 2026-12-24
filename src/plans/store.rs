@@ -1,9 +1,9 @@
+use crate::storage::directory::{self, Dir};
 use roomkit_tools_core::ToolError;
 use roomkit_tools_plans::*;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs::File,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -231,7 +231,7 @@ fn load(path: &Path, scope: &PlanScope) -> Result<Document, ToolError> {
     let directory = private_directory(parent)?;
     let file = match directory
         .as_ref()
-        .map(|dir| crate::storage::directory::file(dir, name, rustix::fs::OFlags::RDONLY))
+        .map(|dir| dir.file(name, directory::Open::Read))
         .transpose()
     {
         Ok(Some(file)) => Some(file),
@@ -274,15 +274,7 @@ fn save(path: &Path, doc: &Document) -> Result<(), ToolError> {
     let parent = path
         .parent()
         .ok_or_else(|| unavailable("its file has no directory"))?;
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder
-        .create(parent)
+    directory::create_private(parent)
         .map_err(|_| unavailable("its directory cannot be created"))?;
     private_directory(parent)?;
     let bytes = serde_json::to_vec(doc).map_err(|_| unavailable("the plans cannot be encoded"))?;
@@ -294,27 +286,19 @@ fn save(path: &Path, doc: &Document) -> Result<(), ToolError> {
         .map_err(|_| unavailable("its file cannot be written"))
 }
 
-fn private_directory(path: &Path) -> Result<Option<File>, ToolError> {
-    let directory = match crate::storage::directory::root(path) {
+fn private_directory(path: &Path) -> Result<Option<Dir>, ToolError> {
+    let directory = match directory::root(path) {
         Ok(dir) => dir,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(unavailable("its directory cannot be opened")),
     };
-    #[cfg(unix)]
+    if !directory
+        .is_private()
+        .map_err(|_| unavailable("its directory cannot be inspected"))?
     {
-        use std::os::unix::fs::PermissionsExt;
-        if directory
-            .metadata()
-            .map_err(|_| unavailable("its directory cannot be inspected"))?
-            .permissions()
-            .mode()
-            & 0o077
-            != 0
-        {
-            return Err(unavailable(
-                "its directory is readable by others (chmod 700)",
-            ));
-        }
+        return Err(unavailable(
+            "its directory is readable by others (chmod 700)",
+        ));
     }
     Ok(Some(directory))
 }

@@ -3,16 +3,14 @@
 mod action;
 
 use super::*;
-use crate::storage::directory;
+use crate::resolve::Resolve;
+use crate::storage::directory::{self, Dir, Kind, Open};
 use action::Action;
 use roomkit_ai::{LoadedSkill, Skill, SkillRegistry};
 use roomkit_tui::protocol::{Choice, Event, PanelSection, PanelSpec, SettingRole as Role};
 use roomkit_tui_engine::CommandResult;
-use rustix::fs::{self as at, AtFlags, FileType, OFlags};
 use std::{
     ffi::OsStr,
-    fs::File,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
@@ -38,12 +36,9 @@ fn load(path: &Path, name: &str) -> Result<(Skill, PathBuf), String> {
     if path.file_name() != Some(OsStr::new(name)) {
         return Err("Skill name must match the directory entry".into());
     }
-    match directory::descend(&dir, Path::new("agents"), false) {
+    match dir.descend(Path::new("agents"), false) {
         Ok(agents) => {
-            if !matches!(
-                at::statat(&agents, "openai.yaml", AtFlags::SYMLINK_NOFOLLOW),
-                Err(rustix::io::Errno::NOENT)
-            ) {
+            if !absent(agents.kind("openai.yaml".as_ref())) {
                 return Err(
                     "Provider-specific agents/openai.yaml policies are not supported".into(),
                 );
@@ -53,21 +48,16 @@ fn load(path: &Path, name: &str) -> Result<(Skill, PathBuf), String> {
         Err(_) => return Err("Cannot verify the skill's agents directory".into()),
     }
     let manifest = manifest_name(&dir)?;
-    let resolved = path
-        .join(&manifest)
-        .canonicalize()
-        .map_err(|e| e.to_string())?;
+    let resolved = path.join(&manifest).resolved().map_err(|e| e.to_string())?;
     if !resolved.starts_with(path) || resolved == path {
         return Err("SKILL.md escapes its skill directory".into());
     }
     let parent = directory::open(resolved.parent().ok_or("Invalid manifest path")?)
         .map_err(|e| e.to_string())?;
-    let file = directory::file(
-        &parent,
-        resolved.file_name().ok_or("Invalid manifest name")?,
-        OFlags::RDONLY,
-    )
-    .map_err(|e| e.to_string())?;
+    let name_on_disk = resolved.file_name().ok_or("Invalid manifest name")?;
+    let file = parent
+        .file(name_on_disk, Open::Read)
+        .map_err(|e| e.to_string())?;
     let bytes = crate::storage::read_limited(file, 256 * 1024).map_err(|e| e.to_string())?;
     let text = std::str::from_utf8(&bytes).map_err(|_| "SKILL.md must be UTF-8")?;
     if let Some(field) = invocation_field(&text.replace("\r\n", "\n").replace('\r', "\n")) {
@@ -92,22 +82,24 @@ fn load(path: &Path, name: &str) -> Result<(Skill, PathBuf), String> {
     }
 }
 
-fn manifest_name(dir: &File) -> Result<std::ffi::OsString, String> {
+fn absent<T>(entry: std::io::Result<T>) -> bool {
+    entry.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+fn manifest_name(dir: &Dir) -> Result<std::ffi::OsString, String> {
     for name in ["SKILL.md", "skill.md"] {
-        match at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+        match dir.kind(name.as_ref()) {
             Ok(_) => return Ok(name.into()),
-            Err(rustix::io::Errno::NOENT) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e.to_string()),
         }
     }
-    for entry in at::Dir::read_from(dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let name = entry.file_name().to_bytes();
-        if name.eq_ignore_ascii_case(b"skill.md") {
-            return Ok(OsStr::from_bytes(name).into());
-        }
-    }
-    Err("No SKILL.md found".into())
+    let entries = dir.entries().map_err(|e| e.to_string())?;
+    entries
+        .into_iter()
+        .map(|(name, _)| name)
+        .find(|name| name.eq_ignore_ascii_case("skill.md"))
+        .ok_or_else(|| "No SKILL.md found".into())
 }
 
 /// The first of [`INVOCATION_FIELDS`] the frontmatter of `manifest` declares,
@@ -234,7 +226,7 @@ impl Catalogue {
     }
 
     fn scan(&mut self, key: &str, source: &'static str, root: &Path, boundary: Option<&Path>) {
-        let resolved = match root.canonicalize() {
+        let resolved = match root.resolved() {
             Ok(path) => path,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
             Err(_) => {
@@ -244,41 +236,29 @@ impl Catalogue {
         };
         if boundary.is_some_and(|base| {
             !base
-                .canonicalize()
+                .resolved()
                 .is_ok_and(|base| resolved != base && resolved.starts_with(base))
         }) {
             self.notes
                 .push(format!("{} escapes the workspace", root.display()));
             return;
         }
-        let entries = directory::open(&resolved).and_then(|dir| Ok(at::Dir::read_from(dir)?));
+        let entries = directory::open(&resolved).and_then(|dir| dir.entries());
         let Ok(children) = entries else {
             self.notes.push(format!("Cannot scan {}", root.display()));
             return;
         };
-        let mut paths = Vec::new();
-        for child in children {
-            let Ok(child) = child else {
-                self.notes
-                    .push(format!("Cannot inspect {}", root.display()));
-                return;
-            };
-            let name = child.file_name().to_bytes();
-            if matches!(name, b"." | b"..") {
-                continue;
-            }
-            if paths.len() == MAX_ENTRIES {
-                self.notes.push(format!(
-                    "{} exceeds {MAX_ENTRIES} entries; this root was not loaded",
-                    root.display()
-                ));
-                return;
-            }
-            paths.push((
-                resolved.join(OsStr::from_bytes(name)),
-                child.file_type() == FileType::RegularFile,
+        if children.len() > MAX_ENTRIES {
+            self.notes.push(format!(
+                "{} exceeds {MAX_ENTRIES} entries; this root was not loaded",
+                root.display()
             ));
+            return;
         }
+        let mut paths: Vec<_> = children
+            .into_iter()
+            .map(|(name, kind)| (resolved.join(name), kind == Kind::File))
+            .collect();
         paths.sort();
         for (path, regular_file) in paths {
             if regular_file {
@@ -292,7 +272,7 @@ impl Catalogue {
                 continue;
             }
             let loaded = path
-                .canonicalize()
+                .resolved()
                 .ok()
                 .filter(|p| p != &resolved && p.starts_with(&resolved))
                 .ok_or_else(|| "Skill directory escapes its discovery root".to_owned())

@@ -1,9 +1,8 @@
 //! Only explicitly supported model families select the separately installed OVH fork.
 use super::{cache::Cache, hub::ModelFile};
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::process::Stdio;
 
 const REVISION: &str = "55c22dca0c987f247c21b427c3b3a09e1a28187f";
 
@@ -56,17 +55,20 @@ fn needs_ovh(model: &str) -> bool {
         && (name.starts_with("codelala-v1-7a1b-") || name.starts_with("olala-v1.0-mini-7a1b-"))
 }
 
+#[cfg(unix)]
+fn executable(path: &Path) -> bool {
+    use rustix::fs::{Access, AtFlags, CWD, accessat};
+    accessat(CWD, path, Access::EXEC_OK, AtFlags::empty()).is_ok()
+}
+
+#[cfg(windows)]
+fn executable(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+}
+
 fn check_binary(path: &Path) -> Result<(), String> {
-    if !path.is_absolute()
-        || !path.is_file()
-        || rustix::fs::accessat(
-            rustix::fs::CWD,
-            path,
-            rustix::fs::Access::EXEC_OK,
-            rustix::fs::AtFlags::empty(),
-        )
-        .is_err()
-    {
+    if !path.is_absolute() || !path.is_file() || !executable(path) {
         return Err(format!(
             "Expected an absolute path to an executable llama-server file, got {}. Check the executable in /providers.",
             path.display()
@@ -107,6 +109,9 @@ pub(super) fn binary(
     if !needs_ovh(model) {
         return Ok((None, false));
     }
+    if cfg!(windows) {
+        return Err("This model needs OVH's version of llama.cpp, which RoomKit Code does not build on Windows. Build it yourself, then select its llama-server.exe in /providers.".into());
+    }
     let root = crate::config::default_state_dir()
         .ok_or("Cannot locate per-user runtime storage")?
         .join("runtimes/ovh-llama.cpp")
@@ -131,7 +136,7 @@ pub(super) async fn ensure(path: &Path) -> Result<(), String> {
         .open(root.join("build.lock"))
         .map_err(|e| e.to_string())?;
     loop {
-        match fs2::FileExt::try_lock_exclusive(&lock) {
+        match crate::storage::try_lock_exclusive(&lock) {
             Ok(()) => break,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await
@@ -147,7 +152,9 @@ pub(super) async fn ensure(path: &Path) -> Result<(), String> {
 
 // Git, CMake and their children inherit a private process group. Dropping the
 // in-flight request stops the full build before releasing its lock and staging area.
+#[cfg(unix)]
 struct BuildGroup(Option<rustix::process::Pid>);
+#[cfg(unix)]
 impl Drop for BuildGroup {
     fn drop(&mut self) {
         if let Some(pid) = self.0 {
@@ -157,6 +164,7 @@ impl Drop for BuildGroup {
 }
 
 // Git fetches public sources and CMake locates the host toolchain and GPU.
+#[cfg(unix)]
 fn build_shell() -> tokio::process::Command {
     const BUILD_ENV: &[&str] = &[
         "PATH",
@@ -211,12 +219,21 @@ fn build_shell() -> tokio::process::Command {
     cmd
 }
 
+#[cfg(unix)]
 struct BuildDirectory(Option<tempfile::TempDir>);
+#[cfg(unix)]
 impl Drop for BuildDirectory {
     fn drop(&mut self) {
         crate::sync::blocking(|| drop(self.0.take()));
     }
 }
+/// Never asked for: [`binary`] refuses the models that need it.
+#[cfg(windows)]
+async fn build(_: &Path, _: &Path, _: &str) -> Result<(), String> {
+    Err("RoomKit Code does not build llama.cpp on Windows.".into())
+}
+
+#[cfg(unix)]
 async fn build(root: &Path, path: &Path, script: &str) -> Result<(), String> {
     let stage = tempfile::Builder::new()
         .prefix(".build-")
@@ -261,7 +278,7 @@ async fn build(root: &Path, path: &Path, script: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "fixture failures should stop the test")]
     use super::*;

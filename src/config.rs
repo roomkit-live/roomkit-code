@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use roomkit_tui::UiOptions;
 
+use crate::resolve::Resolve;
 use crate::{Result, permissions::Mode};
 
 mod appearance;
@@ -324,7 +325,7 @@ fn check_base_url(base_url: &str) -> Result<()> {
 fn locations(cli: &Cli) -> Result<(PathBuf, PathBuf)> {
     let workspace = cli
         .workspace
-        .canonicalize()
+        .resolved()
         .map_err(|_| format!("Workspace does not exist: {}", cli.workspace.display()))?;
     if !workspace.is_dir() {
         return Err("Workspace must be a directory".into());
@@ -371,6 +372,8 @@ pub(crate) fn default_state_dir() -> Option<PathBuf> {
         absolute_env("HOME").map(|p| p.join("Library/Application Support/roomkit-code"))
     } else if cfg!(target_os = "linux") {
         xdg_data_home().map(|p| p.join("roomkit-code"))
+    } else if cfg!(windows) {
+        absolute_env("LOCALAPPDATA").map(|p| p.join("roomkit-code"))
     } else {
         None
     }

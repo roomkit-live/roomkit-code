@@ -2,6 +2,7 @@
 use super::*;
 use std::fs;
 
+#[cfg(unix)]
 #[test]
 fn a_managed_installation_accepts_an_aliased_parent_directory() {
     let temp = tempfile::tempdir().unwrap();
@@ -42,6 +43,7 @@ fn a_managed_installation_accepts_an_aliased_parent_directory() {
     assert_eq!(fs::read(&running).unwrap(), b"first binary");
 }
 
+#[cfg(unix)]
 #[test]
 fn managed_install_update_rollback_and_stale_running_process() {
     let temp = tempfile::tempdir().unwrap();
@@ -84,6 +86,7 @@ fn managed_install_update_rollback_and_stale_running_process() {
     assert_eq!(installation.previous().unwrap(), "0.2.0");
 }
 
+#[cfg(unix)]
 #[test]
 fn integrity_conflicts_and_concurrent_installations_leave_current_intact() {
     use fs2::FileExt;
@@ -236,6 +239,7 @@ fn a_failed_check_saves_the_last_release_without_blocking_readers_and_close_wait
     });
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
     use roomkit_tui::protocol::Event;
@@ -308,6 +312,7 @@ async fn rollback_requires_a_fresh_confirmation_scoped_to_the_view() {
     updates.close().await;
 }
 
+#[cfg(unix)]
 #[test]
 fn updates_keep_only_the_current_and_previous_versions() {
     let temp = tempfile::tempdir().unwrap();

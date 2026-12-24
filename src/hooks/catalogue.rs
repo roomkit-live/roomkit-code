@@ -1,4 +1,5 @@
 //! Discovery and explicit per-project trust; configuration never grants itself trust.
+use crate::resolve::{Resolve, slashed};
 use roomkit_hooks::{CommandHook, Configuration, Event, HookGroup};
 use std::{
     collections::BTreeSet,
@@ -100,7 +101,7 @@ fn program<'w, 'a>(words: &'w [&'a str]) -> &'w [&'a str] {
 /// reads or writes are not scripts: a hook that appends to its own log must
 /// not undo its review.
 fn scripts(command: &str, workspace: &Path) -> Vec<Script> {
-    let Ok(root) = workspace.canonicalize() else {
+    let Ok(root) = workspace.resolved() else {
         return Vec::new();
     };
     let mut directory = workspace.to_owned();
@@ -118,14 +119,14 @@ fn scripts(command: &str, workspace: &Path) -> Vec<Script> {
         rest = end.map_or("", |end| &rest[end + 1..]);
         let launched = launched(simple, &mut directory, workspace);
         if let Some(invoked) = launched.filter(|p| found.iter().all(|known| known.invoked != *p))
-            && let Ok(path) = invoked.canonicalize()
+            && let Ok(path) = invoked.resolved()
             && !path.is_dir()
             && (path.starts_with(&root) || invoked.starts_with(workspace))
         {
             let digest = path.starts_with(&root).then(|| digest(&path)).flatten();
             let shown = path.strip_prefix(&root).unwrap_or(&path);
             found.push(Script {
-                shown: shown.to_string_lossy().into_owned(),
+                shown: slashed(shown),
                 invoked,
                 path,
                 digest,
@@ -166,9 +167,8 @@ fn launched(simple: &str, directory: &mut PathBuf, project: &Path) -> Option<Pat
 /// The digest of the regular file at `path`, within [`SCRIPT_BYTES`].
 fn digest(path: &Path) -> Option<String> {
     let parent = crate::storage::directory::open(path.parent()?).ok()?;
-    let file =
-        crate::storage::directory::file(&parent, path.file_name()?, rustix::fs::OFlags::RDONLY)
-            .ok()?;
+    let read = crate::storage::directory::Open::Read;
+    let file = parent.file(path.file_name()?, read).ok()?;
     let bytes = crate::storage::read_limited(file, SCRIPT_BYTES).ok()?;
     Some(crate::digest::sha256_hex(bytes))
 }

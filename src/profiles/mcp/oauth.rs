@@ -407,16 +407,8 @@ where
 }
 
 async fn open_browser(url: String) -> Result<(), String> {
-    let program = if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    let ok = tokio::process::Command::new(program)
+    let ok = tokio::process::Command::from(crate::opener::command())
         .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
         .status()
         .await
         .is_ok_and(|s| s.success());

@@ -121,7 +121,7 @@ pub(super) async fn wait_status(
         }
     })
     .await
-    .unwrap();
+    .unwrap_or_else(|_| panic!("no {text:?} in {}", status(app)));
 }
 
 async fn check_downloads_panel(app: &Application, root: &std::path::Path) {

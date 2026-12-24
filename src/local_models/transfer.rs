@@ -3,28 +3,25 @@ use super::{
     cache::io,
     hub::{Asset, Hub},
 };
-use crate::storage::directory;
+use crate::storage::directory::{Dir, Open, single_link};
 use reqwest::{StatusCode, header};
-use rustix::fs::{self as at, AtFlags, OFlags};
 use sha2::{Digest, Sha256};
-use std::fs::File;
-use std::os::unix::fs::MetadataExt;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 pub(super) async fn ensure_blob(
     hub: &Hub,
     asset: &Asset,
-    blobs: &File,
+    blobs: &Dir,
     progress: impl Fn(u64),
 ) -> Result<(), String> {
-    match directory::file(blobs, asset.sha.as_ref(), OFlags::RDONLY) {
+    match blobs.file(asset.sha.as_ref(), Open::Read) {
         Ok(existing) => {
             if existing.metadata().map_err(io)?.len() == asset.size
                 && checksum(&mut tokio::fs::File::from_std(existing)).await? == asset.sha
             {
                 return Ok(());
             }
-            at::unlinkat(blobs, &asset.sha, AtFlags::empty()).map_err(|e| io(e.into()))?;
+            blobs.remove_file(asset.sha.as_ref()).map_err(io)?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(io(e)),
@@ -35,15 +32,14 @@ pub(super) async fn ensure_blob(
 async fn download(
     hub: &Hub,
     asset: &Asset,
-    blobs: &File,
+    blobs: &Dir,
     progress: impl Fn(u64),
 ) -> Result<(), String> {
     let partial = format!("{}.incomplete", asset.sha);
-    let file =
-        directory::file(blobs, partial.as_ref(), OFlags::CREATE | OFlags::RDWR).map_err(io)?;
-    let identity = at::fstat(&file).map_err(|e| io(e.into()))?;
+    let file = blobs.file(partial.as_ref(), Open::Write).map_err(io)?;
+    let identity = file.try_clone().map_err(io)?;
     let meta = file.metadata().map_err(io)?;
-    if meta.nlink() != 1 {
+    if !single_link(&file).map_err(io)? {
         return Err("Cannot write a multiply linked partial download".into());
     }
     let mut file = tokio::fs::File::from_std(file);
@@ -70,7 +66,7 @@ async fn download(
             StatusCode::PARTIAL_CONTENT if valid_range(&response, offset, asset.size) => {}
             StatusCode::PARTIAL_CONTENT | StatusCode::RANGE_NOT_SATISFIABLE => {
                 if offset != 0 {
-                    at::unlinkat(blobs, &partial, AtFlags::empty()).map_err(|e| io(e.into()))?;
+                    blobs.remove_file(partial.as_ref()).map_err(io)?;
                 }
                 return Err("Unexpected model byte range. Select the file again to retry.".into());
             }
@@ -87,15 +83,16 @@ async fn download(
     // Re-read the prefix too: an interrupted transfer may have been made by another client.
     file.rewind().await.map_err(io)?;
     if checksum(&mut file).await? != asset.sha {
-        at::unlinkat(blobs, &partial, AtFlags::empty()).map_err(|e| io(e.into()))?;
+        blobs.remove_file(partial.as_ref()).map_err(io)?;
         return Err("Model SHA-256 differs from the Hub metadata".into());
     }
     file.sync_all().await.map_err(io)?;
-    let entry = at::statat(blobs, &partial, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| io(e.into()))?;
-    if entry.st_ino != identity.st_ino || entry.st_dev != identity.st_dev {
+    if !blobs.holds(partial.as_ref(), &identity).map_err(io)? {
         return Err("Partial download changed during verification".into());
     }
-    at::renameat(blobs, partial, blobs, &asset.sha).map_err(|e| io(e.into()))
+    blobs
+        .rename(partial.as_ref(), asset.sha.as_ref())
+        .map_err(io)
 }
 
 fn valid_range(response: &reqwest::Response, offset: u64, size: u64) -> bool {
@@ -155,6 +152,7 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "fixture failures should stop the test")]
     use super::super::hub::ModelFile;
     use super::*;
+    use crate::storage::directory::root;
     use axum::{Router, http::HeaderMap, routing::get};
 
     #[tokio::test]
@@ -190,7 +188,7 @@ mod tests {
             let handle = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
             let target = dir.path().join(&asset.sha);
             std::fs::write(target.with_extension("incomplete"), &data[..7]).unwrap();
-            download(&hub, &asset, &File::open(dir.path()).unwrap(), |_| ())
+            download(&hub, &asset, &root(dir.path()).unwrap(), |_| ())
                 .await
                 .unwrap();
             assert_eq!(std::fs::read(target).unwrap(), data);

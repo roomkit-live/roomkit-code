@@ -68,7 +68,7 @@ impl Profiles {
         if let Authentication::ChatGpt { account } = &provider.authentication {
             let models = self
                 .accounts
-                .auth
+                .chatgpt()?
                 .models(account)
                 .await
                 .map_err(|e| e.to_string())?;

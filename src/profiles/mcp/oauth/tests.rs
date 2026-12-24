@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    os::unix::fs::PermissionsExt,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -174,7 +173,11 @@ async fn browser_pkce_persistence_and_refresh_before_a_tool_call() {
     assert_eq!(first.get_access_token().await.unwrap(), "access-1");
     drop(first);
     let path = grant_path(dir.path(), "fixture");
-    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    }
     let (provider, live) = Connector::new(&server, dir.path())
         .unwrap()
         .authorize(

@@ -5,6 +5,7 @@ use crate::local_models::{
     hub::ModelFile,
     mirai::{self, Checkpoint},
 };
+use crate::resolve::Resolve;
 use roomkit_tui::protocol::{ModelLibraryEntry as Entry, PanelSpec};
 
 enum Installed {
@@ -223,7 +224,7 @@ impl Profiles {
         let (_lease, models) = self.selected_local_models(ProviderKind::LlamaCpp).await?;
         let active = self.local_models.removal_guard().await;
         crate::sync::blocking(|| {
-            let installed = cache.path(file).canonicalize().map_err(|e| e.to_string())?;
+            let installed = cache.path(file).resolved().map_err(|e| e.to_string())?;
             let used = |model: &str, workspace: Option<&std::path::Path>| -> Result<bool, String> {
                 if model == file.id() {
                     return Ok(true);
@@ -245,10 +246,7 @@ impl Profiles {
                 } else {
                     None
                 };
-                Ok(
-                    candidate.and_then(|path| path.canonicalize().ok()).as_ref()
-                        == Some(&installed),
-                )
+                Ok(candidate.and_then(|path| path.resolved().ok()).as_ref() == Some(&installed))
             };
             if let Some(active) = active.as_ref()
                 && used(

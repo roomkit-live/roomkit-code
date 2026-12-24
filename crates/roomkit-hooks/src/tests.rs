@@ -4,6 +4,7 @@
 )]
 use super::*;
 use serde_json::json;
+use std::path::Path;
 use std::time::Duration;
 
 fn hook(command: &str) -> CommandHook {
@@ -17,7 +18,6 @@ fn hook(command: &str) -> CommandHook {
 }
 
 /// The host variables the test commands need.
-#[cfg(unix)]
 fn env() -> Vec<String> {
     vec!["PATH".into(), "HOME".into()]
 }
@@ -34,16 +34,6 @@ async fn invalid_hook_input_is_rejected_before_launch() {
     }
 }
 
-#[cfg(not(unix))]
-#[tokio::test]
-async fn command_execution_fails_on_non_unix() {
-    let root = tempfile::tempdir().unwrap();
-    let report = run(&hook("echo ran > ran"), root.path(), &[], &json!({})).await;
-    assert_eq!(report.status, RunStatus::Failed);
-    assert!(!root.path().join("ran").exists());
-}
-
-#[cfg(unix)]
 #[tokio::test]
 async fn a_command_receives_only_the_listed_host_variables() {
     let root = tempfile::tempdir().unwrap();
@@ -107,7 +97,6 @@ fn permission_output_never_silently_accepts_unsupported_rewrites() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn command_receives_literal_json_without_shell_interpolation() {
     let root = tempfile::tempdir().unwrap();
@@ -123,11 +112,16 @@ async fn command_receives_literal_json_without_shell_interpolation() {
     );
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn captures_both_streams_without_deadlock_and_enforces_bounds() {
     let root = tempfile::tempdir().unwrap();
-    let report = run(&hook("cat >/dev/null; python3 -c 'import sys; sys.stdout.write(\"x\"*100000); sys.stderr.write(\"y\"*100000)'"), root.path(), &env(), &json!({"prompt":"z".repeat(100000)})).await;
+    let report = run(
+        &hook("cat >/dev/null; head -c 100000 /dev/zero; head -c 100000 /dev/zero >&2"),
+        root.path(),
+        &env(),
+        &json!({"prompt":"z".repeat(100000)}),
+    )
+    .await;
     assert_eq!(report.status, RunStatus::OutputLimit);
     assert!(report.stdout.len() <= 32768 && report.stderr.len() <= 32768);
     let report = run(
@@ -144,7 +138,6 @@ async fn captures_both_streams_without_deadlock_and_enforces_bounds() {
     assert!(interpret(Event::PostToolUse, &report).is_err());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn timeout_and_future_drop_stop_descendants() {
     let root = tempfile::tempdir().unwrap();
@@ -165,12 +158,12 @@ async fn timeout_and_future_drop_stop_descendants() {
     assert!(!root.path().join("leaked").exists());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn normal_exit_stops_background_jobs_without_holding_output_pipes() {
     let root = tempfile::tempdir().unwrap();
     let mut failures = Vec::new();
-    for attempt in 0..32 {
+    // Starting a shell takes much longer on Windows.
+    for attempt in 0..if cfg!(windows) { 8 } else { 32 } {
         let report = run(
             &hook("echo $$ > leader.pid; (sleep 2; touch leaked) & exit 0"),
             root.path(),
@@ -179,25 +172,35 @@ async fn normal_exit_stops_background_jobs_without_holding_output_pipes() {
         )
         .await;
         if report.status != RunStatus::Exited(0) {
-            let pid = std::fs::read_to_string(root.path().join("leader.pid")).unwrap();
-            let processes = std::process::Command::new("ps")
-                .args(["-axo", "pid=,ppid=,pgid=,stat=,comm="])
-                .output()
-                .unwrap();
-            assert!(processes.status.success(), "{processes:?}");
-            let text = String::from_utf8_lossy(&processes.stdout);
-            let members: Vec<_> = text
-                .lines()
-                .filter(|line| line.split_whitespace().nth(2) == Some(pid.trim()))
-                .collect();
-            eprintln!(
-                "Attempt {attempt}, group {} after {report:?}: {members:?}",
-                pid.trim()
-            );
+            let left = group_of(root.path());
+            eprintln!("Attempt {attempt} after {report:?}: {left}");
             failures.push(report);
         }
     }
     tokio::time::sleep(Duration::from_millis(2200)).await;
     assert!(!root.path().join("leaked").exists(), "{failures:?}");
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// What still runs of the last hook's process group, for a failure's report.
+#[cfg(unix)]
+fn group_of(root: &Path) -> String {
+    let pid = std::fs::read_to_string(root.join("leader.pid")).unwrap();
+    let processes = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid=,pgid=,stat=,comm="])
+        .output()
+        .unwrap();
+    assert!(processes.status.success(), "{processes:?}");
+    let text = String::from_utf8_lossy(&processes.stdout);
+    let members: Vec<_> = text
+        .lines()
+        .filter(|line| line.split_whitespace().nth(2) == Some(pid.trim()))
+        .collect();
+    format!("group {}: {members:?}", pid.trim())
+}
+
+/// A job object has no name to look its processes up by.
+#[cfg(windows)]
+fn group_of(_root: &Path) -> String {
+    "its processes are not listed".into()
 }

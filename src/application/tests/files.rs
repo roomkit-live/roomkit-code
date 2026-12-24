@@ -138,7 +138,7 @@ async fn a_shell_call_the_close_cuts_keeps_what_it_changed() {
             text: "Make a file".into(),
         },
     );
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while !root.path().join("made.txt").exists() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

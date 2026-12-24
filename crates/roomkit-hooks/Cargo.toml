@@ -17,6 +17,11 @@ tokio = { version = "1", features = ["process", "io-util", "time", "macros", "rt
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
 
+[target.'cfg(windows)'.dependencies]
+# Runs the shell of Git for Windows and stops what a command started.
+roomkit-tools-process = { version = "0.8.0", git = "https://github.com/roomkit-live/roomkit-tools", rev = "6ffb1ab2bc58aadd0edbc6b1b653d15090aebe32" }
+tokio-util = { version = "0.7", features = ["rt"] }
+
 [dev-dependencies]
 tempfile = "3"
 

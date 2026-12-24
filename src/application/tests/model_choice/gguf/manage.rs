@@ -112,7 +112,11 @@ async fn gguf_deletion_needs_confirmation_and_only_removes_unshared_weights() {
             std::fs::create_dir_all(&second).unwrap();
             let shared = repo.join("blobs").join(crate::digest::sha256_hex(b"one"));
             let other = second.join("other.gguf");
+            #[cfg(unix)]
             std::os::unix::fs::symlink(&shared, &other).unwrap();
+            // What the cache does where links need a privilege.
+            #[cfg(windows)]
+            std::fs::hard_link(&shared, &other).unwrap();
             let token = confirm_removal(&app).await;
             downloads(&app, "close").await.unwrap();
             assert!(downloads(&app, &token).await.is_err());

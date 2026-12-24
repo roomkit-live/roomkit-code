@@ -187,7 +187,7 @@ sends a literal leading exclamation mark to the agent. Explicit commands execute
 in both Ask and Yolo; those modes govern commands proposed by the agent.
 Plan mode also disables manual `!` and `/shell` commands until you switch modes.
 
-Commands use `/bin/sh -c` without a login shell or PTY, with stdin closed, a
+Commands use `/bin/sh -c`, or the `sh` of Git for Windows, without a login shell or PTY, with stdin closed, a
 five-minute lifetime and the environment described under the shell tool below. Each starts in the project directory: `cd` affects that
 command only. Stdout/stderr, exit status and duration appear in the conversation;
 Esc interrupts and waits for cleanup. F6 or **/processes** inspects or stops the
@@ -1554,7 +1554,7 @@ lines; `read_stored_result` pages through the whole or searches it. A full
 an agent without a known capacity keeps the 5,000-token bound. Hidden files are
 included and ignore files are not applied; choose a workspace appropriate to
 share with the configured model. Filesystem tools check paths under the configured
-root. Shell uses `/bin/sh -c` with your user permissions; its initial
+root. Shell uses `/bin/sh -c`, or the `sh` of Git for Windows, with your user permissions; its initial
 workspace directory is **not a sandbox**. It has closed stdin, bounded
 output (the latest 16 KiB per stream in the immediate result, where a command
 reports how it ended; a stream cut short keeps its full output in an archive
@@ -1925,7 +1925,7 @@ this project** to remember the grant across sessions. The agent uses the
 absolute path for these additional directories.
 
 **Enable conversation scratchpad** gives this conversation a private working
-directory under `/tmp/roomkit-code`. You can resume with its files after restarting
+directory under `/tmp/roomkit-code`, or `roomkit-code` in your temporary folder on Windows. You can resume with its files after restarting
 RoomKit. The operating system may clear temporary files, in which case RoomKit
 recreates the folder empty. Empty scratchpads from older versions switch to the temporary location when
 activated or next used. Scratchpads that already contain files keep their original location. Open it in
@@ -2424,8 +2424,9 @@ the last source wins for duplicate names:
 3. `<workspace>/.roomkit/skills` — application-specific project packages.
 
 The state directory is selected with `--state-dir`; by default it is
-`$XDG_DATA_HOME/roomkit-code` (or `~/.local/share/roomkit-code`) on Linux and
-`~/Library/Application Support/roomkit-code` on macOS. No other assistant's
+`$XDG_DATA_HOME/roomkit-code` (or `~/.local/share/roomkit-code`) on Linux,
+`~/Library/Application Support/roomkit-code` on macOS and
+`%LOCALAPPDATA%\roomkit-code` on Windows. No other assistant's
 configuration or ancestor directory is imported automatically. An enabled skill is bound to its discovery source. If a higher-priority source takes over the name, review and enable it again in `/skills`. Older selections saved by name alone also require this one-time review.
 
 For example, `.agents/skills/project-review/SKILL.md`:
@@ -2857,7 +2858,7 @@ An agent with the `memory` tool receives a short index of note IDs and titles. I
 
 You can explicitly ask the agent to save an ordinary personal preference, even when it is unrelated to the project. For example, say “I like tea. Remember that.” A new session in the same project can then answer “Which drink do I like?” The agent saves preferences only on request and confirms after the save succeeds. It can also propose notes about stable conventions or decisions and wait for consent. Keep credentials and sensitive personal data out of shared notes. Ask prompts before a save or deletion. Plan permits search and read. Yolo applies the selected write directly. Notes are reference material. Repository instructions still come from AGENTS.md.
 
-Markdown is the default. On Linux, state lives in `$XDG_DATA_HOME/roomkit-code` or `~/.local/share/roomkit-code`. On macOS it lives in `~/Library/Application Support/roomkit-code`. You can also select `--state-dir`. Under that directory, `projects/<project-hash>/memory/MEMORY.md` lists the notes and `<note-id>.md` holds each body. For a checkout with a local `.git` directory, the hash identifies that directory. A linked worktree shares those notes when its Git registration points back to the checkout. An unverified Git pointer or a home-directory repository above the workspace leaves memory scoped to the workspace. Separate clones and remote executors have their own scope. Outside Git the canonical workspace path identifies the project. Deleting a session leaves project notes available to other sessions.
+Markdown is the default. On Linux, state lives in `$XDG_DATA_HOME/roomkit-code` or `~/.local/share/roomkit-code`. On macOS it lives in `~/Library/Application Support/roomkit-code`, and on Windows in `%LOCALAPPDATA%\roomkit-code`. You can also select `--state-dir`. Under that directory, `projects/<project-hash>/memory/MEMORY.md` lists the notes and `<note-id>.md` holds each body. For a checkout with a local `.git` directory, the hash identifies that directory. A linked worktree shares those notes when its Git registration points back to the checkout. An unverified Git pointer or a home-directory repository above the workspace leaves memory scoped to the workspace. Separate clones and remote executors have their own scope. Outside Git the canonical workspace path identifies the project. Deleting a session leaves project notes available to other sessions.
 
 Storage is capped at 256 KiB per project including the index, 256 notes and 32 KiB of body per note. A full store refuses additional writes and keeps existing notes. Shorten or forget a note to free space. At each generation the index and memory results share at most 1/32 of the known context window, capped at 1,024 estimated tokens (512 for a 16,384-token window). An unknown window uses 256. Tool results take priority over the index. A long result may appear as an excerpt. A note read in part ends by saying how many characters it leaves out: a save replaces the note with the text it is given, so a note longer than a read shows cannot be edited by reading it and saving it back.
 
@@ -3049,3 +3050,46 @@ an incompatible data migration in a future release. Back up state before such a
 migration as directed by that release's notes.
 
 For the release process, see [RELEASING.md](RELEASING.md).
+
+## Windows (experimental)
+
+The terminal interface runs on Windows 10 and 11. There is no release binary for
+Windows yet: build it from source. Before you build, install:
+
+- [Git for Windows](https://gitforwindows.org). RoomKit Code also needs it to run commands.
+- [Rust with rustup](https://rustup.rs).
+- The **Desktop development with C++** workload of the Visual Studio Build Tools,
+  with its CMake tools.
+
+```powershell
+git clone https://github.com/roomkit-live/roomkit-code.git
+cd roomkit-code
+cargo build --release --locked
+.\target\release\roomkit-code.exe C:\path\to\project
+```
+
+Use Windows Terminal. A pasted text keeps its line breaks and is not sent until
+you press Enter.
+
+The agent's commands, your `!` commands and command hooks run in the `sh` of Git
+for Windows, not in cmd or PowerShell. They take paths with `/`, such as
+`C:/Users/you/project`. To run something in PowerShell, call it by name:
+`powershell -Command "Get-ChildItem"`. Code finds Git in `PATH`, in the folders
+of its installer and in Scoop's.
+
+What differs from Linux and macOS:
+
+- Profiles and conversations live in `%LOCALAPPDATA%\roomkit-code`, which other
+  users of the computer cannot read. A folder you choose with `--state-dir` gets
+  the access rights of the folder above it: pick a private one. ChatGPT and Google
+  sign-ins are kept in Windows Credential Manager. Windows does not open it to a
+  session over SSH: use a connection with an API key there.
+- Downloaded GGUF models run on the managed llama.cpp builds for Windows. Without
+  developer mode, Windows does not let Code create symbolic links, so the Hugging
+  Face cache holds hard links instead. They take no extra space.
+- Closing the console window ends the session the way Ctrl+D does, but Windows
+  gives it only a few seconds.
+
+The desktop window, Uzu, the llama.cpp build for Muse Glimmer 1.5 and the
+built-in updater are not available on Windows. To update, pull the new sources
+and build again.

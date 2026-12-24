@@ -34,6 +34,7 @@ fn report(state: State) -> Report {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn activation_requires_every_herdr_value_and_user_storage() {
     let values = [

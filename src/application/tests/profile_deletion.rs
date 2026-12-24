@@ -363,7 +363,11 @@ async fn provider_deletion_refuses_a_project_file_of_an_unsupported_version() {
     remove(&mut app, "agents", "code").await;
     // Another project's file from before schema 4 cannot be checked for
     // references: the deletion is refused rather than guessed.
-    let old = state.path().join("projects/old/agents.json");
+    let old = state
+        .path()
+        .join("projects")
+        .join("old")
+        .join("agents.json");
     std::fs::create_dir_all(old.parent().unwrap()).unwrap();
     std::fs::write(&old, r#"{"schema":3,"selected":null,"agents":{}}"#).unwrap();
     #[cfg(unix)]
@@ -376,7 +380,8 @@ async fn provider_deletion_refuses_a_project_file_of_an_unsupported_version() {
         .unwrap_err()
         .to_string();
     assert!(
-        error.contains("projects/old/agents.json") && error.contains("unsupported version"),
+        error.contains(&*old.strip_prefix(state.path()).unwrap().to_string_lossy())
+            && error.contains("unsupported version"),
         "{error}"
     );
     app.close().await.unwrap();

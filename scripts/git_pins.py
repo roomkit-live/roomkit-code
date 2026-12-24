@@ -12,6 +12,10 @@ DESKTOP = Path("desktop/Cargo.toml")
 MANIFESTS = (CLI, HOOKS, DESKTOP)
 LOCKS = (Path("Cargo.lock"), Path("desktop/Cargo.lock"))
 SHA = re.compile("[0-9a-f]{40}")
+# The one dependency at a second revision. Account tokens need roomkit-auth 0.2
+# on Windows; the other systems keep the revision of roomkit-providers. Remove
+# this and the alias once roomkit-providers moves to 0.2.
+WINDOWS_AUTH = "roomkit-auth-windows"
 
 
 def git_dependencies(manifest):
@@ -23,8 +27,15 @@ def git_dependencies(manifest):
         yield from git_entries(entries)
 
 
+def windows_auth(manifest):
+    entries = manifest.get("target", {}).get("cfg(windows)", {}).get("dependencies", {})
+    return next(git_entries({"roomkit-auth": entries.get(WINDOWS_AUTH)}), None)
+
+
 def git_entries(entries):
     for name, spec in entries.items():
+        if name == WINDOWS_AUTH:
+            continue
         if isinstance(spec, dict) and "git" in spec:
             revision = spec.get("rev", "")
             if not isinstance(revision, str) or not SHA.fullmatch(revision) or {"branch", "tag"} & spec.keys():
@@ -44,6 +55,7 @@ def pins(files):
 def check(files):
     """Both lockfiles must actually select the pinned source, including patches."""
     revisions = pins(files)
+    windows = windows_auth(tomllib.loads(files[CLI]))
     # Desktop consumes Code as a library. Its lock omits Code's dev dependencies.
     for lock, manifests in [(LOCKS[0], (CLI, HOOKS)), (LOCKS[1], (DESKTOP,))]:
         packages = tomllib.loads(files[lock])["package"]
@@ -55,6 +67,8 @@ def check(files):
                 continue
             url = source[4:].split("?")[0].split("#")[0]
             revision = source.split("#")[-1]
+            if (name, url, revision) == windows:
+                continue
             if revisions.setdefault(url, revision) != revision:
                 raise ValueError(f"{lock}: conflicting revision of {url} for {name}")
         for path in manifests:
