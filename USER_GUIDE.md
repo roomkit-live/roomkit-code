@@ -822,6 +822,8 @@ In **/models → Installed · Hugging Face**, select a file to use it or delete 
 
 For a vision-capable GGUF, enable **Image input** in the agent profile. RoomKit Code reuses a cached vision projector or downloads one from the exact model revision on first use. For weights outside the Hub cache, place the matching projector beside the weights as `mmproj-F16.gguf` or `mmproj.gguf`. Removing a GGUF in **/downloads** keeps companion projectors in the shared Hub cache. The first request containing an image can take longer while the projector downloads and loads. Global agents need an absolute path, a `~/` path or a library model. If llama.cpp reports an unknown pre-tokenizer, select a newer executable for the connection.
 
+For Muse Glimmer 1.5, search for `Muse-Glimmer-1.5` and choose a quantization. The managed runtime uses a llama.cpp build made for its images and tool calls. There is no such build for Intel Macs: set **llama-server executable** to your own.
+
 After an interruption, selecting the same file resumes the transfer when the server supports byte ranges. The application verifies each shard against its SHA-256 before publishing the model in the Hugging Face Hub cache. It checks existing blobs under the same lock as downloads and fetches a replacement if their contents differ. **/model** lists installed models offline. The sidebar and footer show the model name and quantization. The saved profile retains the model repository, revision and filename for Hub selections.
 
 To use a particular build, open **/providers → your local llama.cpp connection → Edit connection** and set **llama-server executable**. Paste an absolute path or a path starting with `~/`. All agents using the connection share this setting. Clear the field to use the launch environment’s `ROOMKIT_LLAMA_BINARY` override or, when it is unset, the managed runtime.
@@ -903,7 +905,7 @@ devices are shared across projects on this machine.
 | Voice agent | Connection in **/providers** | Example selection |
 | --- | --- | --- |
 | Gemini Live | **Google Gemini** with a Gemini Developer API key | **Gemini 4 Live**, **Gemini Live 1** or **Gemini Live Duplex 1** with **Kore** |
-| GPT-Live | **OpenAI API**, or an OpenAI-compatible endpoint serving `<API base>/live/sessions` | **GPT-Live 1.1**, **Brise** |
+| GPT-Live | **OpenAI API**, or an OpenAI-compatible endpoint serving `<API base>/live/sessions` | **GPT-Live 1.1** or **GPT-Live 1.2** with **Brise** |
 
 Both reuse the key stored in the selected connection or the environment variable
 named there. If you use ChatGPT or Google sign-in for coding, choose an API key
@@ -1751,8 +1753,9 @@ Switching the delivery mode is a distinct call. For frame changes, omit the mode
 
 For a calculator, ask “Use the desktop tools to enter 7 × 6 in the calculator
 and verify the result.” The agent can send single keys or shortcuts, insert
-literal text, click a named accessibility row, click or drag at window-local
-pixel coordinates, and move or resize a window. It can request the normal
+literal text, click a named accessibility row, click, double-click, right-click
+or drag at window-local pixel coordinates, scroll up to 50 lines along one axis,
+bring a window to the front, and move or resize it. It can request the normal
 close shortcut of an application. Use the center of a visible button in the latest screenshot, measured from the top left. The driver converts that point to desktop coordinates and may report both in its receipt. Inspect again after a resize. An unverified input can still have taken effect. Read the display before repeating it. If the result is unexpected, verify the earlier inputs and the chosen operation. On XCalc with a US keyboard layout, you can enter a plus with `press_key` using key `=` and modifier `shift`, then evaluate with `=`.
 On a Cua Space, a human can watch the full desktop live using
 `cua sb view <space> --view-only`, including when the agent uses a text model.

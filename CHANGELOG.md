@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.13.0]
+
+### Local models
+
+- Run Muse Glimmer 1.5 on your machine. Find `Muse-Glimmer-1.5` with **Search Hugging Face** in the model picker, and turn on **Image input** in the agent profile to send it pictures. Code chooses the matching image projector and llama.cpp build. We tested it on Apple Silicon. Linux builds are available but have not been tested with this model. Intel Macs need your own `llama-server`.
+- Other GGUF models now run on llama.cpp 1.2.0, which loads newer architectures such as Qwen4-35B-A3B. Upstream no longer publishes builds for Intel Macs, so they keep the previous one.
+- The default llama.cpp output budget is 4,096 tokens, up from 1,024. Reasoning counts against this budget and could use all of it before the answer. An agent with its own **Output budget** keeps it.
+
+### Models and tools
+
+- Claude Opus 5.6 and Sonnet 5.6 can write answers of up to 64,000 tokens when they need the room. They stopped at 32,000.
+- When Gemini reports an error partway through a response, Code shows it. The answer used to end empty.
+- The reminder sent after three identical groups of tool calls reaches the agent again. In 0.12.0 it was dropped for tools that return structured data, which most tools do.
+- On desktops connected through Cua Driver, agents can scroll, double-click, right-click and bring a window to the front.
+- MCP output schemas can use JavaScript patterns such as `[^]`. A valid schema containing one could be rejected.
+- Error messages also hide a key that a server sends back in escaped form.
+
+### Voice
+
+- Choose **GPT-Live 1.2** or one of ten more GPT-Live voices in **Voice settings**. Existing voice agents keep their model and voice. The exit report has no cost estimate for GPT-Live 1.2.
+
+### Desktop
+
+- Long conversations take less work to draw. In a conversation of 150 replies, a frame takes about a quarter less time while a reply streams and a fifth less while you scroll.
+
+### Upgrading from 0.12.0
+
+No data migration is required. Save unsent drafts before restarting. The first time you use a managed GGUF model, Code downloads the new llama.cpp build. Rolling back restores the previous binary and leaves conversations in place. After a rollback, voice agents that use GPT-Live 1.2 or a new voice need another choice in **Voice settings**.
+
+The desktop window still needs a Vulkan driver on Linux. The terminal works without a display.
+
+Binaries support Linux x86-64 and ARM64 (glibc 2.35+) and macOS Intel and Apple Silicon (macOS 12+). Embedded Uzu requires macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux, where Uzu support is experimental. macOS binaries are signed ad hoc and have not been notarized.
+
 ## [0.12.0]
 
 ### Tool execution and diagnostics
