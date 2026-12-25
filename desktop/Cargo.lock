@@ -815,6 +815,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "cap-fs-ext"
+version = "4.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "56ff379b70af8e08307a8f65e7040c7301cb4a572538ade16b4984f0da77847f"
+dependencies = [
+ "cap-primitives",
+ "cap-std",
+ "io-lifetimes 3.0.2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "cap-primitives"
 version = "4.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5217,9 +5229,10 @@ dependencies = [
 [[package]]
 name = "roomkit-gui"
 version = "0.1.0"
-source = "git+https://github.com/roomkit-live/roomkit-gui?rev=9f8a821e955c3345dda5bf42f3e93c7678a1c6e9#9f8a821e955c3345dda5bf42f3e93c7678a1c6e9"
+source = "git+https://github.com/roomkit-live/roomkit-gui?rev=d5aca4d82c7bf5ea2692f31efe23a7e153e9018d#d5aca4d82c7bf5ea2692f31efe23a7e153e9018d"
 dependencies = [
  "base64 0.23.1",
+ "cap-fs-ext",
  "cap-std",
  "image",
  "jiff 0.2.46",
