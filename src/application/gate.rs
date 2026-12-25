@@ -37,7 +37,12 @@ pub(super) fn install(kit: &RoomKit<SqliteStore>, gate: Gate) -> Result<()> {
         HookTrigger::BeforeToolUse,
         move |event: ToolCallEvent, context: RoomContext| {
             let gate = gate.clone();
-            async move { decide(&gate, event, &context, None).await }
+            async move {
+                let call = gate.hooks.at_gate(&event);
+                let verdict = decide(&gate, event, &context, None).await;
+                call.decided();
+                verdict
+            }
         },
         HookOptions {
             name: "code-permissions".into(),

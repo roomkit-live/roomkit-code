@@ -47,6 +47,11 @@ const HOOK_SOURCES: u64 = 2;
 pub(crate) const HOOKS: Duration = Duration::from_millis(HOOKS_MILLIS);
 const HOOKS_MILLIS: u64 = HOOK_SOURCES * roomkit_hooks::SOURCE_DEADLINE_MILLIS + MARGIN_MILLIS;
 
+/// How long the end of a turn waits for the engine to report how one of its
+/// calls ended. The engine reads the room before it does: the longest its
+/// store waits for a locked database.
+pub(crate) const REPORT: Duration = Duration::from_secs(5);
+
 /// Closing waits this long for work that stops with the application: file
 /// comparisons, and turns the engine accepted but never began to finish.
 /// Only work that never ends waits it out.

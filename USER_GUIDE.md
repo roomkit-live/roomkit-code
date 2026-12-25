@@ -2798,16 +2798,16 @@ Observation failures are reported but do not undo an action that already happene
 | `SessionEnd` | Application shutdown, for each session opened in this execution; `reason` is `shutdown`. |
 | `UserPromptSubmit` | Validated text/image prompt before entering engine history; `prompt` contains text, never image bytes or attachment references. |
 | `TurnStart` | One accepted logical agent turn, before the first model request. |
-| `TurnEnd` | After delivery, cancellation cleanup and the turn's tool hooks already started; `roomkit.outcome` is `completed`, `failed`, `cancelled` or `blocked`. |
+| `TurnEnd` | After delivery, cancellation cleanup and the turn's tool hooks; `roomkit.outcome` is `completed`, `failed`, `cancelled` or `blocked`. |
 | `PreToolUse` | Before an eligible agent tool, including MCP, and before the application's approval. Hard Plan restrictions take precedence. |
 | `PostToolUse` | A successful tool outcome, observed asynchronously; `roomkit.outcome` is `served` and the tool result remains unchanged. |
 | `PostToolUseFailure` | A refused, failed, blocked, unhandled or cancelled tool; `roomkit.outcome` is `refused`, `cancelled` or `failed`, which also covers a result a hook withheld and a call nothing served. |
 
-RoomKit reports tool outcomes in the background. A `PostToolUse` or
-`PostToolUseFailure` hook normally runs before its turn's `TurnEnd`, which waits
-for those already started. An outcome reported late, such as a call cut at the
-very end of an interruption, may run its hook after `TurnEnd`, or with the
-agent's next turn in that conversation once that turn has begun, or not at all.
+RoomKit reports tool outcomes in the background, sometimes after the turn's last
+answer. `TurnEnd` waits for the `PostToolUse` or `PostToolUseFailure` hook of each
+call of its turn. If an outcome has not come five seconds after the turn ended, or
+as the application closes, `TurnEnd` runs without it: that call's hook may then run
+later, or not at all.
 
 A message written while the agent works passes `UserPromptSubmit`. Sent to the
 running turn, it starts no turn: it has no `TurnStart` or `TurnEnd`, and the

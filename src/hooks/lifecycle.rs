@@ -42,7 +42,7 @@ impl Lifecycle {
                     context: context.clone(),
                     begun: AtomicU64::new(0),
                     ending: AtomicBool::new(false),
-                    posts: TaskTracker::new(),
+                    outcomes: Default::default(),
                 }),
             );
         }

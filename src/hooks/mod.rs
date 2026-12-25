@@ -3,6 +3,7 @@ mod catalogue;
 mod dispatch;
 mod engine_turns;
 mod lifecycle;
+mod outcomes;
 mod payload;
 mod remote;
 mod ui;
@@ -26,6 +27,7 @@ use std::{
     },
     time::Duration,
 };
+use tokio::task::JoinHandle;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 type Key = (String, String, String);
@@ -59,7 +61,7 @@ struct Turn {
     /// Set once the engine reports the turn finished: its TurnEnd hooks run
     /// to their own budget, even while the application closes.
     ending: AtomicBool,
-    posts: TaskTracker,
+    outcomes: outcomes::Outcomes,
 }
 
 #[derive(Clone)]
@@ -258,23 +260,11 @@ impl Hooks {
         kit.turn_executor().hook(
             roomkit::HookTrigger::OnToolCall,
             move |event: ToolCallEvent, _| {
-                // The engine calls this observer on a task of its own after it
-                // reported the call, and the turn is found by its conversation
-                // and agent: the turn's TurnEnd waits for the post-tool hook
-                // registered here, but a report that reaches this late, such
-                // as a call cut at the very end of an interrupted turn, runs
-                // no hook, runs alongside or after its turn's TurnEnd, or
-                // runs with that agent's next turn there once it has begun,
-                // even before the first turn's TurnEnd. The engine offers no
-                // way to wait for its observers of a turn, and its event
-                // names no turn.
-                let hooks = hooks.clone();
-                let task = hooks.tool_turn(&event).map(|turn| {
-                    let tracker = turn.posts.clone();
-                    tracker.spawn(async move {
-                        hooks.post_tool(&event, turn.context.clone()).await;
-                    })
-                });
+                // The engine calls this observer on a task of its own, once it
+                // read the room, and its event names no turn: the gate told
+                // which turn owes the call's outcome, and that turn's TurnEnd
+                // waits for it (see `outcomes`).
+                let task = hooks.tool_reported(event);
                 async move {
                     if let Some(task) = task {
                         let _ = task.await;
@@ -301,6 +291,33 @@ impl Hooks {
             .filter(|(begun, _)| *begun > 0)
             .max_by_key(|(begun, _)| *begun)
             .map(|(_, turn)| turn.clone())
+    }
+
+    /// The engine reported how a call ended: runs its hooks under the turn
+    /// that owes its outcome. A call that never reached the gate, or that its
+    /// turn gave up on, goes to the agent's latest turn, if there is one: its
+    /// hook may then run alongside or after that turn's TurnEnd.
+    fn tool_reported(self: &Arc<Self>, event: ToolCallEvent) -> Option<JoinHandle<()>> {
+        let turn = self.owing_turn(&event).or_else(|| self.tool_turn(&event))?;
+        let (hooks, context) = (self.clone(), turn.context.clone());
+        let call = event.tool_call_id.clone();
+        let hook = async move { hooks.post_tool(&event, context).await };
+        Some(turn.outcomes.reported(&call, hook))
+    }
+
+    /// The turn that owes the outcome of `event`'s call. A model may name
+    /// calls of two turns alike: the turn begun first is told first.
+    fn owing_turn(&self, event: &ToolCallEvent) -> Option<Arc<Turn>> {
+        let room = event.room_id.as_ref()?.as_str();
+        let agent = event.channel_id.as_str();
+        self.state()
+            .turns
+            .iter()
+            .filter(|((r, a, _), _)| r == room && a == agent)
+            .map(|(_, turn)| turn)
+            .filter(|turn| turn.outcomes.owes(&event.tool_call_id))
+            .min_by_key(|turn| turn.begun.load(Ordering::Acquire))
+            .cloned()
     }
 
     /// The PreToolUse hooks of a call in `room`, under the turn the hooks
@@ -332,13 +349,25 @@ impl Hooks {
     }
 
     /// Ends `turn` with `outcome` for the hooks: its TurnEnd hooks run once
-    /// the post-tool hooks registered so far ended (see `install`), when it
-    /// began. Its caller then stops holding it.
+    /// the hooks of its calls ended, when it began. A call whose end the
+    /// engine never reports holds it no longer than `REPORT`, nor once the
+    /// application closes. Its caller then stops holding it.
     async fn run_turn_end(&self, turn: &Turn, outcome: &str) {
         turn.ending.store(true, Ordering::Release);
         self.changes.send_replace(());
-        turn.posts.close();
-        turn.posts.wait().await;
+        let limit = async {
+            tokio::select! {
+                () = tokio::time::sleep(crate::timeouts::REPORT) => {}
+                () = self.stopping.cancelled() => {}
+            }
+        };
+        let missing = turn.outcomes.settled(limit).await;
+        if missing > 0 {
+            let turn = &turn.context.payload["roomkit"]["turn_id"];
+            let missing = json!({"turn": turn, "calls": missing});
+            self.diagnostics
+                .record("tool_outcomes_missing", missing, None);
+        }
         if turn.begun.load(Ordering::Acquire) > 0 {
             let mut context = turn.context.clone();
             context.payload["roomkit"]["outcome"] = json!(outcome);

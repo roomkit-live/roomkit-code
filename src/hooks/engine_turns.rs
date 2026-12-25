@@ -14,7 +14,6 @@ use roomkit_hooks::{Decision, Event as HookEvent};
 use roomkit_tui_engine::SessionConfig;
 use serde_json::Value;
 use tokio::task::JoinHandle;
-use tokio_util::task::TaskTracker;
 
 use super::{CONFIGURATION_ERRORS, Context, Hooks, Key, Turn};
 
@@ -230,7 +229,7 @@ impl Hooks {
             context,
             begun: AtomicU64::new(0),
             ending: AtomicBool::new(false),
-            posts: TaskTracker::new(),
+            outcomes: Default::default(),
         });
         let mut state = self.state();
         state.turns.insert(key.clone(), held.clone());

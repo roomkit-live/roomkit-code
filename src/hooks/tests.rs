@@ -119,7 +119,7 @@ fn turn(hooks: &Hooks, operation: &str, ending: bool) -> Key {
         },
         begun: AtomicU64::new(0),
         ending: AtomicBool::new(ending),
-        posts: TaskTracker::new(),
+        outcomes: Default::default(),
     });
     hooks.state().turns.insert(key.clone(), turn);
     key
@@ -248,6 +248,147 @@ async fn a_tool_call_belongs_to_the_agent_s_latest_begun_turn() {
         Arc::ptr_eq(&found, &second),
         "The call went to the first turn"
     );
+    close(&hooks, Duration::from_millis(50)).await;
+}
+
+/// A call of the agent of `room`, as the gate and the engine tell it.
+fn call(id: &str) -> ToolCallEvent {
+    let mut event = ToolCallEvent::new(
+        roomkit::model::ChannelId::new("agent").unwrap(),
+        roomkit::model::ChannelType::AI,
+        id,
+        "read",
+        Default::default(),
+    );
+    event.room_id = Some(roomkit::model::RoomId::new("room").unwrap());
+    event
+}
+
+/// Enables a hook that does nothing on each of `events`.
+fn enable(hooks: &Hooks, state: &std::path::Path, events: &[&str]) {
+    let command = json!([{"hooks":[{"type":"command","command":"true"}]}]);
+    let config: serde_json::Map<_, _> = events
+        .iter()
+        .map(|event| ((*event).into(), command.clone()))
+        .collect();
+    std::fs::write(
+        state.join("hooks.json"),
+        json!({"hooks":config}).to_string(),
+    )
+    .unwrap();
+    let mut state = hooks.state();
+    state.catalogue.reload();
+    let entries = state.catalogue.entries.iter();
+    let ids: Vec<_> = entries.map(|entry| entry.id.clone()).collect();
+    for id in ids {
+        state.catalogue.set_enabled(&id, true).unwrap();
+    }
+}
+
+/// A turn the engine opened, begun, with the hooks enabled so far.
+fn begun_turn(hooks: &Hooks, answers: &str) -> (engine_turns::Seat, Arc<Turn>) {
+    let seat = engine_turn(hooks, answers);
+    let key: Key = (seat.0.clone(), seat.1.clone(), answers.into());
+    let context = Context {
+        room: seat.0.clone(),
+        payload: json!({"roomkit": {"turn_id": answers}}),
+        entries: hooks.state().catalogue.selected(),
+    };
+    let order = hooks.begun.fetch_add(1, Ordering::AcqRel) + 1;
+    let turn = Arc::new(Turn {
+        context,
+        begun: AtomicU64::new(order),
+        ending: AtomicBool::new(false),
+        outcomes: Default::default(),
+    });
+    hooks.state().turns.insert(key, turn.clone());
+    (seat, turn)
+}
+
+/// The engine tells how a call ended after it read the room, which can take
+/// longer than the turn's last answer: TurnEnd still waits for the call's hook.
+#[tokio::test]
+async fn a_turn_ends_after_the_hook_of_a_call_reported_later_than_its_answer() {
+    let (workspace, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hooks, _) = hooks(state.path(), workspace.path());
+    enable(&hooks, state.path(), &["PostToolUse", "TurnEnd"]);
+    let (seat, _) = begun_turn(&hooks, "event");
+    hooks.at_gate(&call("call")).decided();
+    let answered = engine_turns::Ended::Responding(Some("turn-held"));
+    let ending = hooks.engine_turn_ended(&seat, &answered, "completed");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(hooks.ran().is_empty(), "{:?}", hooks.ran());
+    hooks.tool_reported(call("call")).unwrap().await.unwrap();
+    ending.unwrap().await.unwrap();
+    let ran: Vec<_> = hooks.state().recent.iter().map(|r| r.event).collect();
+    assert_eq!(ran, [HookEvent::PostToolUse, HookEvent::TurnEnd]);
+    close(&hooks, Duration::from_millis(50)).await;
+}
+
+/// A call whose end the engine never reports, as when it could not read the
+/// room, holds the end of its turn for a while only, and leaves a trace.
+#[tokio::test(start_paused = true)]
+async fn a_call_never_reported_holds_the_end_of_its_turn_for_a_while_only() {
+    let (workspace, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hooks, path) = hooks(state.path(), workspace.path());
+    // Without a hook on its outcome, a call holds nothing.
+    let (_, turn) = begun_turn(&hooks, "unhooked");
+    hooks.at_gate(&call("call")).decided();
+    assert!(!turn.outcomes.owes("call"));
+    enable(&hooks, state.path(), &["PostToolUse"]);
+    let (_, turn) = begun_turn(&hooks, "event");
+    hooks.at_gate(&call("call")).decided();
+    let started = tokio::time::Instant::now();
+    hooks.run_turn_end(&turn, "completed").await;
+    assert_eq!(
+        started.elapsed().as_secs(),
+        crate::timeouts::REPORT.as_secs()
+    );
+    // Nor does it hold an application that closes.
+    hooks.stopping.cancel();
+    let started = tokio::time::Instant::now();
+    hooks.run_turn_end(&turn, "completed").await;
+    assert!(started.elapsed() < Duration::from_secs(1));
+    drop(hooks);
+    let records = std::fs::read_to_string(path).unwrap();
+    assert!(records.contains("tool_outcomes_missing"), "{records}");
+}
+
+/// The agent's next turn may begin before the engine reports how a call of
+/// the one before it ended: the outcome goes to the turn that made the call,
+/// even when a model names the calls of both alike.
+#[tokio::test]
+async fn an_outcome_reported_late_goes_to_the_turn_that_made_the_call() {
+    let (workspace, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hooks, _) = hooks(state.path(), workspace.path());
+    enable(&hooks, state.path(), &["PostToolUse"]);
+    let (_, first) = begun_turn(&hooks, "first");
+    hooks.at_gate(&call("call")).decided();
+    let (_, second) = begun_turn(&hooks, "second");
+    hooks.at_gate(&call("call")).decided();
+    for (told, waiting) in [(&first, Some(&second)), (&second, None)] {
+        hooks.tool_reported(call("call")).unwrap().await.unwrap();
+        assert!(!told.outcomes.owes("call"));
+        assert!(waiting.is_none_or(|turn| turn.outcomes.owes("call")));
+    }
+    close(&hooks, Duration::from_millis(50)).await;
+}
+
+/// A model may name the calls of a turn alike from one answer to the next:
+/// each is owed, whatever the report of the one before it takes.
+#[tokio::test]
+async fn calls_a_turn_names_alike_are_each_owed() {
+    let (workspace, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hooks, _) = hooks(state.path(), workspace.path());
+    enable(&hooks, state.path(), &["PostToolUse"]);
+    let (_, turn) = begun_turn(&hooks, "event");
+    for _ in 0..2 {
+        hooks.at_gate(&call("call")).decided();
+    }
+    for left in [true, false] {
+        hooks.tool_reported(call("call")).unwrap().await.unwrap();
+        assert_eq!(turn.outcomes.owes("call"), left);
+    }
     close(&hooks, Duration::from_millis(50)).await;
 }
 
