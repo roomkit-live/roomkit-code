@@ -27,6 +27,22 @@ fn only_a_launch_that_names_no_storage_uses_the_default_one() {
 }
 
 #[test]
+fn an_editor_adds_setup_to_its_own_launch() {
+    let launch = ["roomkit-code", "--acp", "--model", "fixture", "--setup"];
+    let parsed = Cli::try_parse_from(launch).unwrap();
+    assert!(parsed.acp && parsed.setup);
+    for other in [
+        "--gui",
+        "--check-config",
+        "--self-update",
+        "--check-computer",
+    ] {
+        assert!(Cli::try_parse_from(["roomkit-code", "--setup", other]).is_err());
+    }
+    assert!(Cli::try_parse_from(["roomkit-code", "--setup", "-p", "Hello."]).is_err());
+}
+
+#[test]
 fn resume_options_exclude_provider_bootstrap_values() {
     let root = tempfile::tempdir().unwrap();
     let mut cli = cli(root.path());

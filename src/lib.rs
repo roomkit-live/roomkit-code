@@ -131,6 +131,10 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
         println!("Cua Driver responded to computer_list_windows.");
         return Ok(ExitCode::SUCCESS);
     }
+    // First: an editor appends the option to its `--acp` launch.
+    if cli.setup {
+        return application::setup::run(cli).await;
+    }
     if cli.acp {
         application::acp::run(cli).await?;
         return Ok(ExitCode::SUCCESS);

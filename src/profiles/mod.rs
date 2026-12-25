@@ -9,6 +9,7 @@ pub(crate) mod model;
 mod model_choice;
 mod pending;
 mod provider;
+mod readiness;
 mod reasoning;
 mod runtime;
 pub(crate) mod sidebar;

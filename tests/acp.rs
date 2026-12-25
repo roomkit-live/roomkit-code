@@ -174,6 +174,47 @@ fn python() -> String {
         .to_string()
 }
 
+/// An agent nobody has set up offers its sign-in only to an editor that can
+/// open a terminal, and asks every editor for it before a session.
+#[tokio::test(flavor = "multi_thread")]
+async fn asks_the_editor_to_sign_in_before_the_first_session() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state");
+    for terminal in [true, false] {
+        let command = vec![
+            env!("CARGO_BIN_EXE_roomkit-code").into(),
+            "--acp".into(),
+            "--state-dir".into(),
+            state.display().to_string(),
+        ];
+        let transport = StdioAcpTransport::new(command, root.path(), Default::default()).unwrap();
+        let editor = Arc::new(Editor {
+            updates: Mutex::default(),
+            reviews: mpsc::unbounded_channel().0,
+        });
+        let wire = transport.open(editor).await.unwrap();
+        let client = ClientCapabilities::new().auth(AuthCapabilities::new().terminal(terminal));
+        let hello = wire
+            .initialize(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client))
+            .await
+            .unwrap();
+        assert_eq!(hello.auth_methods.len(), usize::from(terminal));
+        assert!(hello.auth_methods.iter().all(
+            |method| matches!(method, AuthMethod::Terminal(method) if method.args == ["--setup"])
+        ));
+        let refused = wire
+            .new_session(NewSessionRequest::new(root.path()))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&refused, AcpError::Rpc { code: -32000, message, .. }
+                if message.contains("roomkit-code --setup")),
+            "{refused:?}"
+        );
+        transport.close().await;
+    }
+}
+
 async fn new_rooms(wire: &Wire, root: &Path, project: &Path) -> (SessionId, SessionId) {
     let invalid = NewSessionRequest::new(root.join("missing"));
     assert!(wire.new_session(invalid).await.is_err());

@@ -16,6 +16,7 @@ pub(crate) mod acp;
 mod gate;
 pub(crate) mod headless;
 mod integrations;
+pub(crate) mod setup;
 mod signals;
 pub(crate) use signals::{Listener, Signal, hangup_ignored};
 

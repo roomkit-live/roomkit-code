@@ -156,6 +156,12 @@ async fn prepare(
     servers: Vec<McpServer>,
     stop: &CancellationToken,
 ) -> acp::Result<()> {
+    // Before the editor's MCP servers start: signing in opens a new connection.
+    if app.view.submission_error.is_some()
+        && let Some(reason) = app.profiles.missing_sign_in(&app.view.agent).await
+    {
+        return Err(super::sign_in_required(&reason));
+    }
     if !servers.is_empty() {
         app.profiles
             .mcp_service

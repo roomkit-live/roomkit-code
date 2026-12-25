@@ -12,6 +12,10 @@ pub(crate) struct Cli {
     /// Serve editor clients as an ACP v1 agent over stdin and stdout.
     #[arg(long, conflicts_with_all = ["gui", "prompt", "session", "check_config", "executor", "serve_worker", "serve_pool", "install_dir", "rollback", "self_update", "update_check", "workspace"])]
     pub acp: bool,
+    /// Connect a provider and choose a model in this terminal, then exit: with
+    /// success once an agent is ready. An ACP editor adds it to its own launch.
+    #[arg(long, conflicts_with_all = ["gui", "prompt", "session", "check_config", "check_computer", "executor", "serve_worker", "serve_pool", "install_dir", "rollback", "self_update", "update_check"])]
+    pub setup: bool,
     /// Internal entry point for the desktop's local inference process.
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[arg(long, hide = true, allow_hyphen_values = true)]

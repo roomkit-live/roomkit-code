@@ -517,8 +517,25 @@ thread from its agent panel.
 ```
 
 If your editor cannot find the executable, set `command` to its absolute path.
-Configure the project’s provider and agent in RoomKit Code, or supply the usual
-provider launch options in `args`. Each new editor thread supplies its own
+
+Until a provider and a model are set up, or when the agent’s account is signed out
+or its key is missing, a new thread asks you to sign in. An editor that supports
+terminal sign-in, such as Zed, offers **Set up RoomKit Code** and opens the setup
+screens in a terminal. They close once an agent is ready. Agents are global unless
+you choose otherwise, so the editor’s other projects can use the same one. With any
+other editor, run this yourself, then start the thread again:
+
+```sh
+roomkit-code --setup
+```
+
+The exit status is 0 when new conversations have an agent ready, and 1 otherwise.
+When an agent is ready already, the same screens let you change its connection or
+model; press **Ctrl+D** to leave them. A key read from an environment variable must
+be set for the editor too, not only in your shell. You can also supply the usual
+provider launch options in `args`.
+
+Each new editor thread supplies its own
 absolute working directory and opens a fresh conversation. Text and resource
 links are accepted. The agent uses Code’s local workspace tools, so save edited
 files before asking it to read them.

@@ -213,6 +213,9 @@ async fn an_unrecorded_agent_is_the_last_at_work_and_a_deleted_one_is_not_replac
     assert_eq!(app.view.agent.as_str(), "reviewer");
     let refused = app.view.submission_error.clone().unwrap();
     assert!(refused.contains("reviewer, no longer exists"), "{refused}");
+    // Signing in would not bring it back, and a new conversation can start.
+    assert_eq!(app.profiles.missing_sign_in(&app.view.agent).await, None);
+    assert_eq!(app.profiles.ready().await, Ok(()));
     // Until the person selects an agent there.
     select(&mut app, "code").await;
     assert_eq!(app.view.submission_error, None);

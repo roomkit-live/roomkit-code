@@ -208,7 +208,8 @@ Switching conversations also closes the microphone.
 Configure the editor to launch `roomkit-code` with `["--acp"]`. Each thread
 opens a Code conversation in the editor’s project. Tool calls, one-time
 approvals and cancellation are available in the editor.
-See the [Zed configuration example](USER_GUIDE.md#acp-editors).
+If no provider is set up yet, the editor offers to do it in a terminal, or run
+`roomkit-code --setup`. See the [Zed configuration example](USER_GUIDE.md#acp-editors).
 
 ### Desktop window
 

@@ -94,6 +94,7 @@ terminal-check:
 	python3 scripts/check-exit.py
 	python3 scripts/check-headless.py
 	python3 scripts/check-acp-load.py
+	python3 scripts/check-setup.py
 	python3 scripts/check-files.py
 	python3 scripts/check-context.py
 	python3 scripts/check-usage.py

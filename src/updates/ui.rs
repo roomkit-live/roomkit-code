@@ -16,9 +16,17 @@ fn panel(body: String) -> PanelSpec {
 }
 impl Updates {
     pub fn events(&self, view: &SessionConfig) -> Vec<Event> {
+        let label = self.label();
+        // A view without the command, as when setting up, shows the version alone.
+        let offered = view.commands.iter().any(|command| command.name == "update");
+        let text = if offered {
+            label
+        } else {
+            label.trim_end_matches(" · /update").to_owned()
+        };
         let mut events = vec![Event::ApplicationInfo {
             conversation: view.room.as_str().into(),
-            text: Some(self.label()),
+            text: Some(text),
         }];
         if let Some((room, panel)) = &self.state().panel
             && room == view.room.as_str()

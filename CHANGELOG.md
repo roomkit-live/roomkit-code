@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### ACP editors
+
+- Set up RoomKit Code from your editor. When no provider is connected, the account is signed out or its key is missing, a new thread asks you to sign in instead of failing. Editors that support ACP terminal sign-in, such as Zed, open the setup screens in a terminal, which closes once an agent is ready. With other editors, run `roomkit-code --setup`. See [ACP editors](USER_GUIDE.md#acp-editors).
+
 ### Windows
 
 - The terminal interface runs on Windows 10 and 11 (x86-64), as an experiment. Install the signed release binary with `install.ps1`, without administrator rights; `/update` and `/update rollback` work as on Linux and macOS. Commands and hooks run in the `sh` of Git for Windows. ChatGPT and Google sign-ins are kept in Windows Credential Manager. The desktop window and Uzu are not available there. See [Windows (experimental)](USER_GUIDE.md#windows-experimental).

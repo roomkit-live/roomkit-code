@@ -63,9 +63,9 @@ pub(crate) async fn run(cli: Cli) -> crate::Result<()> {
         .v1()
         .name("roomkit-code")
         .on_receive_request(
-            async |_: InitializeRequest, reply, _| {
+            async |request: InitializeRequest, reply, _| {
                 initialized.store(true, Ordering::Release);
-                reply.respond(initialization())
+                reply.respond(initialization(&request.client_capabilities))
             },
             on_receive_request!(),
         )
@@ -155,7 +155,32 @@ async fn close_session(
     })
 }
 
-fn initialization() -> InitializeResponse {
+/// The session cannot start before the person connects a provider: the editor
+/// offers the methods `initialization` advertised, and shows `reason`.
+fn sign_in_required(reason: &str) -> acp::Error {
+    acp::Error::new(
+        acp::ErrorCode::AUTH_REQUIRED,
+        format!("{reason}. To set up RoomKit Code, run `roomkit-code --setup` in a terminal."),
+    )
+}
+
+/// The setup screens, which the editor opens in a terminal by adding the
+/// option to this launch. The protocol reserves the method for editors that
+/// say they can.
+fn sign_in_methods(client: &ClientCapabilities) -> Vec<AuthMethod> {
+    if !client.auth.terminal {
+        return Vec::new();
+    }
+    vec![AuthMethod::Terminal(
+        AuthMethodTerminal::new("setup", "Set up RoomKit Code")
+            .description(
+                "Connect an account, an API key or a local model, and choose a model".to_owned(),
+            )
+            .args(vec!["--setup".into()]),
+    )]
+}
+
+fn initialization(client: &ClientCapabilities) -> InitializeResponse {
     let sessions = SessionCapabilities::new().close(SessionCloseCapabilities::new());
     InitializeResponse::new(acp::schema::ProtocolVersion::V1)
         .agent_info(Implementation::new(
@@ -167,4 +192,5 @@ fn initialization() -> InitializeResponse {
                 .load_session(true)
                 .session_capabilities(sessions),
         )
+        .auth_methods(sign_in_methods(client))
 }
