@@ -315,7 +315,7 @@ async fn a_complete_guide_query_starts_before_the_rest_of_the_message() {
     let root = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     super::hooks::configure(root.path(), &["PreToolUse", "PostToolUse"], "", false);
-    let marker = root.path().join("hook-events.jsonl");
+    let project = root.path().to_path_buf();
     let started = Arc::new(AtomicBool::new(false));
     let seen = started.clone();
     let router = Router::new().route("/v1/messages", post(move |Json(request): Json<Value>| async move {
@@ -338,7 +338,7 @@ async fn a_complete_guide_query_starts_before_the_rest_of_the_message() {
             for e in events {
                 if first && e["type"] == "message_delta" {
                     let wait = async {
-                        while !marker.exists() { tokio::time::sleep(Duration::from_millis(10)).await; }
+                        while super::hooks::records(&project).is_empty() { tokio::time::sleep(Duration::from_millis(10)).await; }
                     };
                     seen.store(tokio::time::timeout(Duration::from_secs(2 + super::hooks::HOOK_SECONDS), wait).await.is_ok(), Ordering::Relaxed);
                 }

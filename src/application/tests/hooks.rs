@@ -7,11 +7,28 @@ use std::path::Path;
 /// than two to start a shell, then Python.
 pub(super) const HOOK_SECONDS: u64 = if cfg!(windows) { 10 } else { 2 };
 
+/// What a fixture's hook does before its own `body`: it records its event.
+/// Each record is a file of its own, named by its time and complete once it
+/// ends in `.json`. Two hooks can run at once, and on Windows two processes
+/// that append to one file can write over each other's lines.
+const RECORDING: &str = "\
+import json, os, sys, time
+from pathlib import Path
+
+def record(event):
+    os.makedirs('hook-events', exist_ok=True)
+    name = f'hook-events/{time.time_ns():020}-{os.getpid()}'
+    with open(name, 'x') as f:
+        f.write(json.dumps(event))
+    os.rename(name, name + '.json')
+
+e = json.load(sys.stdin)
+record(e)
+";
+
 pub(super) fn configure(root: &Path, events: &[&str], body: &str, plan: bool) {
     std::fs::create_dir_all(root.join(".roomkit")).unwrap();
-    std::fs::write(root.join("hook.py"), format!(
-        "import json, sys\nfrom pathlib import Path\ne = json.load(sys.stdin)\nwith open('hook-events.jsonl', 'a') as f:\n    f.write(json.dumps(e) + '\\n')\n{body}\n"
-    )).unwrap();
+    std::fs::write(root.join("hook.py"), format!("{RECORDING}{body}\n")).unwrap();
     let hooks: serde_json::Map<String, Value> = events.iter().map(|event| ((*event).into(), json!([{
         "hooks":[{"type":"command","command":"python3 hook.py","timeout":HOOK_SECONDS,"statusMessage":format!("Fixture {event}"),"roomkit":{"run_in_plan":plan}}]
     }]))).collect();
@@ -63,12 +80,18 @@ pub(super) fn enable_all(app: &Application) {
     }
 }
 
+/// The events the fixture's hooks recorded so far, the first one first.
 pub(super) fn records(root: &Path) -> Vec<Value> {
-    std::fs::read_to_string(root.join("hook-events.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .map(|s| serde_json::from_str(s).unwrap())
-        .collect()
+    let Ok(entries) = std::fs::read_dir(root.join("hook-events")) else {
+        return Vec::new();
+    };
+    let mut complete: Vec<_> = entries
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|end| end == "json"))
+        .collect();
+    complete.sort();
+    let read = |path| serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    complete.into_iter().map(read).collect()
 }
 
 #[tokio::test]

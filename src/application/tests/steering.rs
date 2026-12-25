@@ -483,7 +483,7 @@ async fn a_job_ends(app: &Application) {
 /// second, after which it records `<event>Done`.
 fn slow_first(event: &str) -> String {
     format!(
-        "import time\nif e['hook_event_name'] == '{event}' and not Path('slept').exists():\n    Path('slept').write_text('x')\n    time.sleep(1.0)\n    with open('hook-events.jsonl', 'a') as f:\n        f.write(json.dumps({{'hook_event_name': '{event}Done', 'roomkit': e['roomkit']}}) + '\\n')"
+        "if e['hook_event_name'] == '{event}' and not Path('slept').exists():\n    Path('slept').write_text('x')\n    time.sleep(1.0)\n    record({{'hook_event_name': '{event}Done', 'roomkit': e['roomkit']}})"
     )
 }
 
