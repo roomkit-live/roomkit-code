@@ -437,7 +437,8 @@ async fn a_turn_the_application_opened_has_its_start_and_its_end() {
     let project = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let hooked = ["TurnStart", "PreToolUse", "PostToolUse", "TurnEnd"];
-    configure(project.path(), &hooked, "", false);
+    // The model answers long before the call's hook ends.
+    configure(project.path(), &hooked, &slow_first("PostToolUse"), false);
     let calls = vec![("write", json!({"path":"note.txt", "content":"first"}))];
     let mock = Mock::start(calls).await;
     let settings = settings(project.path(), state.path(), &mock.base_url);
@@ -456,14 +457,22 @@ async fn a_turn_the_application_opened_has_its_start_and_its_end() {
         .iter()
         .map(|e| e["hook_event_name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, hooked, "{events:?}");
+    let told = [
+        "TurnStart",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseDone",
+        "TurnEnd",
+    ];
+    let ran = app.services.hooks.ran();
+    assert_eq!(names, told, "{ran:?} {events:?}");
     let turn = events[0]["roomkit"]["turn_id"].as_str().unwrap();
     assert!(!turn.is_empty());
     for event in &events {
         assert_eq!(event["session_id"], "main");
         assert_eq!(event["roomkit"]["turn_id"], turn, "{event:?}");
     }
-    assert_eq!(events[3]["roomkit"]["outcome"], "completed");
+    assert_eq!(events[4]["roomkit"]["outcome"], "completed");
     drop(client);
     task.await.unwrap().unwrap();
     app.close().await.unwrap();
@@ -483,7 +492,7 @@ async fn a_job_ends(app: &Application) {
 /// second, after which it records `<event>Done`.
 fn slow_first(event: &str) -> String {
     format!(
-        "if e['hook_event_name'] == '{event}' and not Path('slept').exists():\n    Path('slept').write_text('x')\n    time.sleep(1.0)\n    record({{'hook_event_name': '{event}Done', 'roomkit': e['roomkit']}})"
+        "if e['hook_event_name'] == '{event}' and not Path('slept').exists():\n    Path('slept').write_text('x')\n    time.sleep(1.0)\n    record({{**e, 'hook_event_name': '{event}Done'}})"
     )
 }
 

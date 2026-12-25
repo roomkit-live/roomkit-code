@@ -8,16 +8,19 @@ use std::path::Path;
 pub(super) const HOOK_SECONDS: u64 = if cfg!(windows) { 10 } else { 2 };
 
 /// What a fixture's hook does before its own `body`: it records its event.
-/// Each record is a file of its own, named by its time and complete once it
-/// ends in `.json`. Two hooks can run at once, and on Windows two processes
-/// that append to one file can write over each other's lines.
+/// Each record is a file of its own, complete once it ends in `.json`: two
+/// hooks can run at once, and on Windows two processes that append to one
+/// file can write over each other's lines. Its name starts with how many
+/// records were complete before it, so that a hook that ran after another is
+/// told so by what it saw, not by the machine's clock, which can step back.
 const RECORDING: &str = "\
 import json, os, sys, time
 from pathlib import Path
 
 def record(event):
     os.makedirs('hook-events', exist_ok=True)
-    name = f'hook-events/{time.time_ns():020}-{os.getpid()}'
+    seen = sum(name.endswith('.json') for name in os.listdir('hook-events'))
+    name = f'hook-events/{seen:06}-{time.time_ns():020}-{os.getpid()}'
     with open(name, 'x') as f:
         f.write(json.dumps(event))
     os.rename(name, name + '.json')

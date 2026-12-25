@@ -28,6 +28,14 @@ impl Hooks {
             "No completion for {event:?} within 30s"
         );
     }
+
+    /// The commands run so far in the order the application started them,
+    /// with how each ended: what a test that finds their events out of order
+    /// shows.
+    pub(crate) fn ran(&self) -> Vec<String> {
+        let told = |r: &Receipt| format!("{:?} {} {} ms", r.event, r.status, r.elapsed_ms);
+        self.state().recent.iter().map(told).collect()
+    }
 }
 
 #[test]
