@@ -93,6 +93,18 @@ skip = [
     { crate = "windows_x86_64_gnu@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
     { crate = "windows_x86_64_gnullvm@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
     { crate = "windows_x86_64_msvc@=0.52.6", reason = "The desktop graph also requires 0.42.2 through windows-targets" },
+    # Windows only.
+    { crate = "roomkit-auth@=0.2.0", reason = "Windows keeps account tokens in Credential Manager; roomkit-providers still uses 0.1" },
+    { crate = "windows@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-collections@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-core@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-future@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-link@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-numerics@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-result@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-strings@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "windows-threading@0.101", reason = "windows-native-keyring-store (roomkit-auth) uses 0.101; cpal and trash still use windows 0.62" },
+    { crate = "jiff-tzdb@0.1", reason = "Windows has no time zone files: jiff 0.2 carries its own, as jiff 1.x does" },
 ]
 deny = [
     { crate = "io-lifetimes@=2.0.4", wrappers = ["fs-set-times"] },
@@ -135,7 +147,11 @@ deny = [
     { crate = "miniz_oxide@0.8", wrappers = ["exr", "png"] },
     { crate = "nix@0.31", wrappers = ["roomkit-mcp"] },
     { crate = "untrusted@0.7", wrappers = ["aws-lc-rs"] },
-    { crate = "windows-sys@0.52", wrappers = ["ring"] },
+    { crate = "windows-sys@0.52", wrappers = [
+        "arboard", "fs-set-times", "fs_at", "io-extras", "ring", "rustls-platform-verifier", "tempfile",
+        "winapi-util", "winx",
+    ] },
+    { crate = "windows@0.62", wrappers = ["cpal", "trash"] },
     { crate = "bit-set@=0.8.0", wrappers = ["fancy-regex"] },
     { crate = "bit-vec@=0.8.0", wrappers = ["bit-set"] },
     { crate = "bitflags@=1.3.2", wrappers = ["symphonia-core"] },
@@ -169,6 +185,11 @@ allow = ["BSL-1.0"]
 [[licenses.exceptions]]
 name = "error-code"
 allow = ["BSL-1.0"]
+
+# cap-std's Windows calls: Apache-2.0 with a permission to ship binaries without its notice.
+[[licenses.exceptions]]
+name = "winx"
+allow = ["Apache-2.0 WITH LLVM-exception"]
 
 # RoomKit's Redis transport uses this XXH3 implementation.
 [[licenses.exceptions]]

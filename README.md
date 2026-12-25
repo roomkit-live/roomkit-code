@@ -35,7 +35,7 @@ one interface and continue it in the other.
 
 ## Install
 
-Starting with 0.6.0, one release executable includes both interfaces on Linux and macOS.
+One release executable includes both interfaces, since 0.6.0 on Linux and macOS and since 0.14.0 on Windows.
 Run `roomkit-code` for the terminal or `roomkit-code --gui` for the desktop.
 You can also [build from source](#desktop-window) or download a
 [release binary](https://github.com/roomkit-live/roomkit-code/releases).
@@ -46,10 +46,9 @@ You can also [build from source](#desktop-window) or download a
 | macOS | Intel, Apple Silicon | macOS 12 |
 | Windows, experimental | x86-64 | Windows 10 version 1803, [Git for Windows](https://gitforwindows.org) |
 
-Windows binaries start with 0.14.0 and include the terminal interface only.
-
 Starting with 0.12.0, the [desktop window](#desktop-window) uses Metal on macOS
-and requires a Vulkan driver on Linux. The terminal works without a display.
+and requires a Vulkan driver on Linux. On Windows it uses DirectX 12, or the
+processor when the graphics card does not support it. The terminal works without a display.
 
 On Linux and macOS, install `minisign`, then download the latest stable release's installer:
 

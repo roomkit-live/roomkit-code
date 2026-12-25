@@ -144,16 +144,20 @@ jobs:
         run: |
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
-      - name: Build the terminal distribution binary
+      - name: Reclaim disk space after the tests
+        run: cargo clean
+      - name: Build terminal and desktop distribution binary
         env:
           ROOMKIT_RELEASE_BUILD: '1'
           ROOMKIT_GOOGLE_CLIENT_ID: ${{ vars.ROOMKIT_GOOGLE_CLIENT_ID }}
           ROOMKIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ROOMKIT_GOOGLE_CLIENT_SECRET }}
-        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+        run: cargo build --locked --release --manifest-path desktop/Cargo.toml --target-dir target --target x86_64-pc-windows-msvc
       - name: Package and exercise the managed installer
         run: |
           python scripts/package-release.py x86_64-pc-windows-msvc
-          python scripts/check-windows-distribution.py "dist/roomkit-code-$RELEASE_TAG-x86_64-pc-windows-msvc.exe"
+          artifact="dist/roomkit-code-$RELEASE_TAG-x86_64-pc-windows-msvc.exe"
+          python scripts/check-windows-distribution.py "$artifact"
+          python scripts/check-release-window.py "$artifact"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-x86_64-pc-windows-msvc
@@ -167,15 +171,12 @@ jobs:
     strategy:
       matrix:
         manifest: [Cargo.toml, desktop/Cargo.toml]
-        target: [aarch64-apple-darwin, x86_64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu]
+        target: [aarch64-apple-darwin, x86_64-apple-darwin, aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc]
         include:
           - manifest: Cargo.toml
             policy: deny.toml
           - manifest: desktop/Cargo.toml
             policy: desktop/deny.toml
-          - manifest: Cargo.toml
-            target: x86_64-pc-windows-msvc
-            policy: deny.toml
     needs: source
     runs-on: ubuntu-22.04
     steps:

@@ -47,18 +47,17 @@ the tag is checked again before the draft is created.
 | macOS Apple Silicon | `aarch64-apple-darwin` | macOS 12 |
 | Windows Server 2025 x86-64 | `x86_64-pc-windows-msvc` | Windows 10 version 1803 |
 
-Each Unix platform runs `make check` and `make msrv`, then builds the desktop
-workspace with `ROOMKIT_RELEASE_BUILD=1`. Its single executable contains both
-frontends. The workflow installs each packaged binary, opens the terminal
-without a display and checks that `--gui` opens a native window. Both
-workspaces must pass the dependency audit. macOS builds receive
-an ad-hoc signature before checksums are calculated. Developer ID signing and
-notarization are not configured; do not describe these binaries as notarized.
+Each Unix platform runs `make check` and `make msrv`; Windows runs Clippy and the
+tests. Each then builds the desktop workspace with `ROOMKIT_RELEASE_BUILD=1`. Its
+single executable contains both frontends. The workflow installs each packaged
+binary and checks that `--gui` opens a native window. On Linux and macOS it also
+opens the terminal without a display. Both workspaces must pass the dependency
+audit. macOS builds receive an ad-hoc signature before checksums are calculated.
+Developer ID signing and notarization are not configured; do not describe these
+binaries as notarized.
 
-Windows ships the terminal interface alone. Its job runs Clippy and the tests,
-builds the terminal with the same distribution marker and exercises
-`install.ps1`. The binary links the C runtime, so it needs no Visual C++
-redistributable. It has no Authenticode signature.
+The Windows job exercises `install.ps1`. Its binary links the C runtime, so it
+needs no Visual C++ redistributable. It has no Authenticode signature.
 
 Assets are named `roomkit-code-vX.Y.Z-<target>`, with `.exe` for Windows, one `.sha256` file per binary
 and one `.sha256.minisig` signature per checksum file.

@@ -10,7 +10,7 @@ It supports Google Gemini, OpenRouter, native Anthropic Messages, OpenAI-compati
 ChatGPT through Responses, with streamed answers, tool details,
 activity timing, mouse selection, configurable appearance and SQLite history.
 Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
-installs both interfaces. On [Windows](#windows-experimental), the terminal is available as an experiment. Run `roomkit-code` for the terminal or `roomkit-code --gui`
+installs both interfaces. [Windows](#windows-experimental) support is experimental. Run `roomkit-code` for the terminal or `roomkit-code --gui`
 for the desktop. See [Desktop interface](#desktop-interface) for window controls.
 To talk to your coding agent from either interface, see [Voice conversations](#voice-conversations).
 
@@ -2978,7 +2978,8 @@ in the session history; keep credentials out of instruction files.
 
 Starting with 0.6.0, releases include both frontends in one executable per platform
 for Linux x86-64/ARM64 (glibc 2.35 or newer)
-and macOS Intel/Apple Silicon (macOS 12 or newer). Rust and Cargo are not needed
+and macOS Intel/Apple Silicon (macOS 12 or newer), and from 0.14.0 for
+[Windows](#windows-experimental) x86-64. Rust and Cargo are not needed
 to use them. The terminal works without a display. Start the [desktop interface](#desktop-interface)
 with `roomkit-code --gui`. Starting with 0.12.0, the window uses Metal on macOS.
 On Linux, it requires a graphical session and a Vulkan driver. If you use Linux
@@ -3074,9 +3075,9 @@ For the release process, see [RELEASING.md](RELEASING.md).
 
 ## Windows (experimental)
 
-The terminal interface runs on Windows 10 and 11. Releases include it from 0.14.0:
-follow the [README installation instructions](README.md#install). The installer
-puts it in `%LOCALAPPDATA%\Programs\roomkit-code`, or in the folder that
+The terminal and the desktop window run on Windows 10 and 11. Releases include them
+from 0.14.0: follow the [README installation instructions](README.md#install). The
+installer puts the program in `%LOCALAPPDATA%\Programs\roomkit-code`, or in the folder that
 `ROOMKIT_CODE_BIN_DIR` names. It needs [Git for Windows](https://gitforwindows.org)
 to run commands.
 
@@ -3099,11 +3100,14 @@ To build it from source instead, install Git, then:
 ```powershell
 git clone https://github.com/roomkit-live/roomkit-code.git
 cd roomkit-code
-cargo build --release --locked
-.\target\release\roomkit-code.exe C:\path\to\project
+cargo build --release --locked --manifest-path desktop/Cargo.toml
+.\desktop\target\release\roomkit-code.exe C:\path\to\project
 ```
 
-Use Windows Terminal. A pasted text keeps its line breaks and is not sent until
+Add `--gui` to open the [desktop window](#desktop-interface). It draws with
+DirectX 12, or with the processor when the graphics card does not support it.
+
+For the terminal interface, use Windows Terminal. A pasted text keeps its line breaks and is not sent until
 you press Enter. To attach an image from the clipboard, press Alt+V: Windows
 Terminal keeps Ctrl+V for its own paste, which ignores images. For a copied file,
 Ctrl+V sends the path. When the agent has **Image input**, the path of a PNG file
@@ -3128,5 +3132,4 @@ What differs from Linux and macOS:
 - Closing the console window ends the session the way Ctrl+D does, but Windows
   gives it only a few seconds.
 
-The desktop window, Uzu and the llama.cpp build for Muse Glimmer 1.5 are not
-available on Windows.
+Uzu and the llama.cpp build for Muse Glimmer 1.5 are not available on Windows.
