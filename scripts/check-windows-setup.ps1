@@ -54,7 +54,7 @@ Assert ((Get-UserPath) -split ';' -contains $folder) 'is in the PATH'
 Assert ((& $command --version) -match '^roomkit-code \d+\.\d+\.\d+$') 'runs in a terminal'
 # Only a managed installation gets as far as looking for a previous version.
 $rollback = & cmd /c "`"$command`" --rollback --yes 2>&1"
-Assert ("$rollback" -match 'No verified previous version') 'updates itself'
+Assert ("$rollback" -match 'No verified previous version') 'can be updated by the program'
 
 Assert ((Invoke-Program $launcher) -eq 0) 'the launcher starts it'
 $window = Wait-Window 'RoomKit Code'
@@ -77,3 +77,7 @@ Assert ((Invoke-Program $uninstaller $silent) -eq 0) 'is removed'
 for ($i = 0; $i -lt 20 -and (Test-Path $folder); $i++) { Start-Sleep 1 }
 Assert (-not (Test-Path $folder) -and -not (Test-Path $shortcut)) 'leaves no file and no shortcut'
 Assert ((Get-UserPath) -eq $path.TrimEnd(';')) 'leaves the PATH as it was'
+
+# A failure threw before. Without this, the step ends with the code of the last
+# command run in a shell: the refused rollback above.
+exit 0
