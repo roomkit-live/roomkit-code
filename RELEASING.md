@@ -2,7 +2,7 @@
 
 An annotated `vX.Y.Z` tag starts the **Release** workflow. All five native builds
 and the dependency audit must pass before it creates a GitHub **draft release**.
-Review that draft, then publish it. Published stable releases are discovered by
+Add the notarized macOS disk image to that draft, review it, then publish it. Published stable releases are discovered by
 the installer and updater; drafts and prereleases are not.
 
 ## Prepare the source
@@ -53,22 +53,52 @@ single executable contains both frontends. The workflow installs each packaged
 binary and checks that `--gui` opens a native window. On Linux and macOS it also
 opens the terminal without a display. Both workspaces must pass the dependency
 audit. macOS builds receive an ad-hoc signature before checksums are calculated.
-Developer ID signing and notarization are not configured; do not describe these
-binaries as notarized.
+Only the application of the disk image is signed with the Developer ID and
+notarized, in [a step of its own](#sign-the-macos-application); do not describe
+the binaries as notarized. The workflow makes the same application from them with an
+ad-hoc signature, opens it, and keeps nothing of it.
 
-The Windows job exercises `install.ps1`. Its binary links the C runtime, so it
-needs no Visual C++ redistributable. It has no Authenticode signature.
+The Windows job exercises `install.ps1`, then makes `roomkit-code-Windows-Setup.exe`
+with Inno Setup (`packaging/windows/installer.iss`), installs it, opens the window from
+the launcher and removes it. The binary links the C runtime, so it
+needs no Visual C++ redistributable. Neither file has an Authenticode signature.
 
 Assets are named `roomkit-code-vX.Y.Z-<target>`, with `.exe` for Windows, one `.sha256` file per binary
-and one `.sha256.minisig` signature per checksum file.
+and one `.sha256.minisig` signature per checksum file. The Windows installer has both too.
 The draft also includes `install.sh`, `install.ps1`, `LICENSE`, `README.md`, `USER_GUIDE.md` and
 `SECURITY.md`. Extra files, missing targets, empty binaries or invalid checksums
 prevent draft creation. No local configuration or build directory is uploaded.
 
+## Sign the macOS application
+
+The Developer ID stays on the maintainer's Mac: GitHub holds no Apple secret. Save the
+notarization credentials once, under a profile name of your choice:
+
+```sh
+xcrun notarytool store-credentials PROFILE
+```
+
+When the draft exists, make its disk image. The script needs `gh`, `minisign` and `uv`
+or Python 3.11. It downloads the two macOS binaries of the draft, checks their
+signatures, joins them in one application, signs and notarizes it, then opens it:
+
+```sh
+CODESIGN_IDENTITY='Developer ID Application: …' APPLE_NOTARY_PROFILE=PROFILE \
+  bash scripts/release-macos.sh vX.Y.Z
+```
+
+It ends with the `gh release upload` command that adds `dist/macos/roomkit-code-macOS.dmg`
+to the draft. The README links to this file in the latest release: do not publish
+a release without it.
+
+To try the packaging without the Developer ID, run `make gui install BIN_DIR=/some/dir`,
+then `bash scripts/package-macos.sh desktop/target/release/roomkit-code`.
+`packaging/draw.py` draws the icons and the image's background.
+
 ## Publish
 
-Review the workflow results, notes and all five binaries with their checksum and
-signature. Check
+Review the workflow results, notes, all five binaries and the Windows installer with their checksum and
+signature, and the disk image. Check
 installation on Linux, macOS and Windows and confirm that the documented minimum systems
 and signing limitations still apply. Publish the draft in GitHub, or explicitly:
 
@@ -82,7 +112,7 @@ undo application-data migrations.
 
 ## The release key
 
-The draft job validates all five binaries against their checksums, signs each checksum file with [minisign](https://jedisct1.github.io/minisign/)
+The draft job validates all five binaries and the Windows installer against their checksums, signs each checksum file with [minisign](https://jedisct1.github.io/minisign/)
 and verifies the prehashed signatures against `src/updates/release-key.pub` before it creates
 the draft. Without the key's secrets the job fails: a release is not published
 unsigned.

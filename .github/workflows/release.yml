@@ -158,6 +158,14 @@ jobs:
           artifact="dist/roomkit-code-$RELEASE_TAG-x86_64-pc-windows-msvc.exe"
           python scripts/check-windows-distribution.py "$artifact"
           python scripts/check-release-window.py "$artifact"
+      - name: Make the Windows installer
+        run: |
+          cargo build --locked --release -p roomkit-code-launcher --target x86_64-pc-windows-msvc
+          python scripts/package-windows.py "dist/roomkit-code-$RELEASE_TAG-x86_64-pc-windows-msvc.exe" \
+            target/x86_64-pc-windows-msvc/release/roomkit-code-launcher.exe
+      - name: Install, open and remove it with the installer
+        shell: pwsh
+        run: ./scripts/check-windows-setup.ps1 dist/roomkit-code-Windows-Setup.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-x86_64-pc-windows-msvc
@@ -166,6 +174,31 @@ jobs:
       - name: Remove temporary credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/roomkit-code-dependency-access/credentials"
+
+  # The image that people download is signed and notarized on the Mac that holds
+  # the Developer ID: see RELEASING.md. This one, with an ad-hoc signature, only
+  # tells that the binaries of this release make an application that opens.
+  macos-app:
+    needs: [source, build]
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*-apple-darwin
+          path: binaries
+          merge-multiple: true
+      - name: Make the application and its disk image, then open them
+        run: |
+          bash scripts/package-macos.sh "binaries/roomkit-code-$RELEASE_TAG-aarch64-apple-darwin" \
+            "binaries/roomkit-code-$RELEASE_TAG-x86_64-apple-darwin"
+          python3 scripts/check-macos-app.py dist/macos/roomkit-code-macOS.dmg
 
   audit:
     strategy:
@@ -193,7 +226,7 @@ jobs:
           credentials: ${{ secrets.ROOMKIT_DEPS_READ_CI != '' && format('https://x-access-token:{0}@github.com', secrets.ROOMKIT_DEPS_READ_CI) || '' }}
 
   draft:
-    needs: [source, build, build-windows, audit]
+    needs: [source, build, build-windows, macos-app, audit]
     # Noble provides minisign. Linux binaries are built on Jammy above.
     runs-on: ubuntu-24.04
     # The signing key's secrets belong to this environment, which admits

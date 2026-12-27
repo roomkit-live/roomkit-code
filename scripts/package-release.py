@@ -1,5 +1,4 @@
 """Package one already tested native binary, never local configuration or sources."""
-import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -20,6 +19,5 @@ out = Path('dist')
 out.mkdir(exist_ok=True)
 name = release.binary_name(tag, target)
 shutil.copy2(binary, out / name)
-digest = hashlib.file_digest((out / name).open('rb'), 'sha256').hexdigest()
-(out / (name + '.sha256')).write_text(f'{digest}  {name}\n', newline='\n')
+release.write_checksum(out / name)
 print(f'Packaged {name} ({(out / name).stat().st_size} bytes)')

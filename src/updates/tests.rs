@@ -162,6 +162,26 @@ fn managed_updates(
 }
 
 #[test]
+fn an_application_names_the_new_version_and_leaves_its_installation_to_the_person() {
+    let temp = tempfile::tempdir().unwrap();
+    let diagnostics =
+        crate::diagnostics::Diagnostics::open(temp.path().join("diagnostics.jsonl"), false)
+            .unwrap();
+    let mut updates = Updates::new(diagnostics);
+    assert!(!updates.managed_elsewhere().contains(LATEST));
+    Arc::get_mut(&mut updates).unwrap().application = true;
+    assert!(updates.managed_elsewhere().contains(LATEST));
+    assert!(!updates.managed_elsewhere().contains("Available"));
+    updates.state().release = Some(Release {
+        tag_name: "v10.0.0".into(),
+        draft: false,
+        prerelease: false,
+        assets: vec![],
+    });
+    assert!(updates.managed_elsewhere().contains("Available: v10.0.0"));
+}
+
+#[test]
 fn a_failed_check_saves_the_last_release_without_blocking_readers_and_close_waits_for_it() {
     let temp = tempfile::tempdir().unwrap();
     let installation = Installation {

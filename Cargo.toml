@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = [".", "crates/roomkit-hooks"]
+members = [".", "crates/roomkit-hooks", "crates/roomkit-code-launcher"]
 
 [package]
 name = "roomkit-code"

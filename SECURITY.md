@@ -32,10 +32,11 @@ The key's public half is `src/updates/release-key.pub`; its secret half is in no
 release. The updater embeds the public key and installs nothing whose checksum
 the key did not sign. `install.sh` and `install.ps1` require `minisign` for signature verification. On a machine without it,
 `--allow-unsigned`, or `-AllowUnsigned` on Windows, explicitly accepts checksum-only verification, which detects
-corruption but cannot authenticate the publisher. macOS
-binaries currently use ad-hoc code signing, without
-Apple Developer ID signing or notarization. Windows binaries have no Authenticode
-signature. Download only from this repository's
+corruption but cannot authenticate the publisher. The macOS application and its
+disk image are signed with an Apple Developer ID and notarized, on the maintainer's Mac
+from the signed release binaries. The macOS binaries themselves use ad-hoc code
+signing. Windows binaries and the Windows installer have no Authenticode
+signature; the installer has a signed checksum like the binaries. Download only from this repository's
 GitHub releases.
 
 Updates are activated only after explicit confirmation. A binary rollback does

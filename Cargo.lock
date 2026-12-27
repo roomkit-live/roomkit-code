@@ -5224,6 +5224,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "roomkit-code-launcher"
+version = "0.1.0"
+
+[[package]]
 name = "roomkit-core"
 version = "0.5.0"
 source = "git+https://github.com/roomkit-live/roomkit-rs?rev=ed3f142f2fc3da66251974d44c822520dee9302c#ed3f142f2fc3da66251974d44c822520dee9302c"

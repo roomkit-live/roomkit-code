@@ -23,6 +23,7 @@ pub const TARGET: &str = env!("ROOMKIT_BUILD_TARGET");
 const MAX_BINARY: u64 = 256 * 1024 * 1024;
 const INTERVAL: u64 = 24 * 60 * 60;
 const NO_UPDATE: &str = "No new version available.";
+const LATEST: &str = "https://github.com/roomkit-live/roomkit-code/releases/latest";
 
 fn version(raw: &str) -> Result<[u64; 3]> {
     let raw = raw.strip_prefix('v').unwrap_or(raw);
@@ -69,6 +70,9 @@ pub struct Updates {
     /// This program: in a managed installation, the file of its version.
     exe: PathBuf,
     installation: Option<Installation>,
+    /// A macOS application, which the person replaces with a new disk image:
+    /// a program changed inside it would break its signature.
+    application: bool,
     state: Mutex<State>,
     pub changes: tokio::sync::watch::Sender<()>,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -119,6 +123,7 @@ impl Updates {
             diagnostics,
             exe,
             installation,
+            application: crate::project_choice::in_app_bundle(),
             state: Mutex::new(State::default()),
             changes: tokio::sync::watch::channel(()).0,
             task: Mutex::new(None),
@@ -172,7 +177,8 @@ impl Updates {
         .await;
     }
     pub fn start(self: &Arc<Self>, enabled: bool) {
-        if !enabled || self.installation.is_none() || env!("ROOMKIT_RELEASE_BUILD") != "1" {
+        let told = self.installation.is_some() || self.application;
+        if !enabled || !told || env!("ROOMKIT_RELEASE_BUILD") != "1" {
             return;
         }
         let cache = crate::sync::blocking(|| self.read_cache());
