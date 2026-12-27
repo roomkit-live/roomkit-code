@@ -7,5 +7,7 @@ RUST_TEST_THREADS = "4"
 AWS_LC_SYS_PREBUILT_NASM = "1"
 
 # A Windows binary carries the C runtime: a new Windows has no redistributable.
+# Its main thread gets the 8 MiB stack of Linux and macOS: Windows gives 1 MiB,
+# and opening the desktop window takes more in a development build.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/STACK:8388608"]
