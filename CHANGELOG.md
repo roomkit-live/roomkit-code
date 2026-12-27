@@ -1,6 +1,13 @@
 # Changelog
 
-## [Unreleased]
+## [0.14.0]
+
+### Installers and desktop
+
+- On macOS, install RoomKit Code by dragging it to the Applications folder. `roomkit-code-macOS.dmg` holds one signed and notarized application for Intel and Apple Silicon.
+- On Windows, `roomkit-code-Windows-Setup.exe` installs RoomKit Code for your account, with a Start menu shortcut and the `roomkit-code` command.
+- Opened from its icon, RoomKit Code asks for a project: pick one of the last folders you opened or choose another. `--choose-project` does the same from a terminal.
+- `/update` in the macOS application names the new version and where to download it. Installations made with `install.sh`, `install.ps1` or the Windows installer update themselves as before.
 
 ### ACP editors
 
@@ -12,7 +19,15 @@
 
 ### Windows
 
-- The terminal and the desktop window run on Windows 10 and 11 (x86-64), as an experiment. Install the signed release binary with `install.ps1`, without administrator rights; `/update` and `/update rollback` work as on Linux and macOS. Commands and hooks run in the `sh` of Git for Windows. ChatGPT and Google sign-ins are kept in Windows Credential Manager. Uzu is not available there. See [Windows (experimental)](USER_GUIDE.md#windows-experimental).
+- The terminal and the desktop window run on Windows 10 and 11 (x86-64), as an experiment. Install them with the new installer or `install.ps1`, without administrator rights; `/update` and `/update rollback` work as on Linux and macOS. Commands and hooks run in the `sh` of Git for Windows. ChatGPT and Google sign-ins are kept in Windows Credential Manager. Uzu is not available there. See [Windows (experimental)](USER_GUIDE.md#windows-experimental).
+
+### Upgrading from 0.13.1
+
+No data migration is required. Save unsent drafts before restarting. Rolling back restores the previous binary and leaves conversations in place. On Windows, 0.14.0 is the first release: there is no earlier version to roll back to.
+
+The desktop window still needs a Vulkan driver on Linux. The terminal works without a display.
+
+Binaries support Linux x86-64 and ARM64 (glibc 2.35+), macOS Intel and Apple Silicon (macOS 12+) and, as an experiment, Windows x86-64 (Windows 10 version 1803+). Embedded Uzu requires macOS 27+ on Apple Silicon or a Vulkan 1.3 driver on Linux, where Uzu support is experimental. The macOS application is notarized; the binaries that `install.sh` downloads are signed ad hoc. Windows files have no Authenticode signature: SmartScreen asks before it opens the installer.
 
 ## [0.13.1]
 
