@@ -5150,7 +5150,7 @@ dependencies = [
 
 [[package]]
 name = "roomkit-code"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "agent-client-protocol",
  "async-stream",
@@ -5222,6 +5222,10 @@ dependencies = [
  "webpki-roots",
  "winapi-util",
 ]
+
+[[package]]
+name = "roomkit-code-launcher"
+version = "0.1.0"
 
 [[package]]
 name = "roomkit-core"

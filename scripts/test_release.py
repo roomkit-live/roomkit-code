@@ -37,12 +37,12 @@ class ReleaseTests(unittest.TestCase):
     def assets(self):
         directory = self.root / "dist"
         directory.mkdir()
-        for target in release.TARGETS:
-            name = release.binary_name("v0.1.1", target)
-            data = target.encode()
+        for name in release.names("v0.1.1"):
+            data = name.encode()
             (directory / name).write_bytes(data)
-            (directory / (name + ".sha256")).write_text(
-                f"{hashlib.sha256(data).hexdigest()}  {name}\n")
+            release.write_checksum(directory / name)
+            self.assertEqual((directory / (name + ".sha256")).read_text(),
+                             f"{hashlib.sha256(data).hexdigest()}  {name}\n")
             (directory / (name + release.SIGNATURE)).write_text("signature fixture\n")
         return directory
 
@@ -79,9 +79,12 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.verify_assets("v0.1.1", directory, self.root)
         unexpected.unlink()
-        next(directory.glob("*.sha256")).unlink()
-        with self.assertRaises(ValueError):
-            release.verify_assets("v0.1.1", directory, self.root)
+        for name in (release.WINDOWS_INSTALLER, release.names("v0.1.1")[0] + ".sha256"):
+            content = (directory / name).read_bytes()
+            (directory / name).unlink()
+            with self.assertRaises(ValueError):
+                release.verify_assets("v0.1.1", directory, self.root)
+            (directory / name).write_bytes(content)
 
     def test_only_the_windows_binary_has_an_extension(self):
         names = [release.binary_name("v0.1.1", target) for target in release.TARGETS]
@@ -113,9 +116,8 @@ class SignatureTests(unittest.TestCase):
         (self.root / "Cargo.toml").write_text('[package]\nversion = "0.1.1"\n')
         (self.root / "desktop").mkdir()
         (self.root / "desktop/Cargo.toml").write_text('[package]\nversion = "0.1.1"\n[dependencies]\nroomkit-code = { version = "0.1.1" }\n')
-        for target in release.TARGETS:
-            name = release.binary_name("v0.1.1", target)
-            data = target.encode()
+        for name in release.names("v0.1.1"):
+            data = name.encode()
             (self.directory / name).write_bytes(data)
             (self.directory / (name + ".sha256")).write_text(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
         self.calls = self.root / "calls"
@@ -156,10 +158,10 @@ sys.exit(0 if pathlib.Path(value("-x")).read_text().startswith("SECRET") else 1)
         os.environ["MINISIGN_PASSWORD"] = "password"
         release.sign("v0.1.1", self.directory, str(self.minisign), root=self.root)
         signatures = sorted(path.name for path in self.directory.glob("*.minisig"))
-        self.assertEqual(len(signatures), 5)
+        self.assertEqual(signatures, sorted(name + release.SIGNATURE for name in release.names("v0.1.1")))
         calls = self.calls.read_text()
-        self.assertEqual(calls.count("-S "), 5)
-        self.assertEqual(calls.count("-V -H -P RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p"), 5)
+        self.assertEqual(calls.count("-S "), len(signatures))
+        self.assertEqual(calls.count("-V -H -P RWQqrgpISR+AeoB/AdjguT4cwFZh8h7MmPQRPCsXrmfj7CfSag4GSA0p"), len(signatures))
         self.assertNotIn("SECRET", calls)
         self.assertNotIn("password", calls)
 

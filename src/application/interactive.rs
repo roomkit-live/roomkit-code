@@ -29,6 +29,11 @@ pub(crate) async fn run(
         let _ = app.close().await;
         return Err(error.into());
     }
+    crate::recent_projects::opened(
+        &settings.state_dir,
+        &settings.workspace,
+        &app.profiles.diagnostics,
+    );
     // From here the terminal's screen hides the default hook's message.
     crate::diagnostics::report_panics(app.profiles.diagnostics.clone());
     app.services.updates.start(settings.update_check);

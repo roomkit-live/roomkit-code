@@ -1,0 +1,12 @@
+{
+  "title": "RoomKit Code",
+  "background": "packaging/macos/dmg-background.png",
+  "window": { "position": { "x": 240, "y": 180 }, "size": { "width": 640, "height": 400 } },
+  "icon-size": 128,
+  "text-size": 13,
+  "format": "ULMO",
+  "contents": [
+    { "type": "file", "path": "dist/macos/RoomKit Code.app", "x": 170, "y": 190 },
+    { "type": "link", "path": "/Applications", "x": 470, "y": 190 }
+  ]
+}

@@ -116,6 +116,11 @@ jobs:
           cmp desktop/target/release/roomkit-code "$bin/roomkit-code"
           roomkit-code --version
           python3 scripts/check-release-window.py "$bin/roomkit-code"
+      - name: Open the application of the disk image
+        if: runner.os == 'macOS'
+        run: |
+          bash scripts/package-macos.sh desktop/target/release/roomkit-code
+          python3 scripts/check-macos-app.py dist/macos/roomkit-code-macOS.dmg
       # On a development build: a release opens the window of the binary it ships.
       - name: Install and open the desktop window
         if: runner.os == 'Windows'
@@ -126,6 +131,16 @@ jobs:
         run: |
           cargo build --locked --manifest-path desktop/Cargo.toml --target-dir desktop/target
           python scripts/check-release-window.py desktop/target/debug/roomkit-code.exe
+      - name: Make the Windows installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build --locked -p roomkit-code-launcher
+          python scripts/package-windows.py desktop/target/debug/roomkit-code.exe target/debug/roomkit-code-launcher.exe
+      - name: Install, open and remove it with the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/check-windows-setup.ps1 dist/roomkit-code-Windows-Setup.exe
       - name: Remove temporary credentials
         if: always()
         shell: bash

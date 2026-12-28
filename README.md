@@ -50,7 +50,27 @@ Starting with 0.12.0, the [desktop window](#desktop-window) uses Metal on macOS
 and requires a Vulkan driver on Linux. On Windows it uses DirectX 12, or the
 processor when the graphics card does not support it. The terminal works without a display.
 
-On Linux and macOS, install `minisign`, then download the latest stable release's installer:
+### macOS
+
+Download [roomkit-code-macOS.dmg](https://github.com/roomkit-live/roomkit-code/releases/latest/download/roomkit-code-macOS.dmg),
+open it and drag **RoomKit Code** to the Applications folder. The application
+runs on Intel and Apple Silicon, and it is signed and notarized. It asks for a
+project folder when it opens. To install the command for your terminal instead,
+or as well, follow the Linux steps.
+
+### Windows
+
+Install [Git for Windows](https://gitforwindows.org), then download and run
+[roomkit-code-Windows-Setup.exe](https://github.com/roomkit-live/roomkit-code/releases/latest/download/roomkit-code-Windows-Setup.exe).
+It installs for your account, without administrator rights, adds RoomKit Code to
+the Start menu and `roomkit-code` to your `PATH`. The installer has no
+Authenticode signature: when Windows SmartScreen stops it, choose **More info**,
+then **Run anyway**. You can [check its signature](USER_GUIDE.md#windows-experimental)
+first. See [Windows](USER_GUIDE.md#windows-experimental) for what differs there.
+
+### Linux, or a terminal on macOS
+
+Install `minisign`, then download the latest stable release's installer:
 
 ```sh
 roomkit_install_dir=$(mktemp -d)
@@ -65,7 +85,9 @@ checksum's signature with `minisign`, then installs
 in `~/.local/bin`. Rust and sudo are not required. Add that directory to `PATH`
 if the installer asks. `ROOMKIT_CODE_BIN_DIR` selects another directory.
 
-On Windows, install Git and `minisign`:
+### From a Windows terminal
+
+Install Git and `minisign`:
 
 ```powershell
 winget install --id Git.Git
@@ -80,11 +102,11 @@ powershell -ExecutionPolicy Bypass -File "$env:TEMP\roomkit-install.ps1" -AddToP
 ```
 
 It makes the same checks and installs in `%LOCALAPPDATA%\Programs\roomkit-code`,
-without administrator rights. `-AddToPath` adds that folder to your own `PATH`.
-See [Windows](USER_GUIDE.md#windows-experimental) for what differs there.
+like the graphical installer. `-AddToPath` adds that folder to your own `PATH`.
 
-macOS binaries have an ad-hoc signature; they are not yet signed with an Apple
-Developer ID or notarized. Windows binaries have no Authenticode signature. The downloads include individual checksums and the
+The macOS binaries that `install.sh` downloads have an ad-hoc signature: only the
+application is signed with an Apple Developer ID and notarized. Windows files have
+no Authenticode signature. The downloads include individual checksums and the
 MIT license. See [installation and updates](USER_GUIDE.md#binary-installation-and-updates)
 for manual downloads, private releases and installation details.
 
@@ -212,7 +234,9 @@ If no provider is set up yet, the editor offers to do it in a terminal, or run
 
 ### Desktop window
 
-The installed release opens a window with `roomkit-code --gui`. On Linux the
+Open RoomKit Code from the Applications folder on macOS or the Start menu on
+Windows, then choose a recent project or another folder. From a terminal, the
+installed release opens a window with `roomkit-code --gui`. On Linux the
 window requires a graphical session and a Vulkan driver. Software Vulkan
 works for testing. To run a development build from this checkout:
 
@@ -255,7 +279,9 @@ in its own process and opens the saved conversation directly. The desktop worksp
 
 Managed installations check for stable releases in the background. Use `/update`
 to review and install an update, then restart the app. `/update rollback` restores
-the previous binary. `--no-update-check` disables background checks.
+the previous binary. `--no-update-check` disables background checks. The macOS
+application tells you about a new version too: download the new disk image and
+replace the application.
 
 ```sh
 roomkit-code --version

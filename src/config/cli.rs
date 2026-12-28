@@ -30,6 +30,13 @@ pub(crate) struct Cli {
     /// Open the graphical interface (desktop edition).
     #[arg(long, conflicts_with_all = ["check_config", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check"])]
     pub gui: bool,
+    /// Choose the project in a window, then open it in the graphical interface.
+    #[arg(long, conflicts_with_all = ["gui", "acp", "setup", "session", "check_config", "check_computer", "prompt", "serve_worker", "serve_pool", "executor", "install_dir", "self_update", "rollback", "update_check", "workspace"])]
+    pub choose_project: bool,
+    /// Internal: write this process's environment between two marks.
+    #[cfg(target_os = "macos")]
+    #[arg(long, hide = true, value_name = "MARK")]
+    pub print_environment: Option<String>,
     /// Install this release binary in a managed directory (usually ~/.local/bin).
     #[arg(long, conflicts_with_all = ["self_update", "rollback", "update_check"])]
     pub install_dir: Option<PathBuf>,

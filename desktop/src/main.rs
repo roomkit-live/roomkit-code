@@ -1,11 +1,18 @@
 //! Desktop distribution of RoomKit Code. Both frontends share one application.
 
-use roomkit_gui::{ChoiceRole, ProfileAction};
+mod projects;
+
+use roomkit_gui::{ChoiceRole, ProfileAction, rune::MessageDialog};
+
+const APP_ID: &str = "live.roomkit.Code";
 
 fn main() -> std::process::ExitCode {
+    if let Some(choice) = roomkit_code::ProjectChoice::requested() {
+        return projects::choose(choice);
+    }
     roomkit_code::run_with_project(
         |workspace, updates, client, observer, tools, history, remove| {
-            roomkit_gui::set_app_id("live.roomkit.Code");
+            roomkit_gui::set_app_id(APP_ID);
             roomkit_gui::Workspace::new(history, remove)
                 .with_conversation_tabs()
                 .with_file_explorer(workspace)
@@ -32,7 +39,13 @@ fn main() -> std::process::ExitCode {
                 .with_italic_messages(roomkit_code::is_session_correspondence)
                 .run("RoomKit Code", client, observer, tools)
         },
+        alert,
     )
+}
+
+/// Tell an error to a person who has no terminal to read it in.
+fn alert(error: &str) {
+    MessageDialog::error(error).title("RoomKit Code").show();
 }
 
 fn permission_review<'a>(

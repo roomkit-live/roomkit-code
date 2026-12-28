@@ -9,8 +9,8 @@ This version can **explore, plan, edit and test projects**, with Ask/Plan/Yolo p
 It supports Google Gemini, OpenRouter, native Anthropic Messages, OpenAI-compatible Chat Completions endpoints and Sign in with
 ChatGPT through Responses, with streamed answers, tool details,
 activity timing, mouse selection, configurable appearance and SQLite history.
-Linux and macOS are the supported platforms. The [binary installer](#binary-installation-and-updates)
-installs both interfaces. [Windows](#windows-experimental) support is experimental. Run `roomkit-code` for the terminal or `roomkit-code --gui`
+Linux and macOS are the supported platforms. The [installers](#binary-installation-and-updates)
+include both interfaces. [Windows](#windows-experimental) support is experimental. Run `roomkit-code` for the terminal or `roomkit-code --gui`
 for the desktop. See [Desktop interface](#desktop-interface) for window controls.
 To talk to your coding agent from either interface, see [Voice conversations](#voice-conversations).
 
@@ -215,6 +215,13 @@ Use **Settings** at the bottom left to open the agent, model, provider, voice, t
 Choose **Settings → Sidebar layout** to select **Fit to window**, **Icons only** or
 **Expand on hover**. The hover mode opens over the conversation and the app remembers
 your choice for future launches.
+
+Opened from its icon, on macOS or Windows, RoomKit Code first asks for a project:
+pick one of the last folders you opened, from either interface, or **Choose a folder…**.
+Open it again for a second project: each one has its own window. From a terminal,
+`--gui` opens the current or the named folder, and `--choose-project` asks. On macOS,
+the application takes the environment of your login shell, so that commands find
+the same programs as in a terminal.
 
 The desktop build opens a window with `--gui`. After the first message, the reply
 field starts on one line and grows to six as text wraps or you add lines. Longer drafts
@@ -2989,11 +2996,33 @@ To upgrade a source-built 0.5.0 desktop installation,
 run the release installer once or rebuild with `make gui install`. Subsequent
 managed updates keep both interfaces.
 The release workflow validates each native platform before publishing all five
-binaries together. macOS builds have an ad-hoc signature, not an Apple Developer
-ID signature or notarization. Distribution builds do not contain local profiles,
+binaries together. The macOS disk image, from 0.14.0, holds an application signed with an Apple
+Developer ID and notarized. The macOS binaries that `install.sh` downloads have an
+ad-hoc signature. Distribution builds do not contain local profiles,
 provider credentials, conversations or private planning files.
 
 For public downloads, follow the [README installation instructions](README.md#install).
+
+### macOS application
+
+`roomkit-code-macOS.dmg` holds one application for Intel and Apple Silicon. Drag it to
+the Applications folder. It does not replace itself: when the version number in
+**Details** announces a new version, download the new disk image, quit RoomKit Code and
+drag the application again. Your profiles and conversations are elsewhere and stay.
+To go back, do the same with the disk image of an earlier release.
+
+The application contains the terminal interface as well. To start it by name, link
+it in a directory of your `PATH`:
+
+```sh
+ln -s "/Applications/RoomKit Code.app/Contents/MacOS/roomkit-code" ~/.local/bin/roomkit-code
+```
+
+`install.sh` gives you a separate command with its own updates and rollback. Both use
+the same profiles and conversations.
+
+### Command installer
+
 For private preview releases, use GitHub CLI with repository **Contents: read** access. Download the installer from the release before running it:
 
 ```sh
@@ -3076,19 +3105,29 @@ For the release process, see [RELEASING.md](RELEASING.md).
 ## Windows (experimental)
 
 The terminal and the desktop window run on Windows 10 and 11. Releases include them
-from 0.14.0: follow the [README installation instructions](README.md#install). The
-installer puts the program in `%LOCALAPPDATA%\Programs\roomkit-code`, or in the folder that
-`ROOMKIT_CODE_BIN_DIR` names. It needs [Git for Windows](https://gitforwindows.org)
-to run commands.
+from 0.14.0: follow the [README installation instructions](README.md#install).
+Code needs [Git for Windows](https://gitforwindows.org) to run commands.
+
+`roomkit-code-Windows-Setup.exe` puts the program in
+`%LOCALAPPDATA%\Programs\roomkit-code`, a shortcut in the Start menu and, if you keep
+the option, the folder in your `PATH`. `install.ps1` installs the same program in the same
+folder, without the shortcut, or in the folder that `ROOMKIT_CODE_BIN_DIR` names.
 
 `/update`, `/update rollback` and the matching options work as they do on Linux
 and macOS. You can update while sessions are open: each one keeps its version
-until you leave it. The binary has no Authenticode signature. If Windows asks
-before it opens a file you downloaded with a browser, check its signature as shown
-in [Binary installation and updates](#binary-installation-and-updates), then use
-the installer.
+until you leave it. Neither the installer nor the binary has an Authenticode
+signature, so Windows SmartScreen asks before it opens the installer. To check it first,
+install `minisign` with `winget install --id jedisct1.minisign`, download the `.sha256` and
+`.sha256.minisig` files beside it in the release, then compare the two sums:
 
-To remove the program, delete its folder and its entry in your `PATH`. Your
+```powershell
+minisign -H -Vm roomkit-code-Windows-Setup.exe.sha256 -P RWSxO7fsDP+u4csK1pHZ2lwcpWCmOmBhgT0Wu5OlCxx6aEwsEe1FDtlK
+Get-Content roomkit-code-Windows-Setup.exe.sha256
+(Get-FileHash roomkit-code-Windows-Setup.exe).Hash
+```
+
+To remove the program, close its sessions and use **Settings → Apps** in Windows. After
+`install.ps1`, delete its folder and its entry in your `PATH`. Your
 profiles and conversations are elsewhere and stay.
 
 To build it from source instead, install Git, then:

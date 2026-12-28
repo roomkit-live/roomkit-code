@@ -40,9 +40,12 @@ pub use permissions::{PermissionSections, permission_sections};
 mod plans;
 mod processes;
 mod profiles;
+mod project_choice;
+pub use project_choice::ProjectChoice;
 mod project_memory;
 pub use tool_catalog::agent_profile_tools;
 mod providers;
+mod recent_projects;
 mod remote;
 mod resolve;
 mod services;
@@ -87,16 +90,28 @@ pub fn run_with_workspace(desktop: DesktopWorkspaceView) -> ExitCode {
 }
 
 /// Run the normal CLI with a native frontend that also receives the project root.
-pub fn run_with_project(desktop: DesktopProjectView) -> ExitCode {
-    run_frontend(Some(desktop::Desktop::Project(desktop)))
+/// `alert` shows the error of a desktop launch that has no terminal to write it to.
+pub fn run_with_project(desktop: DesktopProjectView, alert: fn(&str)) -> ExitCode {
+    let reported = |error: &str| {
+        let window = std::env::args_os().any(|option| option == "--gui");
+        if window && !std::io::stderr().is_terminal() {
+            alert(error);
+        }
+    };
+    run_reporting(Some(desktop::Desktop::Project(desktop)), reported)
+}
+
+fn run_frontend(desktop: Option<desktop::Desktop>) -> ExitCode {
+    run_reporting(desktop, |_| {})
 }
 
 #[tokio::main]
-async fn run_frontend(desktop: Option<desktop::Desktop>) -> ExitCode {
+async fn run_reporting(desktop: Option<desktop::Desktop>, failed: impl Fn(&str)) -> ExitCode {
     match launch(desktop).await {
         Ok(code) => code,
         Err(error) => {
             stderr::say(&format!("roomkit-code: {error}"));
+            failed(&error.to_string());
             ExitCode::FAILURE
         }
     }
@@ -122,6 +137,11 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
                 std::process::exit(1)
             }
         }
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(mark) = &cli.print_environment {
+        project_choice::print_environment(mark)?;
+        return Ok(ExitCode::SUCCESS);
     }
     if updates::cli(&cli, desktop.is_some()).await? {
         return Ok(ExitCode::SUCCESS);
@@ -156,7 +176,8 @@ async fn launch(desktop: Option<desktop::Desktop>) -> Result<ExitCode> {
     if let Some(prompt) = application::headless::Prompt::from_cli(&cli)? {
         return application::headless::run(settings, prompt).await;
     }
-    if cli.gui {
+    // The desktop edition asked for the project before it came here.
+    if cli.gui || cli.choose_project {
         let view = desktop.ok_or("This build provides the terminal interface. Run make gui install from the source checkout to install the desktop edition.")?;
         return application::run(settings, Some(view)).await;
     }

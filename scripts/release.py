@@ -19,9 +19,11 @@ TARGETS = (
     "aarch64-unknown-linux-gnu",
     "x86_64-apple-darwin",
     "aarch64-apple-darwin",
-    # The terminal interface alone.
     "x86_64-pc-windows-msvc",
 )
+# Without the version: links to the latest release name it. The macOS disk image
+# is not among these files: it joins the draft once notarized.
+WINDOWS_INSTALLER = "roomkit-code-Windows-Setup.exe"
 
 
 def extension(target):
@@ -31,6 +33,17 @@ def extension(target):
 def binary_name(tag, target):
     """The file name of `target`'s binary in the release `tag`."""
     return f"roomkit-code-{tag}-{target}{extension(target)}"
+
+
+def names(tag):
+    """The files that the release workflow builds, each with its checksum and signature."""
+    return [*(binary_name(tag, target) for target in TARGETS), WINDOWS_INSTALLER]
+
+
+def write_checksum(path):
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    path.with_name(path.name + ".sha256").write_text(f"{digest}  {path.name}\n", newline="\n")
 
 
 def version(tag, root=Path(".")):
@@ -71,12 +84,10 @@ def verify_source(tag, root=Path(".")):
 def verify_assets(tag, directory, root=Path("."), *, signed=True):
     version(tag, root)
     suffixes = ("", ".sha256", SIGNATURE) if signed else ("", ".sha256")
-    expected = {binary_name(tag, target) + suffix
-                for target in TARGETS for suffix in suffixes}
+    expected = {name + suffix for name in names(tag) for suffix in suffixes}
     if {path.name for path in directory.iterdir()} != expected:
-        raise ValueError("Unexpected release assets: expected all five native targets and their matching files")
-    for target in TARGETS:
-        name = binary_name(tag, target)
+        raise ValueError("Unexpected release assets: expected all five native targets, the Windows installer and their matching files")
+    for name in names(tag):
         binary, checksum = directory / name, directory / (name + ".sha256")
         signature = directory / (name + SIGNATURE)
         files = (binary, checksum, signature) if signed else (binary, checksum)
@@ -101,7 +112,7 @@ def release_key():
 
 
 def checksums(tag, directory):
-    return [directory / (binary_name(tag, target) + ".sha256") for target in TARGETS]
+    return [directory / (name + ".sha256") for name in names(tag)]
 
 
 def sign(tag, directory, minisign="minisign", *, root=Path(".")):

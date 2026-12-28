@@ -104,6 +104,16 @@ def wait_in_use(name, process):
     return wait_for(row, f"{name} marked as in use", process)
 
 
+def tool_is(name, on):
+    """Whether the tool's row is in the window, and switched on or off as `on` says."""
+    node = control(name, Atspi.Role.CHECK_BOX)
+    if node is None:
+        return False
+    state = node.get_state_set()
+    present = not state.is_empty() and not state.contains(Atspi.StateType.DEFUNCT)
+    return present and state.contains(Atspi.StateType.CHECKED) == on
+
+
 def inspect_agents(find, process):
     button = Atspi.Role.PUSH_BUTTON
     select_setting(find, "Agents")
@@ -150,8 +160,9 @@ def inspect_agents(find, process):
     click(find("Tools", Atspi.Role.PAGE_TAB))
     click(find("Search tools", Atspi.Role.ENTRY))
     xdo("type", "guides")
-    assert not find("Read guides", Atspi.Role.CHECK_BOX).get_state_set().contains(Atspi.StateType.CHECKED)
-    assert find("List guides", Atspi.Role.CHECK_BOX).get_state_set().contains(Atspi.StateType.CHECKED)
+    # Filtering moves the rows: a node found before it can have lost its state.
+    wait_for(lambda: tool_is("Read guides", False) and tool_is("List guides", True),
+             "saved tool selection", process)
     click(find("Close", button))
     select_setting(find, "Agents")
     find("Add agent", button)

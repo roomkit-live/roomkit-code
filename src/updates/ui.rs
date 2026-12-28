@@ -103,9 +103,7 @@ impl Updates {
         let Some(installation) = self.installation.clone() else {
             return Ok(CommandResult::Events(vec![Event::Panel {
                 conversation: room.as_str().into(),
-                panel: panel(format!(
-                    "Version {CURRENT}\n\nUpdates are managed by the method you used to install RoomKit Code."
-                )),
+                panel: panel(self.managed_elsewhere()),
             }]));
         };
         crate::sync::blocking(|| installation.ensure_current(&self.exe))
@@ -159,6 +157,24 @@ impl Updates {
             }
         });
         Ok(response)
+    }
+
+    /// How to update a program that this one does not replace itself.
+    pub(super) fn managed_elsewhere(&self) -> String {
+        if !self.application {
+            return format!(
+                "Version {CURRENT}\n\nUpdates are managed by the method you used to install RoomKit Code."
+            );
+        }
+        let newer = match &self.state().release {
+            Some(release) if version(release.number()).ok() > version(CURRENT).ok() => {
+                format!("\nAvailable: {}", release.tag_name)
+            }
+            _ => String::new(),
+        };
+        format!(
+            "Version {CURRENT}{newer}\n\nTo update, download the disk image, quit RoomKit Code and drag the new version to your Applications folder. Your conversations and settings stay.\n\n{LATEST}"
+        )
     }
 
     async fn run(
