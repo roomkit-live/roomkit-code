@@ -33,7 +33,9 @@ class Launch:
 
     def ask(self, *requests, terminal=True):
         """Start the agent as the editor does, and return each request's reply."""
-        process = subprocess.Popen(self.command, cwd=self.root, env=self.env, text=True,
+        # Unbuffered: select does not see a reply that came with the line before it
+        # and that Python already holds.
+        process = subprocess.Popen(self.command, cwd=self.root, env=self.env, bufsize=0,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         hello = ("initialize", {"protocolVersion": 1, "clientCapabilities": {"auth": {"terminal": terminal}}})
         replies = []
@@ -41,8 +43,8 @@ class Launch:
             for number, (method, params) in enumerate([hello, *requests]):
                 if callable(params):
                     params = params(replies)
-                process.stdin.write(json.dumps(dict(jsonrpc="2.0", id=number, method=method, params=params)) + "\n")
-                process.stdin.flush()
+                request = dict(jsonrpc="2.0", id=number, method=method, params=params)
+                process.stdin.write(json.dumps(request).encode() + b"\n")
                 while True:
                     assert select.select([process.stdout], [], [], 20)[0], f"No reply to {method}"
                     reply = json.loads(process.stdout.readline())
